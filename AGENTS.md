@@ -6,12 +6,12 @@ mailers, tasks, storage, caching, and testing are already integrated. **Prefer
 Loco's built-ins and generators over adding external crates or wiring
 infrastructure by hand.**
 
-## Project context (rweb) — read this first
+## Project context (doktype) — read this first
 
 Full session handoff (state, session log, architecture, commands, guardrails,
 quality rating): **[docs/handoff.md](docs/handoff.md)**.
 
-rweb is a **Frappe replica on Rust + Loco + Turso** (MVCC): zero-recompile
+doktype is a **Frappe replica on Rust + Loco + Turso** (MVCC): zero-recompile
 DocType changes, a single binary, and a drop-in Frappe API (REST v1/v2,
 `/api/method`, DocType JSON, `tab<DocType>` tables). Python/Redis/MariaDB never
 run at runtime — their capabilities are reimplemented natively. Goal: the whole
@@ -20,7 +20,7 @@ Frappe feature surface we can reproduce.
 Extra layout beyond the Loco scaffold:
 
 ```
-web/                  # rweb Desk SPA — Vue 3 + Vite + Tailwind 3 + Reka UI 2.12 + vue-sonner
+web/                  # doktype Desk SPA — Vue 3 + Vite + Tailwind 3 + Reka UI 2.12 + vue-sonner
 web/src/ui/           # the Reka kit (Select, Dialog, Dropdown, Checkbox, inputs…)
 desk/                 # vendored frappe/frappe frontend (pinned), served at /desk only
 src/desk.rs           # boot payload + meta for the vendored Desk

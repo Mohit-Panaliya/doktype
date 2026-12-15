@@ -1,6 +1,6 @@
 # Architecture
 
-rweb is one process with two storage layers and two frontends. Everything a
+doktype is one process with two storage layers and two frontends. Everything a
 DocType needs — validation, permissions, versions, REST, timeline, search — is
 provided by the engine, so application work is metadata plus optional hooks.
 
@@ -8,7 +8,7 @@ provided by the engine, so application work is metadata plus optional hooks.
 
 ```
 browser ──HTTP──▶ rweb-cli (one process)
-                    ├─ /admin   rweb Desk SPA (embedded web/dist)
+                    ├─ /admin   doktype Desk SPA (embedded web/dist)
                     ├─ /desk    vendored Frappe frontend (reference)
                     ├─ /api     auth · doctype · resource · method · files · events
                     └─ /api/v2  document API used by the Desk

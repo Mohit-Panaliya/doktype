@@ -10,7 +10,7 @@ Status: ✅ done · 🟡 partial · 🔄 in progress · ⬜ not started
 > Full session handoff — session log, architecture, exact run/verify commands,
 > guardrails, quality rating — lives in [handoff.md](handoff.md).
 
-- **Desk direction settled**: the rweb Desk is the Vue 3 SPA in `web/`
+- **Desk direction settled**: the doktype Desk is the Vue 3 SPA in `web/`
   (Reka UI 2.12 headless primitives + vue-sonner + Espresso tokens), served at
   `/admin` and embedded in the binary. Task #58 is verified end-to-end in the
   browser. The vendored frappe/frappe frontend stays in `desk/` and remains
@@ -88,7 +88,7 @@ Closed by the parity harness: duplicate autoname → `409 DuplicateEntryError`,
 
 ## Desk UI — two frontends
 
-Decision (2026-12-03): **the rweb Desk SPA in `web/` is the product Desk**
+Decision (2026-12-03): **the doktype Desk SPA in `web/` is the product Desk**
 (`/admin`). The vendored Frappe Desk stays available at `/desk` as a
 reference/protocol check but is not the migration target; do not delete `web/`
 or repoint `/admin` without an explicit call.
@@ -153,7 +153,7 @@ schema changes last.
 | 19 | ⬜ Split `rweb-core` | DocType model, registry, naming |
 | 20 | ⬜ Split `rweb-engine` | document service, permissions, versions |
 | 21 | ⬜ Split `rweb-api` | controllers; thin Loco shell on top |
-| 22 | ✅ Fast build profile | `.cargo/config.toml` links with `rust-lld` (fixes the Windows PDB link failures); `profile.dev` keeps line tables for rweb (`debug = 1`) and no debug info for dependencies |
+| 22 | ✅ Fast build profile | `.cargo/config.toml` links with `rust-lld` (fixes the Windows PDB link failures); `profile.dev` keeps line tables for doktype (`debug = 1`) and no debug info for dependencies |
 | 23 | ⬜ `xtask` | dev/build/test/smoke workflows without shell scripts |
 | 24 | ⬜ sccache + baselines | measured build-time numbers |
 | 25 | ⬜ GitHub Actions CI | lint, build matrix (web/lite/full), smoke + parity on Linux |

@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="rweb">
-  <title>rweb</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="doktype">
+  <title>doktype</title>
   <defs>
-    <linearGradient id="rweb-tile" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+    <linearGradient id="doktype-tile" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
       <stop stop-color="#1C232C"/>
       <stop offset="1" stop-color="#0B0E12"/>
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#rweb-tile)"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#doktype-tile)"/>
   <rect x="1.6" y="1.6" width="60.8" height="60.8" rx="14.4" stroke="#2C3540" stroke-opacity=".9" stroke-width="1.2"/>
   <rect x="17" y="15" width="30" height="34" rx="5.5" fill="#F4F6F8"/>
   <path d="M17 20.5A5.5 5.5 0 0 1 22.5 15H41.5A5.5 5.5 0 0 1 47 20.5V25H17Z" fill="#E8613C"/>

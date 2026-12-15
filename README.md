@@ -1,16 +1,16 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg">
-    <img src="docs/public/logo-light.svg" width="220" alt="rweb — a Frappe-compatible web framework in Rust">
+    <img src="docs/public/logo-light.svg" width="220" alt="doktype — a Frappe-compatible web framework in Rust">
   </picture>
 </p>
 
-# rweb
+# doktype
 
-rweb is a **web application framework** — a Frappe-compatible one — in Rust on
+doktype is a **web application framework** — a Frappe-compatible one — in Rust on
 [Loco](https://loco.rs) with an embedded [Turso](https://turso.tech) (MVCC)
 database. You model an app as **DocTypes** (metadata), not code: define one in
-the Desk and rweb gives it a table, a REST API, permissions, list/form pages,
+the Desk and doktype gives it a table, a REST API, permissions, list/form pages,
 versions, workflows and reports — **no recompile, no restart, no migration
 files to write**.
 
@@ -73,7 +73,7 @@ never needs a recompile.
   shell/workspace architecture) and builds it with Frappe's esbuild pipeline; it
   serves `desk.html` with a v16 `frappe.boot` payload (`workspaces.pages`,
   `module_sidebars`, `canonical_shell`, `docs`, …) plus the REST v2 +
-  `/api/method` endpoints `desk.js`/`db.js`/`form` call. `/admin` serves rweb's
+  `/api/method` endpoints `desk.js`/`db.js`/`form` call. `/admin` serves doktype's
   own Vue 3 desk — headless components on Reka UI (Select, Dialog, DropdownMenu,
   Checkbox), vue-sonner toasts and the Espresso token set from the frappe-ui
   Tailwind preset — embedded in the binary.
@@ -86,12 +86,12 @@ never needs a recompile.
 
 A Frappe bench at minimum runs gunicorn, background workers, a scheduler,
 socket.io, two Redis instances and MariaDB — around 400 MB per Frappe's own
-sizing guidance, before the database. rweb is one process and one file:
+sizing guidance, before the database. doktype is one process and one file:
 
 | Runtime | Processes | Idle memory | Boot to first response |
 | --- | --- | --- | --- |
-| rweb full | 1 | 42 MB | 0.3 s warm / 1.6 s cold |
-| rweb lite | 1 | 31 MB | 0.3 s warm |
+| doktype full | 1 | 42 MB | 0.3 s warm / 1.6 s cold |
+| doktype lite | 1 | 31 MB | 0.3 s warm |
 | rweb-web (tiny) | 1 | 4.3 MB | < 50 ms |
 | Node 24 plain http (hello world) | 1 | 41 MB | 0.2 s |
 | Express 5 (hello world) | 1 | 47 MB | 1.7 s |
@@ -111,7 +111,7 @@ cargo run                       # default full variant
 # or
 ./target/debug/rweb-cli start
 # Desk (Frappe's own frontend): http://localhost:5150/desk
-# rweb Desk (Reka UI):            http://localhost:5150/admin
+# doktype Desk (Reka UI):            http://localhost:5150/admin
 ```
 
 First boot seeds `admin@example.com` / `admin` (override with
@@ -268,7 +268,7 @@ crates/
 
 desk/                    vendored frappe/frappe frontend (pinned SHA) + esbuild bundles;
                          sites/assets is served at /assets, desk.html at /desk
-web/                     rweb Desk SPA (Vue 3 + Reka UI, built into web/dist, served at /admin)
+web/                     doktype Desk SPA (Vue 3 + Reka UI, built into web/dist, served at /admin)
 migration/               SeaORM migrations (framework DB only)
 config/                  Loco YAML config
 docs/                    getting started, handoff, roadmap, compatibility map, stack comparison
@@ -303,14 +303,14 @@ docs:dev` inside `docs/`.
 
 | Doc | What it covers |
 | --- | --- |
-| [docs/index.md](docs/index.md) | docs home: what rweb is, feature tour, map of the rest |
+| [docs/index.md](docs/index.md) | docs home: what doktype is, feature tour, map of the rest |
 | [docs/getting-started.md](docs/getting-started.md) | prerequisites, install/build/run, first DocType, API auth, verification, troubleshooting |
 | [docs/architecture.md](docs/architecture.md) | one-process big picture, two databases, DocType lifecycle, source map, editions |
 | [docs/api.md](docs/api.md) | complete HTTP API: auth, health, DocType metadata, documents, methods, REST v2, files, realtime |
 | [docs/handoff.md](docs/handoff.md) | current state, session log, architecture map, exact commands, guardrails, quality rating |
 | [docs/roadmap.md](docs/roadmap.md) | remaining work in execution order, each item tied to the compat matrix |
 | [docs/frappe-compat.md](docs/frappe-compat.md) | feature-by-feature coverage versus Frappe and the task that closes each gap |
-| [docs/stack-comparison.md](docs/stack-comparison.md) | rweb vs. a Frappe bench vs. Node/Express: processes, memory, boot |
+| [docs/stack-comparison.md](docs/stack-comparison.md) | doktype vs. a Frappe bench vs. Node/Express: processes, memory, boot |
 
 ## Design decisions
 

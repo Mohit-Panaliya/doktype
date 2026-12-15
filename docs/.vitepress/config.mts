@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitepress'
 
 export default defineConfig({
-  title: 'rweb',
+  title: 'doktype',
   description: 'A Frappe-compatible web framework in Rust — DocTypes as data, one binary.',
   base: '/rweb/',
   lastUpdated: true,
@@ -29,7 +29,7 @@ export default defineConfig({
       {
         text: 'Start here',
         items: [
-          { text: 'What is rweb?', link: '/' },
+          { text: 'What is doktype?', link: '/' },
           { text: 'Getting started', link: '/getting-started' },
           { text: 'Architecture', link: '/architecture' },
         ],
@@ -66,7 +66,7 @@ export default defineConfig({
     },
     footer: {
       message: 'Released under the MIT license, like Frappe',
-      copyright: 'rweb — a Frappe replica on Rust + Loco + Turso',
+      copyright: 'doktype — a Frappe replica on Rust + Loco + Turso',
     },
     docFooter: {
       prev: 'Previous',

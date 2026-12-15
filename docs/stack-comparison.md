@@ -1,6 +1,6 @@
 # Stack comparison: what stays alive, and what it costs
 
-rweb exists because a Frappe-style backend normally needs a small fleet of
+doktype exists because a Frappe-style backend normally needs a small fleet of
 processes. This page measures what each stack costs at rest and what you give up.
 
 ## Measured on this machine
@@ -11,18 +11,18 @@ Working set (the number Task Manager calls memory).
 
 | Runtime | Processes | Idle | After load | Boot to first 200 |
 | --- | --- | --- | --- | --- |
-| **rweb full** (release, default) | 1 | **42.0 MB** | 44.7 MB | 1.6 s cold (first boot seeds schema), 0.3 s warm |
-| **rweb lite** (release) | 1 | **31.1 MB** | 32.8 MB | 1.4 s cold, 0.3 s warm |
+| **doktype full** (release, default) | 1 | **42.0 MB** | 44.7 MB | 1.6 s cold (first boot seeds schema), 0.3 s warm |
+| **doktype lite** (release) | 1 | **31.1 MB** | 32.8 MB | 1.4 s cold, 0.3 s warm |
 | **rweb-web** (tiny profile) | 1 | **4.3 MB** | — | < 50 ms, 0.27 MB binary |
 | Node 24 `http` hello world | 1 | 40.9 MB | — | 215 ms |
 | Express 5 hello world | 1 | 46.5 MB | — | 1.7 s |
 | Next.js standalone (community reports) | 1 | ~100–250 MB | — | 1–3 s |
 | Frappe bench (vendor guidance) | 6–7 | **~400 MB minimum** for 2 gunicorn workers + 1 worker set, *before* MariaDB | — | tens of seconds |
 
-The rweb numbers include the embedded Desk bundle, JWT auth, the DocType engine,
+The doktype numbers include the embedded Desk bundle, JWT auth, the DocType engine,
 a pooled Turso database with MVCC and the full REST/`/api/method` surface. The
 Node rows are hello-world servers with no database. That is the point: a
-Frappe-equivalent rweb costs about the same as an Express hello world, because
+Frappe-equivalent doktype costs about the same as an Express hello world, because
 the database, cache and queue are inside the same process.
 
 Reproduce ours with [`scripts/measure.sh`](https://github.com/Mohit-Panaliya/rweb/blob/main/scripts/measure.sh); Node numbers
@@ -36,9 +36,9 @@ MariaDB — around **400 MB before MariaDB**, spread over 6–7 processes. Each
 process has its own runtime baseline (Python, Node, C) and each one must be
 supervised, restarted and backed up.
 
-rweb replaces that list one-for-one:
+doktype replaces that list one-for-one:
 
-| Frappe process | rweb mechanism | Status |
+| Frappe process | doktype mechanism | Status |
 | --- | --- | --- |
 | gunicorn workers | axum/tokio in the single binary | ✅ |
 | background workers (RQ) | in-process job pool over Turso | plan #34 |
@@ -52,7 +52,7 @@ rweb replaces that list one-for-one:
 
 Memory-wise the trade is simple: **one 30–45 MB process instead of 400 MB+ of
 runtime plus a database server.** On a 512 MB VPS that is one barely-running
-Frappe site versus a full rweb Desk plus headroom, and the 4 MB web variant
+Frappe site versus a full doktype Desk plus headroom, and the 4 MB web variant
 hosts a marketing site on the smallest instance you can rent.
 
 ## Trade-offs we accept
@@ -71,9 +71,9 @@ hosts a marketing site on the smallest instance you can rent.
 ## Why the numbers look this way
 
 `rweb-web` is a `std`-only `tiny_http` loop with no async runtime: 4 MB is
-mostly the static file buffers. `rweb lite` adds tokio, Loco, SeaORM and the
+mostly the static file buffers. `doktype lite` adds tokio, Loco, SeaORM and the
 Turso client — that is the 31 MB floor, dominated by the tokio worker pool and
-Turso page caches. `rweb full` adds the process supervisor and worker queue
+Turso page caches. `doktype full` adds the process supervisor and worker queue
 plumbing. Trimming the pooled connections and page cache is tracked as a
 follow-up so the floor can go lower (#44).
 

@@ -1,11 +1,11 @@
-# Handoff — rweb state as of 2026-12-03
+# Handoff — doktype state as of 2026-12-03
 
 Self-contained context for the next agent. Read this, then
 [roadmap.md](roadmap.md) ("Where we are", "Next up") and the project section
 of [AGENTS.md](https://github.com/Mohit-Panaliya/rweb/blob/main/AGENTS.md). Development is intentionally paused here;
 nothing in the working tree is half-finished.
 
-## 1. What rweb is
+## 1. What doktype is
 
 A **Frappe replica on Rust + Loco + Turso** (MVCC), built by Mohit P / Imran A
 (ArchisDev):

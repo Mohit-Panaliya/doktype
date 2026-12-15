@@ -1,6 +1,6 @@
 # HTTP API
 
-rweb serves a Frappe-shaped API. Every route is also mirrored under
+doktype serves a Frappe-shaped API. Every route is also mirrored under
 `/admin/api/...`, which is what the embedded Desk calls.
 
 ## Authentication
@@ -127,4 +127,4 @@ Gated to Administrator / System Manager; disable with `RWEB_PROCESS_CONTROL=off`
 - `/api/events` — SSE stream (doc updates, notifications), mirrored at
   `/admin/api/events`.
 - `/desk` and `/app` — vendored Frappe frontend (reference).
-- `/admin` — rweb Desk SPA.
+- `/admin` — doktype Desk SPA.

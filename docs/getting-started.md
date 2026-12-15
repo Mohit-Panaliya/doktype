@@ -1,6 +1,6 @@
 # Getting started
 
-Everything needed to go from a clone to a running rweb instance, create your
+Everything needed to go from a clone to a running doktype instance, create your
 first DocType, call the API, and run the verification suite. Verified against
 commit `1a4c8f2` (2026-12-03).
 
@@ -55,7 +55,7 @@ RWEB_DB=data/rweb.db ./target/debug/rweb-cli start         # Linux / macOS
 
 | URL | What |
 | --- | --- |
-| http://localhost:5150/admin | rweb Desk (Vue 3 + Reka UI) — the product UI |
+| http://localhost:5150/admin | doktype Desk (Vue 3 + Reka UI) — the product UI |
 | http://localhost:5150/admin/login | sign-in page |
 | http://localhost:5150/desk | vendored Frappe Desk (reference/protocol check) |
 | http://localhost:5150/api/health | health probe (no auth) |

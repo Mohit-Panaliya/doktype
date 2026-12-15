@@ -1,13 +1,13 @@
 # Frappe compatibility map
 
-What a Frappe DocType brings with it, how rweb covers it today, and which gap
+What a Frappe DocType brings with it, how doktype covers it today, and which gap
 task closes it. Status: ✅ done · 🟡 partial · ❌ missing.
 
 Task IDs refer to the project plan (the working task list).
 
 ## Desk UI (Frappe's own frontend)
 
-| Frappe feature | rweb today | Gap |
+| Frappe feature | doktype today | Gap |
 | --- | --- | --- |
 | Desk bundle + assets | ✅ vendored frappe/frappe (pinned SHA), built with Frappe esbuild; `/desk` serves `desk.html`, `/assets/*` the built tree | — |
 | v16 boot payload | ✅ `workspaces.pages` (Home shell), `module_sidebars`, `canonical_shell`, `entity_module`, `module_app`, `home_shell`, `docs` metas, `page_info`, permission lists | generated workspace is single "Home"; real Workspace DocTypes pending |
@@ -18,7 +18,7 @@ Task IDs refer to the project plan (the working task list).
 
 ## DocType engine
 
-| Frappe feature | rweb today | Gap |
+| Frappe feature | doktype today | Gap |
 | --- | --- | --- |
 | DocType JSON (fields, options, child tables) | ✅ runtime registry | — |
 | `tab<DocType>` tables, auto schema sync | ✅ initializer + ALTER sync | — |
@@ -60,12 +60,12 @@ Task IDs refer to the project plan (the working task list).
 
 ## Framework services (outside the DocType, but required by one)
 
-| Frappe service | rweb today | Gap |
+| Frappe service | doktype today | Gap |
 | --- | --- | --- |
 | Auth: session (`sid`) + CSRF | ✅ `sid`/`csrf_token` cookies, `X-Frappe-CSRF-Token` on unsafe methods; sessions listed and revocable in Settings | — |
 | Auth: API key/secret (`token k:s`) | ✅ `__rweb_api_key`, issued at login/boot | key rotation |
 | Session list / revoke | ✅ `/api/auth/sessions` GET/DELETE + Desk Settings page | — |
-| Desk UI (`/admin`) | ✅ rweb Desk rebuilt on Reka UI 2.12 headless primitives (Select, Dialog, DropdownMenu, Checkbox) + vue-sonner toasts; frappe-ui is kept only for its Espresso Tailwind token preset. Shell, DocType list/builder, record form + timeline, filters, Settings, Reports, Dev, Login verified in-browser (#58) | Desk users page, single-DocType page |
+| Desk UI (`/admin`) | ✅ doktype Desk rebuilt on Reka UI 2.12 headless primitives (Select, Dialog, DropdownMenu, Checkbox) + vue-sonner toasts; frappe-ui is kept only for its Espresso Tailwind token preset. Shell, DocType list/builder, record form + timeline, filters, Settings, Reports, Dev, Login verified in-browser (#58) | Desk users page, single-DocType page |
 | Password policy, change, reset | ✅ min 8 chars, `/api/auth/change-password`, `frappe.core.doctype.user.user.change_password`/`update_password`, admin reset `/api/auth/users/{email}/password` | configurable policy |
 | Users & roles management | ✅ `User` DocType mirrored to `tabUser`, create/disable/delete drives the login, roles from `Has Role` child table | Desk users page |
 | Cache (`frappe.cache`, bootinfo) | ✅ TTL cache with per-user namespaces, tag invalidation, stats, `RWEB_CACHE_ENTRIES` cap | bootinfo payload |
@@ -85,7 +85,7 @@ Task IDs refer to the project plan (the working task list).
 
 ## Loco building blocks → Frappe equivalents
 
-| Loco | Frappe / bench | rweb usage |
+| Loco | Frappe / bench | doktype usage |
 | --- | --- | --- |
 | `boot` / `after_context` | site init | opens Turso, registers shared stores |
 | `initializers` | `bench migrate` (DocTypes) | syncs DocType tables |
@@ -103,10 +103,10 @@ Task IDs refer to the project plan (the working task list).
 ## What stays different by design
 
 * **No rebuild for DocType changes.** Frappe needs `bench migrate` + asset build
-  for some things; rweb syncs tables online.
+  for some things; doktype syncs tables online.
 * **One process, one file.** No MariaDB, Redis cache, Redis queue, socket.io or
   Node/esbuild at runtime — Turso + SSE + in-process workers replace them.
 * **No Python runtime.** Server scripts run in embedded QuickJS (#28/#42).
-* **The rweb Desk is Vue 3 + Vite + Tailwind 3** with headless Reka UI
+* **The doktype Desk is Vue 3 + Vite + Tailwind 3** with headless Reka UI
   primitives, so it stays visually aligned with Frappe through the Espresso
   token preset while owning the component code; it is compiled at build time only.

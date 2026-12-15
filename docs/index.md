@@ -2,12 +2,12 @@
 layout: home
 
 hero:
-  name: rweb
+  name: doktype
   text: Frappe-compatible, in Rust
   tagline: DocTypes as data. One binary. No Python, Redis or MariaDB at runtime.
   image:
     src: /logo.svg
-    alt: rweb
+    alt: doktype
   actions:
     - theme: brand
       text: Start building
@@ -35,7 +35,7 @@ features:
 
 | If you want to… | Read |
 | --- | --- |
-| install and run rweb | [Getting started](getting-started.md) |
+| install and run doktype | [Getting started](getting-started.md) |
 | understand how the pieces fit | [Architecture](architecture.md) |
 | call the API | [HTTP API](api.md) |
 | know what Frappe features work | [Frappe compatibility](frappe-compat.md) |
