@@ -163,9 +163,36 @@ Frappe's extension surface is `hooks.py` per app (`get_hooks`): `doc_events`
 - [ ] **P2 Website/portal engine** — Frappe `Web Page`, routes, `has_web_view`, published-field gating, website templates. Doktype: static web edition serves prebuilt sites; no portal engine. *Action only if portal becomes a product goal.*
 - [ ] **P2 bench command parity** — Frappe bench: `migrate`, `execute` (python REPL), `console`, `backup` (scheduled), `new-site/install-app`, `doctor`. Doktype tasks cover: start, db:* maintenance, config get/set, logs, user:create, openapi:export, app:export/import/watch. Missing: REPL/eval, install-app lifecycle (= bundles, partial), scheduled backups.
 
-## Suggested order
+## Suggested order — build in DocType-dependency order
 
-1. **Engine-first parity (P0):** hooks into `document_service` (+ naming timing, wildcard), optimistic locking, rename cascades, delete link-guard, DocPerm bit gates, Custom Field/Property Setter overlay.
-2. **Behavior parity (P1):** fetch overwrite + client prompt, link_filters/get_query, naming modes (autoincrement/UUID/prompt/Naming Rule), select-only access, `frappe.db.*` script APIs, permission-query hook, list-view extras (group-by already partial → kanban/calendar), Workspace rendering, fixtures-in-bundles.
-3. **Surface parity (P1/P2):** client scripts decision, print pipeline decision, email templates/accounts, notification rules, realtime event types, translations.
-4. **Ecosystem (later, per strategy):** patches, bench-style app lifecycle, portal/website engine, multi-site — only when the framework matrix is closed.
+Derived by back-tracking connections from DocType (see
+[Frappe basics §4a](frappe-basics.md#4a-backtrack-everything-starts-at-doctype)):
+99 fields in Frappe source link *to* DocType, and every surface below is a
+consumer of Meta. Build roots before leaves; prefer registry-derived
+surfaces (Tier 2) — they cost rendering work, not new storage models.
+
+- **Tier 0 — done:** Meta storage/registry, table sync, document CRUD +
+  lifecycle, core DocPerm bits, REST/desk APIs, basic Desk, and the
+  generated surfaces (OpenAPI/TS, MCP, bundles) that prove the leverage.
+- **Tier 1 — engine correctness (P0s first):** hooks into
+  `document_service` (+ naming timing, wildcard), optimistic locking,
+  rename cascades, delete link-guard, DocPerm bit gates
+  (report/export/import/print/email/select) + select-only access,
+  `fetch_from` overwrite mode + `validate_link_and_fetch`,
+  `link_filters` enforcement, naming modes (autoincrement/UUID/prompt/
+  Naming Rule doctype).
+- **Tier 2 — Meta-derived surfaces (best parity-per-effort):** kanban /
+  calendar / gantt / tree list views, Workspace rendering, Dashboard
+  Chart + Number Card, DocType Action execution, Web Form engine,
+  link-widget create-from-link + images. All read existing Meta + list
+  APIs; none needs new storage.
+- **Tier 3 — services depth:** notification rules + webhooks (on Tier-1
+  engine hooks), email templates/accounts, print-pipeline decision
+  (HTML vs Typst-only), report builder/script reports, file dedup/
+  thumbnails, `frappe.db.*` script APIs completion, permission-query
+  hook, realtime event types beyond `doc_update`.
+- **Tier 4 — customization & ecosystem:** Custom Field / Property Setter
+  overlay (Meta-layer), virtual DocTypes, nested-set trees, fixtures in
+  bundles + bundle lifecycle (patches equivalent), client scripts,
+  portal/website engine, translations, multi-site (only if strategy
+  changes).

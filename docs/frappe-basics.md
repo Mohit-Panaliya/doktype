@@ -324,6 +324,100 @@ flowchart TD
 8. **Customization/ecosystem anytime after Meta** — the overlay and app
    hooks only make sense once Meta loading is clear.
 
+## 4a. Backtrack: everything starts at DocType
+
+Reverse the arrow: instead of asking "what is the Desk?", ask "what can be
+*derived* from a DocType definition?" In the Frappe source this is
+measurable — **99 fields** across framework DocTypes are Links to DocType
+itself (`Workflow.document_type`, `Webhook.webhook_doctype`,
+`Notification.document_type`, `Kanban Board.reference_doctype`,
+`Dashboard Chart.document_type`, `Number Card.document_type`,
+`Web Form.doc_type`, `Print Format.doc_type`, `Report.ref_doctype`,
+`Assignment Rule.document_type`, `Auto Repeat.reference_doctype`,
+`Client Script.dt`, `Custom Field.dt`, `Property Setter.doc_type`,
+`Server Script.reference_doctype`, `Email Template.reference_doctype`,
+`Calendar View.reference_doctype`, `DocType Link.link_doctype`, …),
+and `get_meta()` consumers concentrate in `desk/` (form load, reportview,
+search), `model/`, `website/` and `printing/`. Doktype mirrors this: 26
+source files consume the registry — every derived surface below already
+reads Meta rather than per-DocType code, which is exactly why OpenAPI,
+MCP tools and bundles came almost free.
+
+```mermaid
+flowchart LR
+    DT["DocType JSON<br/>the root definition"]
+    DT --> META["Meta<br/>+ custom overlay"]
+    META --> TABLE["tab tables<br/>DDL sync"]
+    META --> DOC["Document lifecycle<br/>naming · validation · hooks"]
+    META --> PERM["Permissions<br/>DocPerm + query conditions"]
+    META --> API["REST + desk APIs"]
+    META --> FORM["Desk form<br/>controls from DocFields"]
+    META --> LIST["List · Kanban · Calendar · Gantt · Tree"]
+    META --> SEARCH["Link + global search"]
+    META --> PRINT["Print formats"]
+    META --> REPORT["Reports (ref_doctype)"]
+    META --> NOTIF["Notifications / Webhooks"]
+    META --> WF["Workflow (document_type)"]
+    META --> WEB["Web forms / portal"]
+    META --> GEN["Doktype-generated: OpenAPI · TS client · MCP · bundles"]
+    TABLE --> DOC
+    DOC --> API
+    PERM --> API
+    PERM --> FORM
+    DOC --> SVC["Jobs · Email · Files · Realtime"]
+```
+
+Which subsystem depends on DocType, and how much of it we get for free:
+
+| Subsystem | Depends on DocType via | Doktype today |
+| --- | --- | --- |
+| Meta + storage | the definition itself | ✅ registry + JSON-blob meta store |
+| Tables/DDL | DocFields → columns; istable/issingle | ✅ `ensure_table`, online ALTER |
+| Document lifecycle | fields, autoname, permissions | ✅ core; hook *layer* differs (checklist §B) |
+| Naming | `autoname`/`naming_series` + Naming Rule doctype | 🟡 modes partial (autoincrement/UUID/prompt) |
+| Validation/links/fetch | DocField props (`fetch_from`, `link_filters`, …) | 🟡 fetch-if-empty only; filters not enforced |
+| Permissions (core bits) | DocPerm rows | ✅ read/write/create/delete/submit/cancel/amend/share |
+| Query protection | meta + perms + user perms + shares | ✅ list conditions; permission-query hook ❌ |
+| REST + desk APIs | meta-driven endpoints | ✅ (derived) |
+| Desk form | DocFields → controls, `depends_on` eval | ✅ controls; client scripts ❌ |
+| Desk list + views | fields (status/date/parent for board/calendar/tree) | 🟡 list ✅; kanban/calendar/gantt/tree ❌ |
+| Link + global search | Link fields, `search_fields`, `title_field`, `image_field` | 🟡 search ✅; filters/images partial |
+| Print | `Print Format.doc_type`, field bindings | 🟡 Typst ✅; HTML/Letter Head ❌ |
+| Reports | `Report.ref_doctype` | 🟡 Query ✅; builder/script ❌ |
+| Workflow | `Workflow.document_type` + states/transitions tables | ✅ transitions engine |
+| Notifications/webhooks | `Notification/Webhook.document_type` on document events | 🟡 assignment emails ✅; rules/webhooks ❌ (needs engine hooks first) |
+| Jobs/scheduler | mostly independent (method strings, cron) | ✅ Scheduled Job Type + RQ tick |
+| Email/files/realtime | loose `reference_doctype` + name | 🟡 queue/files/SSE ✅; templates/dedup ❌ |
+| Custom overlay | `Custom Field.dt`, `Property Setter.doc_type` | ❌ (Meta-layer build) |
+| Virtual/tree kinds | `is_virtual`, `is_tree` + `nsm_parent_field` | ❌ semantics (parsed only) |
+| Web forms/portal | `Web Form.doc_type`, `has_web_view`/`route` | ❌ (static + lite API DIY today) |
+
+**Efficient build order = topological order over this graph** (full detail
+in the [checklist](frappe-checklist.md#suggested-order)):
+
+- **Tier 0 — done:** Meta storage, table sync, document CRUD, core
+  permissions, basic Desk, REST/desk APIs, OpenAPI/MCP/bundles (all
+  registry-derived proofs).
+- **Tier 1 — engine correctness next:** hooks moved into
+  `document_service` (+ naming timing), optimistic locking, rename
+  cascades, delete link-guard, DocPerm bit gates + select-only access,
+  fetch/link-filter semantics, naming modes. Everything above sits on this.
+- **Tier 2 — meta-derived surfaces (cheapest parity per effort):**
+  kanban/calendar/gantt/tree list views, Workspace rendering, Dashboard
+  Chart/Number Card aggregation, DocType Action buttons, Web Form engine —
+  each is a renderer over existing Meta + list APIs, no new storage model.
+- **Tier 3 — services depth:** notification rules + webhooks (on Tier-1
+  engine hooks), email templates/accounts, print-pipeline decision,
+  report builder/script reports, file dedup/thumbnails, `frappe.db.*`
+  script APIs, permission-query hook.
+- **Tier 4 — ecosystem:** Custom Field/Property Setter overlay, virtual
+  DocTypes, nested-set trees, patches/bundle lifecycle, portal engine,
+  translations, multi-site (only if strategy changes).
+
+Rule of thumb for every new feature: **if it can be derived from the
+registry/Meta, generate it — never hand-code per-DocType logic.** That is
+how Frappe itself stays small, and why Tier 2 is mostly rendering work.
+
 ## 5. Core concepts in dependency order
 
 ### 5.1 Sites, apps, modules (the packaging layer)

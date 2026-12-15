@@ -376,6 +376,12 @@ yet; the Loco download worker remains a stub in both editions.
     document inventories all 333 DocTypes/13 modules, hooks, commands and
     public API from that clone. Next feature order = checklist P0s (§6.4
     leftovers first: DocPerm bit gates, then engine-level hooks).
+11. **Build in DocType-dependency order** (docs/frappe-basics.md §4a):
+    Tier 1 engine/permissions/naming gaps first (checklist P0s), then
+    Tier 2 meta-derived surfaces (kanban/calendar/workspace/dashboard —
+    cheap because registry-driven), then Tier 3 services, then Tier 4
+    ecosystem. Every new surface should read the registry/Meta rather
+    than per-DocType code — that is how OpenAPI/MCP/bundles were free.
 
 ## 8. Sources
 
