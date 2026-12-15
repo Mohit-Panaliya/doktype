@@ -419,10 +419,14 @@ in the [checklist](frappe-checklist.md#suggested-order)):
 - **Tier 0 — done:** Meta storage, table sync, document CRUD, core
   permissions, basic Desk, REST/desk APIs, OpenAPI/MCP/bundles (all
   registry-derived proofs).
-- **Tier 1 — engine correctness next:** hooks moved into
-  `document_service` (+ naming timing), optimistic locking, rename
-  cascades, delete link-guard, DocPerm bit gates + select-only access,
-  fetch/link-filter semantics, naming modes. Everything above sits on this.
+- **Tier 1 — engine correctness — ✅ done (2026-12-15):** hooks in
+  `document_service` (+ naming timing, `"*"` wildcard), optimistic
+  locking, rename cascades, delete link-guard/force, DocPerm bit gates +
+  select-only access, `fetch_from` modes + `validate_link_and_fetch` +
+  Desk fetch prompt, `link_filters` + `link_query` hook, naming modes
+  (autoincrement/UUID/prompt dialog/Document Naming Rule), masking,
+  internal save flags, `permission_query_conditions` hook, print
+  draft/cancelled gate. Everything below sits on this.
 - **Tier 2 — meta-derived surfaces (cheapest parity per effort):**
   kanban/calendar/gantt/tree list views, Workspace rendering, Dashboard
   Chart/Number Card aggregation, DocType Action buttons, Web Form engine —
@@ -430,7 +434,7 @@ in the [checklist](frappe-checklist.md#suggested-order)):
 - **Tier 3 — services depth:** notification rules + webhooks (on Tier-1
   engine hooks), email templates/accounts, print-pipeline decision,
   report builder/script reports, file dedup/thumbnails, `frappe.db.*`
-  script APIs, permission-query hook.
+  script APIs (the sync-sandbox/async-DB bridge is the blocker).
 - **Tier 4 — ecosystem:** Custom Field/Property Setter overlay, virtual
   DocTypes, nested-set trees, patches/bundle lifecycle, portal engine,
   translations, multi-site (only if strategy changes).

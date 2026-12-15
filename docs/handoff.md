@@ -1,6 +1,8 @@
 # Handoff — doktype state as of 2026-12-03
 
-> **2026-12-15 note:** this is a dated snapshot. Current state, decisions,
+> **2026-12-15 note:** this is a dated snapshot (Tier 1 engine work has
+> since completed — hooks/save-flags/query-hooks/print gate; see the
+> CONTEXT.md appendix). Current state, decisions,
 > benchmarks and shipped features live in
 > [CONTEXT.md](https://github.com/Mohit-Panaliya/doktype/blob/main/CONTEXT.md)
 > (repo root) — start there.
@@ -215,8 +217,10 @@ Variant binaries are produced by `cargo xtask build-lite` / `build-web`
 
 ## 9. Guardrails for the next agent
 
-- **Commit only when explicitly asked; never push without explicit approval.**
-  The last approved push was `a79e2d3`.
+- **Standing workflow (2026-12-15): commit + push `main` per completed
+  batch, then verify the live GitHub Pages site after docs changes.**
+  (Supersedes the earlier commit-on-approval rule from the 2026-12-03
+  handoff.)
 - Never persist or print PATs/SSH keys; never run `gh auth status` (echoes
   tokens). A previously pasted PAT must be revoked, never stored or reused.
 - Public copy uses "Mohit P" / "Imran A" — no full names.

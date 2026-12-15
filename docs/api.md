@@ -62,11 +62,11 @@ DDL busts the quote-aware metadata cache, so no restart is involved.
 | POST | `/{doctype}` | create (autoname applied) |
 | GET | `/{doctype}/{name}` | read |
 | PUT | `/{doctype}/{name}` | update (PATCH too) |
-| DELETE | `/{doctype}/{name}` | soft-delete |
+| DELETE | `/{doctype}/{name}` | delete; refuses when other docs link here (`LinkExistsError` 417) — `?force=1` overrides |
 | POST | `/{doctype}/{name}/submit` | docstatus `0 → 1` |
 | POST | `/{doctype}/{name}/cancel` | `1 → 2` |
 | POST | `/{doctype}/{name}/amend` | `2 →` new draft |
-| POST | `/{doctype}/{name}/rename` | `{new_name}` |
+| POST | `/{doctype}/{name}/rename` | `{new_name}` (cascades to every Link/Dynamic Link field) |
 | GET | `/{doctype}/{name}/versions` | change history |
 
 ## Whitelisted methods — `/api/method/{method}`
@@ -85,8 +85,15 @@ frappe.client.insert            {"doc": {...}}
 frappe.client.set_value         {"doctype","name","fieldname","value"}
 frappe.client.submit / cancel   ?doctype=&name=
 frappe.client.rename_doc        {"doctype","old_name","new_name"}
-frappe.client.delete            {"doctype","name"}
+frappe.client.delete            {"doctype","name","force"?}
+frappe.client.validate_link_and_fetch {"doctype","docname","fields_to_fetch":[{"fieldname","source_fieldname"}]}
 ```
+
+Updates carrying a stale `modified` fail with 417 `TimestampMismatchError`
+(Frappe `check_if_latest`; partial updates without `modified` pass).
+`prompt`-named DocTypes reject creates without `name` — supply one, or let
+the Desk's name dialog collect it. `fetch_from` fields are applied on save
+(overwrite unless `fetch_if_empty`).
 
 Desk-specific methods (`frappe.desk.form.load.get_docinfo`, `search_link`,
 workflow, list filters, report view, export/import, print formats) are covered

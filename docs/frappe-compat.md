@@ -25,7 +25,7 @@ for the capability matrix per edition.
 | --- | --- | --- | --- |
 | DocType engine & tables | Runtime registry, `tab<DocType>` sync, naming series, child tables, Singles save/get | ✅ Full | Desk page for Single DocTypes |
 | Document lifecycle | submit/cancel/amend, rename, versions, duplicate/bulk edit | ✅ Full | — |
-| Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from`, `depends_on` parsed but not yet applied |
+| Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from` applied on save (+ Desk fetch-confirm prompt); `depends_on`/`mandatory_depends_on` Desk-evaluated only |
 | Permissions & auth | roles, permlevel masking, `if_owner`, user permissions, doc shares, sid/CSRF sessions, API keys | ✅ Full | Role-profile expansion, key rotation, configurable password policy |
 | Desk — vendored Frappe frontend (`/desk`) | Real pinned Frappe Desk over doktype backend: boot payload, REST v2, `db.js`/`form` methods | ✅ Full | Generated workspace is a single "Home"; more `frappe.*` surface as UI testing reaches it |
 | Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list/form/timeline, filters, settings, reports, dev page (browser-verified) | 🟡 Partial | Users page, Single-DocType page |
@@ -45,10 +45,10 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **70 ✅ done · 23 🟡 partial · 18 ❌ missing** (111 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **70 ✅ done · 24 🟡 partial · 18 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
-visual report builder), field-behaviour corners (`fetch_from`, `depends_on`),
+visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
 and deliberately-out-of-scope platform pieces (multi-tenancy, bench tooling).
 
 ## Exact feature matrix — full edition
@@ -90,16 +90,16 @@ feature-level roll-up.
 
 | Property group | doktype full | Notes |
 | --- | --- | --- |
-| Identity & naming (`name`, `module`, `autoname` hash/`field:`/`format:`/`naming_series:`, `naming_series`, `title_field`, `search_fields`, `sort_field`/`sort_order`, `image_field`) | 🟡 Partial | `prompt` falls back to hash; `autoincrement`/`UUID` patterns degrade to series names (no DB-autoincrement/UUID-native naming); v16 `naming_rule`-label-only JSON (no `autoname` pattern) is preserved in `extra` but doesn't drive naming |
+| Identity & naming (`name`, `module`, `autoname` hash/`field:`/`format:`/`naming_series:`/`autoincrement`/`UUID`/`prompt`, Document Naming Rule, `naming_series`, `title_field`, `search_fields`, `sort_field`/`sort_order`, `image_field`) | 🟡 Partial | All modes enforced (counter table, UUID v7 + validation, prompt error + Desk dialog, Naming Rule consult); only the `naming_rule` form-label JSON without an `autoname` pattern stays inert (preserved in `extra`) |
 | Kinds (`istable` child tables, `issingle`/`tabSingles`, `is_submittable` docstatus lifecycle) | ✅ Full | Singles save/get work; Desk page for Singles is the gap |
 | Tree/virtual DocTypes (`is_tree`, `is_virtual` at DocType level) | 🟡 Partial | Parsed and stored; no tree queries or virtual controllers yet (field-level `is_virtual` *is* enforced: skipped in storage) |
 | Lifecycle flags (`allow_rename`, `allow_copy`, `allow_import`, `track_changes`) | ✅ Full | Rename, duplicate, CSV-import gate and `tabVersion` history enforced |
 | Display/behavior flags (`field_order`, `default_print_format`, `max_attachments`, `editable_grid`, `quick_entry`, `show_title_field_in_link`, `show_name_in_global_search`, `in_create`, `read_only_onload`, `allow_guest_to_view`, `allow_events_in_timeline`, `allow_auto_repeat`, `is_calendar_and_gantt`, `track_seen`, `track_views`) | 🟡 Partial | Parsed and persisted; per-flag Desk enforcement varies (`default_print_format` feeds the PDF path) |
 | Field flags (`reqd`, `unique`, `read_only`, `hidden`, `permlevel`, `allow_on_submit`, `no_copy`, `set_only_once`, `in_list_view`, `in_standard_filter`, `in_global_search`, `precision`) | ✅ Full | Enforced in the engine, list views and search |
-| `fetch_from`, `depends_on`, `mandatory_depends_on` | 🟡 Partial | Parsed; not yet applied on save/validate or Desk rendering |
+| `fetch_from` (+`fetch_if_empty`), `depends_on`, `mandatory_depends_on` | 🟡 Partial | `fetch_from` applied on save (overwrite/fill-if-empty) + `validate_link_and_fetch` + Desk fetch-confirm prompt; `depends_on`/`mandatory_depends_on` evaluated in the Desk only (no server conditional-mandatory check, mirroring Frappe's client-driven split) |
 | Unknown/Frappe-extra properties (`extra` flattened map) | ✅ Full | Preserved and round-tripped on save/export |
 | v16 presentation/routing props (`icon`, `color`, `timeline_field`, `subject_field`/`sender_field`, `web_view`/`route`, `default_view`, `hide_toolbar`, `beta`/`deprecated`, `documentation`) | 🟡 Partial | Preserved via `extra`; not rendered or enforced specially |
-| Field-property long tail (`print_hide`, `width`, `link_filters`, `fetch_if_empty`, `read_only_depends_on`, `sticky`, `mask`, `translatable`, `oldfieldname`/`oldfieldtype`) | 🟡 Partial | Preserved via field `extra`; enforcement varies (bulk edit ✅ via `bulk_update`) |
+| Field-property long tail (`print_hide`, `width`, `read_only_depends_on`, `sticky`, `translatable`, `oldfieldname`/`oldfieldtype`) | 🟡 Partial | Typed + enforced: `link_filters`, `fetch_if_empty`, `mask`. Remaining tail preserved via field `extra`; enforcement varies (bulk edit ✅ via `bulk_update`) |
 
 ### Platform completeness
 
@@ -139,7 +139,7 @@ feature-level roll-up.
 | --- | --- | --- |
 | DocType JSON (fields, options, child tables) | ✅ runtime registry | — |
 | `tab<DocType>` tables, auto schema sync | ✅ initializer + ALTER sync | — |
-| naming series + modes (`.YYYY.`/`{token}`/`#` runs, hash, `field:`, `naming_series:`, `autoincrement`, `UUID`, `prompt`, Document Naming Rule) | ✅ engine; prompt without a name errors with Frappe's message | Desk prompt dialog |
+| naming series + modes (`.YYYY.`/`{token}`/`#` runs, hash, `field:`, `naming_series:`, `autoincrement`, `UUID`, `prompt`, Document Naming Rule) | ✅ engine; prompt without a name errors with Frappe's message and the Desk answers with a name dialog | — |
 | Standard columns + child table columns | ✅ | — |
 | `owner/creation/modified/modified_by/docstatus/idx` | ✅ | — |
 | Submit / cancel / amend | ✅ | — |
@@ -148,13 +148,14 @@ feature-level roll-up.
 | Optimistic locking (`modified` timestamp check, Frappe `check_if_latest`) | ✅ full-doc update with stale `modified` → 417 `TimestampMismatchError` (Frappe message verbatim); partial updates without `modified` pass (Frappe v2 PATCH semantics) | singles current-modified edge covered by unit tests; submit/cancel load fresh server-side |
 | Version history (tabVersion) | ✅ endpoint + Desk tab | — |
 | Delete guard (`LinkExistsError` 417 when linked; `?force=1` overrides) + reference cleanup (shares/comments/versions/files) + series revert | ✅ | — |
+| Save flags (`ignore_permissions`/`ignore_links`/`ignore_mandatory`) | ✅ internal `SaveOptions` threaded through create/update/singles/children (`*_with_options` entry points for importers/installers; HTTP/MCP always run full checks) | — |
 | Single DocTypes (tabSingles) | 🟡 save/get endpoints | Desk page for singles |
 | Link field validation on save | ✅ existence enforced on create/update | — |
-| `fetch_from` | ✅ applied on save (overwrite unless `fetch_if_empty`) + `validate_link_and_fetch` API | Desk fetch-change prompt |
+| `fetch_from` | ✅ applied on save (overwrite unless `fetch_if_empty`) + `validate_link_and_fetch` API + Desk fetch-confirm prompt on Link change | — |
 | `depends_on` / `mandatory_depends_on` | 🟡 parsed | Desk conditional rendering + server check |
 | Defaults, `reqd`, `unique`, read-only | ✅ validated in engine | — |
 | Numeric precision, currency formatting | ✅ Desk + list formatting | — |
-| Permissions: role / permlevel / if_owner | ✅ enforced on list/get/create/update/delete; permlevel fields masked and write-restricted; DocPerm `report`/`export`/`import`/`print`/`select` bits enforced at their endpoints (Frappe `can_export`/`can_import`/query_report semantics; `email` is a UI hint in Frappe too) | `mask` bit |
+| Permissions: role / permlevel / if_owner | ✅ enforced on list/get/create/update/delete; permlevel fields masked and write-restricted; DocPerm `report`/`export`/`import`/`print`/`select` bits enforced at their endpoints (Frappe `can_export`/`can_import`/query_report semantics; `email` is a UI hint in Frappe too); `mask` enforced with Frappe `mask_field_value` patterns; `permission_query_conditions` script hook AND-ed into user-facing lists | — |
 | User permissions (row-level) | ✅ `__doktype_user_permission`, list/get/create/update/delete filters, `frappe.add_user_permission`/`remove_user_permission`/`get_user_permissions` | — |
 | Doc shares | ✅ `__doktype_doc_share`, `frappe.share.add`/`remove`/`get_users`, REST `/share` endpoints, read/write/share grants for user/role/everyone | — |
 | Role profiles | 🟡 DocType + `User.role_profile` link stored | expanding profile into role rows |
@@ -165,9 +166,9 @@ feature-level roll-up.
 | Scheduled jobs (cron) | ✅ `Scheduled Job Type` + `Scheduled Job Log`, background tick, Desk Run Now | — |
 | Persistent queue | ✅ `RQ Job` with JSON args, retries/backoff, last-error; `doktype.queue.enqueue` / `run_job` | — |
 | Email Queue | ✅ queue + retries + flush + file outbox + Desk Send Now; assignment and @mention notifications; templates pending | user templates |
-| Hooks: `doc_events`, server scripts | ✅ Sandboxed JS `Server Script` hooks (mutate/veto docs) + whitelisted `script.*` methods; `frappe.db.*` shims | #28 |
+| Hooks: `doc_events`, server scripts | 🟡 Sandboxed JS `Server Script` hooks inside the document service (exact + `*` wildcard; mutate/veto docs) + `permission_query_conditions`/`link_query` script hooks + whitelisted `script.*` methods | `frappe.db.*` script queries — Tier 3 |
 | Client scripts / custom HTML | ❌ | #28 (later) |
-| Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation | #38 |
+| Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation; Print Settings gate draft/cancelled prints with Frappe's messages | #38 |
 | Query reports / report builder | ✅ Query Reports (`Report` doctype + raw SELECT-only query, `frappe.desk.query_report.run`, Desk Reports page); visual report builder pending | #38 |
 | Data import/export (CSV) | ✅ `frappe.desk.reportview.export_query` writes a filtered CSV to a private File; `data_import.import_file` creates records from CSV with hooks and per-row errors; Desk Export/Import buttons | #38 |
 | Global search | ✅ `frappe.utils.global_search.search` (name/title/`in_global_search` fields, permission-filtered) + Desk palette records section | — |

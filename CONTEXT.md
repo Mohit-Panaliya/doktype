@@ -26,7 +26,10 @@ bundles/watch, MCP) shipped as v1 after the rename; §6 records exactly
 what shipped and what polish remains. Docs website is live for both repos
 in workflow mode — doktype at mohit-panaliya.github.io/doktype/
 (canonical), legacy rweb frozen at `3b1cb04` still serving /rweb/.
-Commits and verification state: Appendix.
+Tier 1 (engine correctness) completed 2026-12-15 — save flags,
+query hooks, print gate and Desk prompt dialogs included; see the
+Appendix. Next: Tier 2 meta-derived surfaces. Commits and verification
+state: Appendix.
 
 ---
 
@@ -53,9 +56,12 @@ limiting, audit logs, and a sandboxed QuickJS runtime for DB-stored
 `Server Script` documents. Python/Redis/MariaDB/socket.io never run.
 
 Known gaps (see [docs/frappe-compat.md](docs/frappe-compat.md)): QuickJS
-`frappe.db.*`/`frappe.model.*` shims still landing, FK/link integrity is
-advisory, the scaffold integration `cargo test` suite is red (shared test DB +
-stale auth snapshots; the 18 library unit tests pass), and there is
+`frappe.db.*` script queries are not yet available inside Server Scripts
+(Tier 3 — sync sandbox vs async Turso bridge; query *hooks*
+`permission_query_conditions`/`link_query` shipped in Tier 1), FK/link
+integrity is advisory, the scaffold integration `cargo test` suite is red
+(shared test DB + stale auth snapshots; the 23 library unit tests pass),
+and there is
 **no LICENSE file yet** even though the docs footer
 says MIT.
 
@@ -324,7 +330,7 @@ the HTTP surface).
   whole model (ER diagram, dependency/start order, reading path):
   docs/frappe-basics.md. Property-level detail:
   docs/doctype-matrix.md (DocType 14 ✅/46 🟡 rows, DocField 23 ✅/33 🟡,
-  DocPerm 16 ✅/2 🟡 after bit gates + masking — counted from its tables; 🟡 there means
+  DocPerm 17 ✅/1 🟡 after bit gates + masking + print gate — counted from its tables; 🟡 there means
   typed-partial or extra-preserved, nothing is dropped).
 
 **Left:** flag reads hit the DB per gated request (fine at admin-surface
@@ -353,7 +359,7 @@ yet; the Loco download worker remains a stub in both editions.
    + runtime smoke instead.
 6. **RSS trimming (#44):** strip/LTO release profile for full/lite, cap
    tokio worker threads, size the Turso page cache, reconcile the
-   ≤60 MB `sizes.sh` budget with the measured 110 MB Linux binary.
+   ≤60 MB `sizes.sh` budget with the measured 126 MB Linux binary.
 7. ✅ **Top-3 features** (§6): OpenAPI + TS client, app bundles + watch,
    MCP endpoint — shipped as v1 with tests and runtime smokes; remaining
    polish is listed per-feature in §6.
@@ -425,11 +431,13 @@ Commits on doktype `main`, in order: `fcd029d` docs rebrand →
 rweb `3b1cb04`) → `dbec361` web-edition upgrade → `5002910` feature
 flags + CORS → `d386718` MCP → `cbd39aa` integrations docs → `42e8708`
 docs backlog → `05df676` variant clarity + exact matrix → `8a5b7ef`
-framework-only scope → this context/docs update.
+framework-only scope → `0f7cf41` Tier 1 engine batch → `999d4ab` audit
+ctx fix → `b82df85` docs Mermaid→SVG → `5747238` Tier-1 remainder →
+this docs iteration.
 
 Verification at HEAD: `cargo build --release` (full) ✅, `--features
 lite` ✅, `doktype-web --profile tiny` ✅, `cargo test --release --lib`
-**18/18** ✅ (scaffold integration suite still known-red, §1/§7.5);
+**23/23** ✅ (scaffold integration suite still known-red, §1/§7.5);
 web type-check + Vite build ✅; VitePress build ✅. Runtime smokes:
 bundles (export 28 DocTypes → fresh import → script callable → skip
 re-import; watch edit persisted), features (OpenAPI 125 paths/29
@@ -466,6 +474,34 @@ auth-adapted harness — `scripts/parity.py` remains the targeted parity
 harness for now. Bench pilot user `pilot@example.com` (System Manager,
 test credentials in its User doc) was created on the ds.localhost bench
 for the capture test; mint/rotate its keys before any shared use.
+
+Tier 1 remainder + docs iteration (same session, later): `b82df85`
+docs Mermaid→SVG fix (vitepress-plugin-mermaid injected mermaid 11.17.2
+on every Pages page and threw "Syntax error in text"; diagrams are now
+pre-rendered SVGs in `docs/public/` with collapsible Mermaid source, the
+plugin and `mermaid` deps removed) → `5747238` Tier-1 remainder:
+`SaveOptions` (`ignore_permissions`/`ignore_links`/`ignore_mandatory`)
+threaded through create/update/singles/children with `*_with_options`
+entry points (HTTP/MCP always default); `permission_query_conditions`
+script hook AND-ed into user-facing lists incl. count + select-only
+branch (`list_with_ctx`); `link_query` hook merged into `search_link`;
+`Print Settings` seeded + download_pdf draft/cancelled gate with
+Frappe messages; Server Script `doctype_event` options extended; Desk
+prompt-naming Dialog + fetch-confirm on Link change, and `extractError`
+now prefers `_server_messages`/`description` over the generic HTTP
+label. Verified: smoke_tier1b ✅ (permission-query filtered list+total,
+link_query merge, print draft→deny/submitted→allow/cancelled
+deny→allow matrix), tier1/hooks/bundle/features/lock/perms regressions
+✅, lib tests 23/23 ✅, browser smokes ✅ (main UI smoke + Tier-1
+dialogs: prompt naming + fetch confirm). Docs iteration followed:
+compat/matrix/checklist/basics/architecture/stack-comparison/
+getting-started/api/integrations/roadmap/handoff/CONTEXT/README
+reconciled with current code (stale `fetch_from`/naming/`frappe.db`
+claims corrected; counts recomputed from tables). Open Tier-1-adjacent
+items deliberately deferred: `frappe.db.*` script queries and
+script-callable `get_all` (Tier 3), `eval:` link_filters expressions
+on the Desk, column rename/drop migrations (Tier 4), LICENSE file
+(§7.3). Next: Tier 2 (kanban/calendar/workspace/dashboard).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

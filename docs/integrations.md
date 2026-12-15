@@ -131,7 +131,9 @@ Details that matter:
 - Scripts are matched by identity (`script_type` + `reference_doctype` +
   event/method), so re-importing updates the same script instead of
   duplicating it. The QuickJS sandbox reloads after a script import
-  (callable immediately at `/api/method/script.<method_name>`).
+  (callable immediately at `/api/method/script.<method_name>`). Script
+  events include the query hooks `permission_query_conditions` and
+  `link_query` alongside the DocType lifecycle events.
 
 ### Watch mode (development loop)
 
@@ -168,7 +170,7 @@ Tools (generic over DocTypes, so the catalog stays small):
 | `get_document` | `doctype`, `name` | read one document |
 | `create_document` | `doctype`, `doc` | create (validated/coerced server-side) |
 | `update_document` | `doctype`, `name`, `doc` | patch fields |
-| `delete_document` | `doctype`, `name` | delete |
+| `delete_document` | `doctype`, `name`, `force?` | delete (link-guarded unless `force`) |
 
 ```bash
 # initialize

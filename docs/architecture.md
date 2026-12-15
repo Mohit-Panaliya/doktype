@@ -112,7 +112,7 @@ on the same database** (swap the binary — no migration, no content rebuild).
 | Feature flags from UI (Settings → Feature flags) | — | ✅ | ✅ |
 | Connect an external website (forms/API key + CORS env) | is the website | ✅ | ✅ |
 | External static-site hosting (own root, ETag/304, SPA fallback) | ✅ | embedded assets only | embedded assets only |
-| Idle RSS / binary (Linux release, measured) | 2.1 MiB / 466 KB | 58 MiB / 105 MiB | 57 MiB / 106 MiB |
+| Idle RSS / binary (Linux release, measured) | 2.1 MiB / 487 KiB | 58 MiB / 120 MiB | 57 MiB / 120 MiB |
 
 ¹ Runtime-gated: the supervisor routes exist in lite too; handlers refuse
 until `process_supervisor` is enabled in Settings → Feature flags.
@@ -183,7 +183,7 @@ subsystem it has to mirror.
 | **Vendored SeaORM** | 2.0.4 (patched copy in `vendor/`) | framework DB + adapter base | the Box-unboxing patch must be rebased on every SeaORM upgrade — the standing maintenance tax |
 | SQLite (sqlx) framework DB | sqlx 0.9.1 | users/auth/session (Loco `DATABASE_URL`), separate from Turso by design | two stores to back up (documented in Deployment) |
 | Typst | 0.13.1 (+ embedded fonts) | PDF/print rendering | fonts are a major binary-size driver |
-| QuickJS (`rquickjs`) | 0.9.0 | Server Script sandbox (32 MB / 512 KB stack / 750 ms ceilings) | Frappe Python hooks are unbounded — long scripts time out here by design |
+| QuickJS (`rquickjs`) | 0.9.0 | Server Script sandbox (32 MB / 512 KB stack / 750 ms ceilings); hooks fire in `document_service` for every entry point incl. `"*"` wildcard, `permission_query_conditions` and `link_query` | Frappe Python hooks are unbounded — long scripts time out here by design; `frappe.db.*` script queries pending (Tier 3 sync/async bridge) |
 | MiniJinja | 2.24.0 | vendored `desk.html` rendering only | narrow, contained |
 | Own Desk (Vue 3 + Vite + Reka UI) | build-time only | `/admin`, embedded via `include_dir!` | — |
 | Vendored Frappe Desk | frappe @ `ac52f93` (see `desk/FRAPPE_SHA`) | `/desk` reference frontend, assets **embedded since 2026-12-15** | GPLv3 obligations — see LICENSE item in CONTEXT |
@@ -217,7 +217,11 @@ a Python runtime (breaks the single-binary/no-Python premise).
 - **Desk-driven model changes** — DocTypes, fields, permissions and naming are
   data; no Rust needed.
 - **Server Script** — QuickJS for DocType Event and API hooks
-  (before/after insert/save/submit/cancel, on_trash).
+  (before/after insert/save/submit/cancel, on_trash, `"*"` wildcard),
+  plus `permission_query_conditions` (list SQL fragment) and `link_query`
+  (extra search filters) query hooks. Internal `SaveOptions`
+  (`ignore_permissions`/`ignore_links`/`ignore_mandatory`) exist on the
+  service entry points for importers/installers; HTTP never sets them.
 - **Hooks and workers** — Rust `before_*`/`after_*` hook dispatch and Loco
   workers for deeper integration.
 - **Generated surfaces** — the OpenAPI document, the TypeScript client and

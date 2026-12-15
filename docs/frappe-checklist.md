@@ -44,22 +44,22 @@ permlevel validation → `run_before_save_methods` (`validate` method +
 `run_post_save_methods` (`on_update`, …). Save/submit/cancel mirror this
 with `check_if_latest` on every write.
 
-- [ ] **P0 Move hooks into the engine** — Frappe hooks fire inside `Document` for *every* entry point. Doktype hooks fire only in REST controllers (`resource.rs`/`api_v2.rs`); MCP tools, bundle import, data import and scheduler jobs bypass DocType Event scripts entirely. *Action: invoke before/after hooks in `document_service` create/update/submit/cancel/delete; remove controller-level calls.*
+- [x] **P0 Move hooks into the engine — ✅ shipped** — Frappe hooks fire inside `Document` for *every* entry point. Doktype hooks fire only in REST controllers (`resource.rs`/`api_v2.rs`); MCP tools, bundle import, data import and scheduler jobs bypass DocType Event scripts entirely. *Done: hooks fire in `document_service` create/update/submit/cancel/delete for every entry point (REST/v2/MCP/imports/scheduler); controllers are thin.*
 - [x] **P0 Naming timing — ✅ shipped** — Frappe names the doc *between* `before_insert` and `before_save` (scripts in `before_save` see the final name; child names set too). Doktype names inside the service, after both controller hooks. *Action: as part of the engine-hooks move, generate the name after `before_insert`.*
 - [x] **P0 Optimistic locking — ✅ shipped** (supplied-only `modified` check in `update_in_tx`/`save_single_in_tx`, HTTP 417 with Frappe's message, unit tests + LOCK SMOKE; submit/cancel load fresh server-side like Frappe v2) — Frappe `check_if_latest` (`document.py:1355`) compares `modified` and throws `TimestampMismatchError` on stale saves/submits. Doktype: no check anywhere (last-write-wins). *Action: accept expected `modified` on update/submit/cancel; Desk form already round-trips doc JSON — enforce when present.*
 - [x] **P0 Rename cascades — ✅ shipped** — Frappe `rename_doc` (`model/rename_doc.py:108`) updates **every Link field in every DocType**, dynamic links, shares, user permissions, comments and attachments (`update_link_field_values:418`). Doktype `rename_in_tx` updates only the row, child `parent` pointers and `tabVersion`. *Action: registry-wide cascade in `rename_in_tx`.*
 - [x] **P0 Delete references — ✅ shipped** — Frappe `delete_doc` (`model/delete_doc.py:24`) handles references (`delete_references:561`, `delete_dynamic_links:542`, comments/versions/attachments cleanup). Doktype deletes row+children only — inbound links orphan silently; no link-count guard. *Action: link-count guard (refuse when referenced, `force` override) + cascade cleanup parity decision.*
 - [x] **P1 Amend parity — ✅ shipped** — Frappe `validate_amended_from` + `copy_attachments_from_amended_from` on insert of an amended doc. Doktype amend exists; attachment copying unverified. *Action: copy File links on amend.*
-- [ ] **P1 Save flags** — Frappe `insert/save(ignore_permissions, ignore_links, ignore_mandatory, ignore_if_duplicate)` (`document.py:676`) used by importers/installers. Doktype service layer has no ignore-options (bundle import works around it in two phases). *Action: internal options struct on create/update for importers.*
-- [ ] **P1 Wildcard doc_events** — Frappe merges `doc_events["*"]` handlers for all doctypes (`document.py:1934`). Doktype script index is keyed by exact doctype. *Action: support `*` reference_doctype hooks.*
+- [x] **P1 Save flags — ✅ shipped** — internal `SaveOptions { ignore_permissions, ignore_links, ignore_mandatory }` threaded through create/update/singles/child tables (`create_with_options`/`update_with_options`); HTTP/MCP callers always use defaults (full checks). Bundle import keeps its two-phase flow on top.
+- [x] **P1 Wildcard doc_events — ✅ shipped** — `hooks_for` merges exact-doctype then `"*"` scripts (`scripts.rs`); verified live in the hooks smoke (wildcard veto).
 
 ## C. Validation & field behavior
 
 - [x] **P0 `fetch_from` overwrite mode — ✅ shipped** — Frappe fetches on validate for every `fetch_from` field when `fetch_if_empty=0`, overwrite included (`document.py` get_invalid_links → `set_fetch_from_value:3146`). Doktype applies fetch **only when the target is empty** (`document_service.rs` fetch loop) — i.e. always fetch-if-empty semantics. *Action: promote `fetch_if_empty` from `extra` to a typed field and honor both modes.*
-- [x] **P1 Client fetch prompt — ✅ shipped (server method; Desk prompt pending)** — Frappe `frappe.client.validate_link_and_fetch` (`client.py:436`) returns fetched values; the form prompts when a fetched value would change. Doktype: endpoint absent, Desk link widget never prompts. *Action: implement the method + Desk prompt.*
+- [x] **P1 Client fetch prompt — ✅ shipped (server method + Desk confirm)** — Frappe `frappe.client.validate_link_and_fetch` (`client.py:436`) returns fetched values; the form prompts when a fetched value would change. Doktype: endpoint absent, Desk link widget never prompts. *Action: implement the method + Desk prompt.*
 - [ ] **P1 Conditional mandatory/readonly** — Frappe evaluates `depends_on`/`mandatory_depends_on`/`read_only_depends_on` expressions in the form (JS `evaluate_depends_on`), and `_validate_mandatory` (`document.py:3007`) enforces `reqd` server-side (mandatory-depends is client-driven in Frappe too). Doktype Desk evaluates `depends_on` (`web/src/utils.ts`); no server conditional-mandatory check. *Action: mirror Frappe's split deliberately — document that server enforces `reqd` only, or add server evaluation.*
 - [x] **P1 Link search filtering — ✅ shipped** — Frappe `search_link` (`desk/search.py:41`) applies `link_filters` (evaluated against the current doc), standard filters, and `get_query` hooks. Doktype `search_link` exists (`method.rs:387`) without `link_filters` enforcement. *Action: evaluate `link_filters` JSON in search + Desk link fields.*
-- [ ] **P1 `get_query` hook equivalent** — Frappe apps filter link dialogs via `get_query` methods. Doktype: Server Scripts have no link-query hook. *Action: `link_query` script hook returning filters.*
+- [x] **P1 `get_query` hook equivalent — ✅ shipped** — `link_query` Server Script hook on the target DocType returns extra filters merged into `search_link` (verified live).
 - [ ] **P2 Length/precision** — Frappe `length` becomes VARCHAR(n), `precision` drives currency rounding (`meta.py:get_field_precision:939`). Doktype: typed, storage is TEXT/REAL (length unenforced).
 - [ ] **P2 Password encryption** — Frappe encrypts Password fields at rest (`_save_passwords`, `document.py:3420`). Doktype stores text. *Action: encrypted-at-rest option or explicit warning (already in matrix).*
 
@@ -73,14 +73,14 @@ app `permission_query_conditions` hooks (`db_query.py:1180`).
 
 - [x] **P0 Enforce the remaining DocPerm bits — ✅ shipped:** Action variants + gates (export SM/bit + if_owner owner post-check, import SM/bit, report strict bit, print Read-or-Print via unchecked load, select-only shared lists). `email` intentionally ungated (no Frappe server gate exists). Verified by unit tests + PERMS SMOKE.
 - [x] **P0 Select-only list access — ✅ shipped:** `select` (or any user permission) without `read` now yields shared-docs-only lists in `document_service::list`, mirroring `only_if_shared`; get already had the shared fallback. Verified in PERMS SMOKE.
-- [ ] **P1 Permission-query hooks** — Frappe apps inject SQL match conditions via `permission_query_conditions` hooks. Doktype: none. *Action: Server Script hook returning a condition fragment merged into list queries (guard-railed like `frappe.db.sql` SELECT rules).*
+- [x] **P1 Permission-query hooks — ✅ shipped** — `permission_query_conditions` Server Scripts (exact or `"*"`) return a SQL fragment AND-ed into user-facing lists incl. the count and select-only branch (`list_with_ctx`; internal callers pass no ctx). Scripts are trusted admin code, spliced verbatim. Verified live.
 - [x] **P1 `mask` perm masking — ✅ shipped** — Frappe `DocPerm.mask` masks fields per role. Doktype: not typed; permlevel masking only.
 - [ ] **P2 Login throttling** — Frappe auth lockout after repeated failures (`frappe/auth.py`). Doktype: generic rate-limit only.
 
 ## E. Database & query layer
 
-- [ ] **P1 `frappe.db.*` script parity** (compat #28 remainder) — Frappe scripts get `db.get_value/set_value/get_list/exists/count/sql`. Doktype QuickJS `frappe.db.*` shims are still landing; scripts currently can't do server queries.
-- [ ] **P1 `get_all` semantics** — Frappe `frappe.get_all` bypasses permission match conditions (internal use). Doktype internal list always permission-filters. *Action: internal ignore-permissions list path for scripts/jobs, never exposed over HTTP.*
+- [ ] **P1 `frappe.db.*` script parity** (compat #28 remainder, **Tier 3**) — Frappe scripts get `db.get_value/set_value/get_list/exists/count/sql`. Doktype's QuickJS sandbox is synchronous while Turso access is async; a sync/async bridge is the blocker, so scripts still can't query the DB from inside a hook. (`frappe.client.get_value`-style HTTP methods exist for clients.)
+- [ ] **P1 `get_all` semantics** — Frappe `frappe.get_all` bypasses permission match conditions (internal use). Internal list callers already pass no script ctx (`list()`), but role filters still apply; a script-callable `get_all` waits on `frappe.db.*` (Tier 3). Never expose over HTTP.
 - [ ] **P2 Group-by/distinct list queries** — Frappe reportview validates group-by fields (`reportview.py:218 setup_group_by`). Doktype `ListOptions` is filter/order/page only.
 
 ## F. Naming
@@ -93,7 +93,7 @@ issingle (name = doctype) → Naming Rule doctype (v16) → controller
 hash fallback. Series counters live in `tabSeries` with revert-on-delete.
 
 - [x] **P1 `autoincrement` + `UUID` modes — ✅ shipped** — doktype degrades both to series/hash-like names. *Action: counter-table autoincrement; uuid7 generation + name validation.*
-- [x] **P1 `prompt` flow — ✅ shipped (API error contract; Desk dialog pending)** — Frappe raises a prompt the Desk answers with a dialog; the name is user-supplied. Doktype silently hashes. *Action: Desk prompt dialog + API contract.*
+- [x] **P1 `prompt` flow — ✅ shipped (API error contract + Desk dialog)** — Frappe raises a prompt the Desk answers with a dialog; the name is user-supplied. Doktype silently hashes. *Action: Desk prompt dialog + API contract.*
 - [x] **P1 Naming Rule doctype (v16) — ✅ shipped** — `set_naming_from_document_naming_rule`: per-doctype Naming Rule rows drive naming without editing the DocType. Doktype: none. *Action: seed `Naming Rule` doctype, consult before `autoname`.*
 - [x] **P2 Series revert — ✅ shipped** — Frappe `revert_series_if_last` on delete of the last numbered doc. Doktype: counters only move forward. *Action: revert when deleting the counter's current head.*
 
@@ -133,6 +133,7 @@ Link widget: `search_link` + images + create-from-link (`can_fill_form`).
 ## J. Reports & print
 
 - [ ] **P1 Report permission + types** — Frappe gates reports on `report` DocPerm and ships Report Builder / Script Report / Custom Report (`report.json` report_type options). Doktype: Query Reports only, gated by Read.
+- [x] **P1 Print draft/cancelled gate — ✅ shipped** — seeded `Print Settings` single; `download_pdf` refuses drafts/cancelled docs unless allowed, with Frappe's PermissionError messages (verified live).
 - [ ] **P1 Print pipeline decision** — Frappe renders HTML print formats via wkhtmltopdf with Letter Head/Print Heading/Print Style doctypes and `pdf_header_html` hooks. Doktype renders Typst templates only. *Action: decide — HTML print support (headless render) vs documented Typst-only difference.*
 - [ ] **P2 Print-format builder UI** — Frappe's visual builder pages (`printing/page/print_format_builder`) have no doktype analog; Desk Print Format editor is template-text only.
 
@@ -151,8 +152,8 @@ Frappe's extension surface is `hooks.py` per app (`get_hooks`): `doc_events`
 `on_login`/`on_session_creation`, `website_route_rules`, `page_renderer`.
 
 - [ ] **P0 Customization overlay** — see A (Custom Field/Property Setter/Custom DocPerm). This is the #1 blocker for migrating real Frappe customizations.
-- [ ] **P1 Wildcard + app-level doc_events** — Frappe merges app hooks (`"*"` handlers run for every doctype). Doktype Server Scripts are keyed by exact doctype. *Action: `*` support + bundle-declared hooks.*
-- [ ] **P1 `permission_query_conditions` hook** — see E.
+- [x] **P1 Wildcard + app-level doc_events — ✅ shipped** — `"*"` handlers merge after exact-doctype ones; app bundles carry Server Scripts (incl. the new query-hook events) as the app-hook vehicle instead of a `hooks.py` equivalent.
+- [x] **P1 `permission_query_conditions` hook — ✅ shipped** — see E.
 - [ ] **P1 Login/session hooks** — Frappe `on_login`/`on_session_creation`/`on_logout` app hooks (e.g. unseen-notes). Doktype: none (Server Script API methods can be called by auth flows only manually).
 - [ ] **P2 Install/uninstall hooks** — bundle install/uninstall lifecycle (manifest scripts) vs Frappe `before_install`/`after_install` app hooks. *Action: bundle lifecycle scripts when ecosystem phase starts.*
 
@@ -174,7 +175,7 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
 - **Tier 0 — done:** Meta storage/registry, table sync, document CRUD +
   lifecycle, core DocPerm bits, REST/desk APIs, basic Desk, and the
   generated surfaces (OpenAPI/TS, MCP, bundles) that prove the leverage.
-- **Tier 1 — engine correctness (P0s first):** hooks into
+- **Tier 1 — engine correctness (P0s first) — ✅ done (2026-12-15):** hooks into
   `document_service` (+ naming timing, wildcard), optimistic locking,
   rename cascades, delete link-guard, DocPerm bit gates
   (report/export/import/print/email/select) + select-only access,
@@ -189,8 +190,9 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
 - **Tier 3 — services depth:** notification rules + webhooks (on Tier-1
   engine hooks), email templates/accounts, print-pipeline decision
   (HTML vs Typst-only), report builder/script reports, file dedup/
-  thumbnails, `frappe.db.*` script APIs completion, permission-query
-  hook, realtime event types beyond `doc_update`.
+  thumbnails, `frappe.db.*` script APIs completion,
+  realtime event types beyond `doc_update`. (Permission-query + link-query
+  hooks shipped in the Tier-1 remainder.)
 - **Tier 4 — customization & ecosystem:** Custom Field / Property Setter
   overlay (Meta-layer), virtual DocTypes, nested-set trees, fixtures in
   bundles + bundle lifecycle (patches equivalent), client scripts,

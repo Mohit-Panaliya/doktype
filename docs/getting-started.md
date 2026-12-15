@@ -1,8 +1,8 @@
 # Getting started
 
 Everything needed to go from a clone to a running doktype instance, create your
-first DocType, call the API, and run the verification suite. Verified against
-commit `1a4c8f2` (2026-12-03).
+first DocType, call the API, and run the verification suite. Verified
+2026-12-15 (Tier 1 complete — see [CONTEXT.md](https://github.com/Mohit-Panaliya/doktype/blob/main/CONTEXT.md)).
 
 ## 1. Prerequisites
 
@@ -137,12 +137,15 @@ bash scripts/cli.sh          # db:console/backup/restore/checkpoint, config, log
 bash scripts/ratelimit.sh    # 429 envelope + Retry-After
 bash scripts/variants.sh     # lite + full + web all serve the Desk (port 8457)
 bash scripts/memory.sh       # idle/warm RSS budgets (96/160 MB debug)
-bash scripts/sizes.sh        # dist <= 2048 KB, static host <= 1024 KB, release <= 60 MB
+bash scripts/sizes.sh        # dist <= 2048 KB, static host <= 1024 KB, release <= 60 MB (Windows budget; Linux full binary is ~126 MB — override with DOKTYPE_RELEASE_BUDGET_KB)
 bash scripts/bench.sh        # boot, schema create, throughput, list p50/p95
 ```
 
-UI smoke (manual): login, list a DocType, create + save a record, open a dialog,
-use a Select, trigger a success toast — no console errors.
+UI smokes (automated, Playwright): `scripts/ui-smoke.mjs` (login → DocType
+from the builder → record via generated form → Settings flag toggle) plus
+the Tier-1 dialog checks (prompt naming, fetch-confirm). Manual pass:
+login, list a DocType, create + save a record, open a dialog, use a
+Select, trigger a success toast — no console errors.
 
 > Known issue: the scaffold `cargo test` suite is currently red — tests share
 > `doktype_test.sqlite` (seeding trips `UNIQUE users.id`) and auth insta snapshots

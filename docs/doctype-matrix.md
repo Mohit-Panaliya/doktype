@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 14 ✅ · 46 🟡** · **DocField properties 23 ✅ · 33 🟡** · **DocPerm properties 16 ✅ · 2 🟡**
+Counted from the tables below: **DocType properties 14 ✅ · 46 🟡** · **DocField properties 23 ✅ · 33 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -45,7 +45,7 @@ the last row.
 | `custom` | 🟡 | Typed flag only (custom vs standard distinction) |
 | `beta`, `deprecated` | 🟡 | Extra-preserved only |
 | `fields` (Table → DocField) | ✅ | Runtime registry; field table below |
-| `autoname` | ✅ | `hash`/`field:`/`format:`/`naming_series:`/`autoincrement` (counter)/`UUID` (v7 + validation) enforced; `prompt` without a name errors with Frappe's message (Desk prompt dialog pending) |
+| `autoname` | ✅ | `hash`/`field:`/`format:`/`naming_series:`/`autoincrement` (counter)/`UUID` (v7 + validation) enforced; `prompt` without a name errors with Frappe's message (Desk prompt dialog shipped) |
 | `naming_rule` | 🟡 | Extra-preserved (form-UI label that sets `autoname` in Frappe's JS); naming also consults Document Naming Rule rows |
 | Document Naming Rule (`document_type`, prefix/counter/prefix_digits/priority/conditions) | ✅ | Seeded; consulted before `autoname` (ignored-doctype set mirrors Frappe: log/meta doctypes, DefaultValue, Patch Log) |
 | `description` | 🟡 | Extra-preserved (Desk builder can set it; not a typed field) |
@@ -177,7 +177,7 @@ Frappe's `DocPerm` has 18 real properties. Ours types all 18
 | `report` | ✅ | Enforced — `query_report.run` requires the bit on `ref_doctype` (Frappe `query_report.py:314`) |
 | `export` | ✅ | Enforced — SM-or-bit; if_owner-only export post-checks every row is caller-owned (`can_export` semantics) |
 | `import` | ✅ | Enforced — SM-or-bit at `import_file` entry (`can_import` semantics) |
-| `print` | 🟡 | Read-or-Print gate (`validate_print_permission` parity): print-only users load via the unchecked path; draft/cancelled print restrictions not implemented |
+| `print` | ✅ | Read-or-Print gate (`validate_print_permission` parity): print-only users load via the unchecked path; draft/cancelled prints gated by the seeded Print Settings single (`allow_print_for_draft`=1 / `allow_print_for_cancelled`=0 defaults, Frappe PermissionError messages) |
 | `email` | 🟡 | UI-hint only — Frappe has no server gate for this bit either (verified in source); intentionally unenforced server-side |
 | `select` | ✅ | Enforced — select-only lists are shared-docs-only (+ user-permission restrictions); link search goes through the same list path |
 | `mask` | ✅ | Typed + enforced — masked value shown unless the user holds Mask access at the field's permlevel (Frappe `get_masked_fields` semantics) |
@@ -192,6 +192,6 @@ Priority order for closing 🟡→✅, by user impact: `depends_on`/
 `mandatory_depends_on` server-side evaluation (Desk client eval exists),
 presentation/routing props, then ecosystem. (Shipped since the audit:
 fetch_from modes, link_filters, DocPerm bits, masking, naming modes +
-Document Naming Rule, hook naming timing.) Ecosystem features
+Document Naming Rule, hook naming timing, print draft/cancelled gate.) Ecosystem features
 (ERPNext-class apps) deliberately come after the framework matrix is
 closed — app bundles are the vehicle when that phase starts.

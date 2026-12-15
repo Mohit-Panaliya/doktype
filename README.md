@@ -338,8 +338,10 @@ docs:dev` inside `docs/`.
 
 ## Known gaps
 
-- Embedded QuickJS runs server scripts and hooks, but the `frappe.db.*` /
-  `frappe.model.*` shims and server-side query helpers are still landing.
+- Embedded QuickJS runs server scripts and hooks (incl. wildcard,
+  `permission_query_conditions` and `link_query` hooks), but scripts still
+  can't query the DB from inside a hook — `frappe.db.*` helpers are Tier 3
+  (sync sandbox vs async DB bridge).
 - `PRAGMA foreign_keys` and link-field integrity checks are advisory (validation
   at write time, not enforced constraints).
 - Password change / reset mail delivery uses the scaffolded Loco mailers; SMTP

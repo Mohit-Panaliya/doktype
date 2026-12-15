@@ -5,7 +5,19 @@ and the gap references in [frappe-compat.md](frappe-compat.md).
 
 Status: ✅ done · 🟡 partial · 🔄 in progress · ⬜ not started
 
-**Update 2026-12-15:** the rename to doktype is complete; OpenAPI/TS
+**Update 2026-12-15 (Tier 1 complete):** engine correctness shipped —
+hooks inside `document_service` (incl. `"*"` wildcard + naming timing),
+optimistic locking, rename/delete cascades + link guard, DocPerm bit
+gates + select-only lists, `fetch_from` modes + `validate_link_and_fetch`
++ Desk fetch-confirm, `link_filters` + `link_query` hook, naming modes
+(autoincrement/UUID/prompt dialog/Document Naming Rule), masking,
+internal save flags, `permission_query_conditions` hook, print
+draft/cancelled gate, and the docs Mermaid→SVG fix. Next: **Tier 2**
+meta-derived surfaces (kanban/calendar/workspace/dashboard — see
+[frappe-checklist.md](frappe-checklist.md#suggested-order)). `frappe.db.*`
+script queries remain Tier 3.
+
+**Earlier 2026-12-15 update:** the rename to doktype is complete; OpenAPI/TS
 generation, app bundles + watch, MCP, runtime feature flags + CORS, the
 web-edition static upgrade, the deployment guide and the exact Full
 parity matrix have shipped (see CONTEXT.md §6). The 2026-12-03 snapshot
@@ -130,7 +142,7 @@ or repoint `/admin` without an explicit call.
 | 39 | ✅ Global search + saved filters | `frappe.utils.global_search.search` across readable DocTypes (name, title field, `in_global_search` fields), permission-filtered, Desk palette with record hits; `List Filter` doctype (owner-scoped) with `frappe.desk.listview.get_saved_filters/save_filter/delete_filter`, Desk filter builder (field/value chips, Save/apply/delete) |
 | 43 | ✅ Workflow states/actions, duplicate, bulk edit | `Workflow`/`Workflow State`/`Workflow Action Master` (+ Document State/Transition child tables), `frappe.model.workflow.get_transitions` and `apply_workflow` (role-gated transitions, auto submit/cancel on doc_status change), `frappe.client.bulk_update` with per-row errors, Desk workflow action buttons + state badge, Duplicate button, list bulk-edit toolbar |
 | 38 | ✅ Reports, print formats, CSV | `frappe.desk.reportview.export_query` (permission-filtered CSV → private File, Desk Export button), `data_import.import_file` (RFC 4180 CSV → create with hooks, per-row error report, Desk Import button), query reports (`Report` doctype, SELECT-only guard, `frappe.desk.query_report.run`, Desk Reports page), `Print Format` doctype (Typst templates with `doctype`/`name`/`fields`/`field_*` bindings), `download_pdf` honours `print_format`/`format`, Desk per-record format selector |
-| 28 | 🟡 Embedded QuickJS | sandboxed runtime (memory/stack/time limits), script registry with hot reload on save; `frappe.db.*` / `frappe.model.*` shims still to come |
+| 28 | 🟡 Embedded QuickJS | sandboxed runtime (memory/stack/time limits), script registry with hot reload on save, engine hooks incl. wildcard + query hooks (Tier 1); `frappe.db.*` script queries still to come (Tier 3) |
 | 42 | ✅ QuickJS hooks | `Server Script` DocType (DocType Event / API), before_insert/before_save/before_submit/before_cancel/on_trash veto hooks, after-insert/on_update/on_submit/on_cancel hooks, `/api/method/script.<name>` methods, `frappe.scripts.reload` |
 
 ## Phase 3b — Rust-native differentiators (agreed priorities)
@@ -151,7 +163,7 @@ schema changes last.
 | 41 | ✅ Bench-parity CLI | `db:console` (SQL arg or stdin, tabular output), `db:restore` (main file + MVCC sidecars, `force:1` guard), `config:get`/`config:set` (dotted YAML keys), `logs` (tail + grep); `Activity Log`/`Access Log`/`Error Log` DocTypes written automatically by the engine (create/update/submit/cancel/rename/delete, login/logout/failures, 5xx errors, `frappe.utils.log_error`); sliding-window rate limiting via `DOKTYPE_RATE_LIMIT`/`DOKTYPE_RATE_LIMIT_WINDOW` with Frappe-shaped 429 + `Retry-After` |
 | 26 | ✅ Bench harness | `scripts/bench.sh`: boot→health, schema create, sequential/parallel insert throughput, list p50/p95; JSON baselines (debug build: 1.8 s boot, 34 ms schema, ~80 ins/s, 14 ms p50) |
 | 44 | ✅ Trim idle RSS | Turso pool default 4 (`DOKTYPE_DB_POOL`), cache cap 4096 (`DOKTYPE_CACHE_ENTRIES`), 8 MB tokio worker stacks; `scripts/memory.sh` enforces 96/160 MB idle/warm (measured 55/67 MB debug). CI wiring lands with #25 |
-| 27 | ✅ Size budgets | `scripts/sizes.sh`: Desk bundle ≤ 2048 KB (1598), static host ≤ 1024 KB (272), release ≤ 60 MB; web/binary variants built by `variants.sh` |
+| 27 | ✅ Size budgets | `scripts/sizes.sh`: Desk bundle ≤ 2048 KB, static host ≤ 1024 KB (measured 487 KiB), release ≤ 60 MB Windows budget (`DOKTYPE_RELEASE_BUDGET_KB` override; Linux full binary ≈126 MB unstripped — budget reset tracked, CONTEXT §7.6); web/binary variants built by `variants.sh` |
 
 ## Phase 5 — Crate architecture & build speed
 
