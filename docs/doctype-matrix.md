@@ -33,7 +33,7 @@ the last row.
 
 | Frappe property | doktype | Notes |
 | --- | --- | --- |
-| `module` (Link) | ✅ | Typed; free-text grouping (no Module Def validation) |
+| `module` (Link) | ✅ | Typed + validated: must name an existing Module Def record (built-in modules seeded at boot; bundle installs auto-create theirs) |
 | `is_submittable` | ✅ | docstatus lifecycle enforced |
 | `istable` | ✅ | Child tables via parent documents |
 | `issingle` | ✅ | `tabSingles` save/get (Desk page is the gap, see compat map) |

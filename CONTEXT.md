@@ -516,8 +516,7 @@ virtual DocTypes ✅ shipped (no table sync; `virtual_get_list`/
 `virtual_get_doc` Server Script providers), nested-set ✅ shipped
 (`lft`/`rgt` transactional rebuild on create/move/delete),
 length/precision/password ✅ (length enforced, precision rounding,
-AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation,
-DocType Actions next.
+AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions next.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
