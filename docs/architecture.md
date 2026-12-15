@@ -167,6 +167,51 @@ site needs forms with persistence or basic CRUD, it graduates to lite
 behind it (see [Static sites](static-sites.md) and
 [Deployment](deployment.md)).
 
+## Stack evaluation (2026-12-15)
+
+Current stack at HEAD, kept deliberately — the evaluation question was
+whether any piece should be *replaced* before parity work continues.
+Verdict up front: **keep the stack**; the risks are maintenance and
+packaging items, not architecture. Every component maps to a Frappe
+subsystem it has to mirror.
+
+| Component | Version (lockfile) | Role | Watch-outs |
+| --- | --- | --- | --- |
+| Rust (edition 2021) + Tokio | rustc 1.100.1 · tokio 1.54.1 | runtime; worker pool sized to cores (17 threads here — the RSS floor driver) | thread count is a deployment knob, not a constant |
+| Loco on Axum | loco-rs 1.4.0 · axum 0.8.9 | batteries framework (routing, middleware, tasks, generators) | scaffold integration tests still red — CI gate debt, not a runtime risk |
+| Turso (libSQL) via project `sea-orm-turso` fork | turso 0.7.2 · adapter 0.3.0 | user DocType data, MVCC (`BEGIN CONCURRENT`, retry hints), single file + sidecars | pre-1.0 API churn; `VACUUM` still experimental-flagged |
+| **Vendored SeaORM** | 2.0.4 (patched copy in `vendor/`) | framework DB + adapter base | the Box-unboxing patch must be rebased on every SeaORM upgrade — the standing maintenance tax |
+| SQLite (sqlx) framework DB | sqlx 0.9.1 | users/auth/session (Loco `DATABASE_URL`), separate from Turso by design | two stores to back up (documented in Deployment) |
+| Typst | 0.13.1 (+ embedded fonts) | PDF/print rendering | fonts are a major binary-size driver |
+| QuickJS (`rquickjs`) | 0.9.0 | Server Script sandbox (32 MB / 512 KB stack / 750 ms ceilings) | Frappe Python hooks are unbounded — long scripts time out here by design |
+| MiniJinja | 2.24.0 | vendored `desk.html` rendering only | narrow, contained |
+| Own Desk (Vue 3 + Vite + Reka UI) | build-time only | `/admin`, embedded via `include_dir!` | — |
+| Vendored Frappe Desk | frappe @ `ac52f93` (see `desk/FRAPPE_SHA`) | `/desk` reference frontend, assets **embedded since 2026-12-15** | GPLv3 obligations — see LICENSE item in CONTEXT |
+| Web edition: `tiny_http` | 0.12.0 | std-thread static serving | thread-per-connection growth under load (206 threads @200 conn measured; RSS still 7 MiB peak) |
+
+Single-binary audit:
+
+- ✅ Engine, API, both Desks (incl. the vendored bundle tree and
+  `desk.html` templates), PDF fonts and scripts are embedded — verified
+  by running the binary from a directory with no `desk/` checkout and
+  fetching `/desk` + a 1.4 MB bundle asset.
+- ✅ Dynamic linkage is glibc/libgcc/libm only (`ldd`), so a future
+  musl-static build is a packaging variant, not a rewrite.
+- ⚠️ Runtime still needs a `config/` directory (or `LOCO_CONFIG`) next to
+  the binary plus the two DB files — documented in
+  [Deployment](deployment.md); embedding a default config fallback is a
+  possible future hardening.
+- ⚠️ Size: 126 MB unstripped on Linux (84 MB stripped pre-Desk-embed) vs
+  the ≤60 MB `scripts/sizes.sh` budget written for the Windows build —
+  the budget/script needs a Linux-aware decision (strip in the release
+  profile, or raise with rationale: embedded fonts + Desk assets).
+
+Alternatives considered and rejected for now: swapping Loco for raw
+Axum/Actix/Rocket (loses generators/middleware parity leverage; our own
+[benchmarks](stack-comparison.md) show the HTTP layer is not the cost),
+Postgres-only storage (breaks the one-file deployment story), embedding
+a Python runtime (breaks the single-binary/no-Python premise).
+
 ## Extension points
 
 - **Desk-driven model changes** — DocTypes, fields, permissions and naming are

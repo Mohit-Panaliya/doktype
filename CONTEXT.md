@@ -442,6 +442,26 @@ Pages: doktype workflow runs green, `/doktype/` + all pages 200,
 `/rweb/` (frozen at `3b1cb04` — the rename was intentionally not pushed
 there so its `/rweb/` asset paths keep working).
 
+Tier 1 start (same session): Server Script hooks moved into
+`document_service` (all entry points incl. MCP/imports/scheduler, exact +
+wildcard, `on_update` after insert; naming still inside the tx — see
+checklist §B), and vendored Desk assets/templates embedded in the binary
+(single-binary completeness verified from a desk-less cwd). Stack
+evaluation: docs/architecture.md#stack-evaluation — keep the stack
+(Loco 1.4/Axum 0.8.9/Tokio 1.54/Turso 0.7.2/vendored SeaORM 2.0.4/Typst
+0.13/QuickJS 0.9); watch items are the SeaORM vendor patch, Turso
+pre-1.0 churn, the 126 MB Linux binary vs the 60 MB sizes budget, and
+glibc-dynamic linkage (musl static is a future packaging variant).
+Rust Anything (erkamyaman/rust-anything v6.1.0, cargo-installed dev
+tool only — not a runtime dependency) assessed: `analyze` cross-checks
+dependency-ordered porting; `app capture` against the local bench works
+mechanically (6 requests recorded) but Frappe session cookies mark
+every case "sensitive" (no plaintext replay cases), so replay needs an
+auth-adapted harness — `scripts/parity.py` remains the targeted parity
+harness for now. Bench pilot user `pilot@example.com` (System Manager,
+test credentials in its User doc) was created on the ds.localhost bench
+for the capture test; mint/rotate its keys before any shared use.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
