@@ -2,7 +2,7 @@ use std::{convert::Infallible, sync::Arc};
 
 use axum::{
     extract::State,
-    http::{HeaderMap, Method},
+    http::{HeaderMap, Method, StatusCode},
     response::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse, Response,
@@ -59,6 +59,14 @@ pub fn publish(ctx: &AppContext, action: &str, doctype: &str, name: &str, doc: O
 async fn events(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<Response> {
     let auth = authz::authenticate(&ctx, &headers, &Method::GET).await?;
     let user = authz::user_context(&ctx, &auth).await?;
+    if !crate::feature_flags::enabled(&ctx, "realtime").await {
+        return Err(Error::CustomError(
+            StatusCode::FORBIDDEN,
+            loco_rs::controller::ErrorDetail::with_reason(
+                "Realtime is disabled (Settings → Feature flags)",
+            ),
+        ));
+    }
     let registry = shared::registry(&ctx)?;
     let receiver = hub(&ctx).tx.subscribe();
 

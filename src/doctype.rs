@@ -1662,6 +1662,23 @@ pub fn seed_doctypes() -> Vec<DocType> {
     owner_filter_perm.if_owner = true;
     list_filter.permissions = vec![full_perm("System Manager"), owner_filter_perm];
 
+    let mut feature_flag = DocType::new("Feature Flag", "Core");
+    feature_flag.autoname = "format:FF-{#####}".into();
+    feature_flag.allow_rename = false;
+    feature_flag.fields = vec![
+        field("flag_name", "Data", "Flag Name"),
+        field("label", "Data", "Label"),
+        field("description", "Text", "Description"),
+        field("enabled", "Check", "Enabled"),
+    ];
+    feature_flag.fields[0].reqd = true;
+    feature_flag.fields[0].unique = true;
+    feature_flag.fields[0].in_list_view = true;
+    feature_flag.fields[1].in_list_view = true;
+    feature_flag.fields[3].in_list_view = true;
+    feature_flag.fields[3].default = Some(json!(0));
+    feature_flag.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
     vec![
         customer,
         item,
@@ -1691,5 +1708,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
         report,
         print_format,
         list_filter,
+        feature_flag,
     ]
 }

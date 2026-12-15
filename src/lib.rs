@@ -8,7 +8,6 @@ pub mod authz;
 pub mod cache;
 pub mod comments;
 pub mod controllers;
-#[cfg(feature = "full")]
 pub mod devtools;
 pub mod desk;
 pub mod doctype;
@@ -23,6 +22,7 @@ pub mod metrics;
 pub mod models;
 pub mod naming;
 pub mod app_bundle;
+pub mod feature_flags;
 pub mod openapi;
 pub mod pdf;
 pub mod permissions;

@@ -7,8 +7,11 @@ import {
   ApiError,
   changePassword,
   fetchApiKeys,
+  fetchFeatureFlags,
   listSessions,
   revokeSession,
+  updateFeatureFlag,
+  type FeatureFlag,
   type SessionInfo,
 } from '../api'
 import { auth } from '../auth'
@@ -21,6 +24,29 @@ const sessions = ref<SessionInfo[]>([])
 const currentSid = ref<string | null>(null)
 const keys = ref<{ api_key: string; api_secret: string } | null>(null)
 const keysLoading = ref(false)
+const flags = ref<FeatureFlag[]>([])
+const flagBusy = ref<string | null>(null)
+
+async function loadFlags() {
+  try {
+    flags.value = (await fetchFeatureFlags()).data
+  } catch {
+    /* admin-only; section stays hidden for other roles */
+  }
+}
+
+async function toggleFlag(flag: FeatureFlag) {
+  flagBusy.value = flag.name
+  try {
+    const updated = await updateFeatureFlag(flag.name, !flag.enabled)
+    flags.value = flags.value.map((f) => (f.name === updated.name ? updated : f))
+    toast.success(`${updated.label} ${updated.enabled ? 'enabled' : 'disabled'}`)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not update feature flag')
+  } finally {
+    flagBusy.value = null
+  }
+}
 
 async function savePassword() {
   if (form.newPassword.length < 8) {
@@ -78,6 +104,7 @@ async function revealKeys() {
 }
 
 onMounted(loadSessions)
+onMounted(loadFlags)
 </script>
 
 <template>
@@ -186,6 +213,36 @@ onMounted(loadSessions)
           </label>
         </div>
         <Button v-else theme="gray" variant="subtle" size="sm" class="mt-3" :disabled="keysLoading" :loading="keysLoading" label="Show API keys" @click="revealKeys" />
+      </section>
+
+      <!-- Feature flags -->
+      <section v-if="flags.length" class="rounded-8 border border-outline-gray-1 bg-surface-base">
+        <div class="border-b border-outline-gray-1 px-5 py-3">
+          <div class="flex items-center gap-2">
+            <span class="lucide-sliders-horizontal size-4 text-ink-gray-5" />
+            <h2 class="text-base font-medium text-ink-gray-9">Feature flags</h2>
+          </div>
+          <p class="mt-1 text-xs text-ink-gray-5">
+            Gradually enable Full-edition surfaces on this instance. Changes take
+            effect immediately; the process supervisor is off by default in the
+            lite edition.
+          </p>
+        </div>
+        <ul class="divide-y divide-outline-gray-1">
+          <li v-for="flag in flags" :key="flag.name" class="flex items-start justify-between gap-3 px-5 py-3">
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-ink-gray-9">{{ flag.label }}</p>
+              <p class="mt-0.5 text-xs text-ink-gray-5">{{ flag.description }}</p>
+              <p class="mt-1 text-xs text-ink-gray-4">
+                Default {{ flag.default_enabled ? 'on' : 'off' }} ({{ flag.edition }} edition)<span v-if="flag.overridden"> · overridden</span>
+              </p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <StatusPill :kind="flag.enabled ? 'submitted' : 'neutral'" :dot="false" :label="flag.enabled ? 'On' : 'Off'" />
+              <Button theme="gray" variant="subtle" size="sm" :label="flag.enabled ? 'Disable' : 'Enable'" :loading="flagBusy === flag.name" :disabled="flagBusy === flag.name" @click="toggleFlag(flag)" />
+            </div>
+          </li>
+        </ul>
       </section>
     </div>
   </div>

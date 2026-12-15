@@ -61,6 +61,10 @@ fn text(row: &sea_orm::QueryResult, column: &str) -> String {
 
 /// Rebuild the in-memory script index from `tabServer Script`.
 pub async fn reload(ctx: &AppContext) -> Result<()> {
+    if !crate::feature_flags::enabled(ctx, "server_scripts").await {
+        ctx.shared_store.insert(Arc::new(ScriptStore::default()));
+        return Ok(());
+    }
     let db = shared::turso_db(ctx)?;
     let rows = db
         .connection()

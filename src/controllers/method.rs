@@ -888,6 +888,11 @@ async fn call(
         }
 
         "frappe.utils.print_format.download_pdf" | "frappe.typst.download_pdf" => {
+            if !crate::feature_flags::enabled(&ctx, "pdf_generation").await {
+                return Err(Error::BadRequest(
+                    "PDF generation is disabled (Settings → Feature flags)".to_string(),
+                ));
+            }
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
             let name = args.str("name").ok_or_else(|| missing("name"))?;

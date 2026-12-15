@@ -276,7 +276,7 @@ fn manager(ctx: &AppContext) -> Result<ProcessManager> {
         .ok_or_else(|| Error::Message("process manager not initialized".into()))
 }
 
-fn gate(user: &UserContext) -> Result<()> {
+async fn gate(ctx: &AppContext, user: &UserContext) -> Result<()> {
     if !control_enabled() {
         return Err(forbidden(
             "Process control is disabled (DOKTYPE_PROCESS_CONTROL=0)",
@@ -287,6 +287,12 @@ fn gate(user: &UserContext) -> Result<()> {
             "Only Administrator or System Manager can control processes",
         ));
     }
+    if !crate::feature_flags::enabled(ctx, "process_supervisor").await {
+        return Err(forbidden(
+            "Process supervisor is disabled — enable it in Settings → Feature flags \
+             (off by default in the lite edition)",
+        ));
+    }
     Ok(())
 }
 
@@ -295,7 +301,7 @@ async fn list_processes(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
-    gate(&user)?;
+    gate(&ctx, &user).await?;
     format::json(json!({ "data": manager(&ctx)?.list() }))
 }
 
@@ -305,7 +311,7 @@ async fn start_process(
     Json(body): Json<StartRequest>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
-    gate(&user)?;
+    gate(&ctx, &user).await?;
     let prefix = std::env::var("DOKTYPE_WORKDIR")
         .ok()
         .filter(|p| !p.trim().is_empty())
@@ -341,7 +347,7 @@ async fn stop_process(
     Path(id): Path<String>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
-    gate(&user)?;
+    gate(&ctx, &user).await?;
     if let Err(message) = manager(&ctx)?.stop(&id) {
         return bad_request(message);
     }
@@ -354,7 +360,7 @@ async fn remove_process(
     Path(id): Path<String>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
-    gate(&user)?;
+    gate(&ctx, &user).await?;
     if let Err(message) = manager(&ctx)?.remove(&id) {
         return bad_request(message);
     }
@@ -368,7 +374,7 @@ async fn process_logs(
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
-    gate(&user)?;
+    gate(&ctx, &user).await?;
     let lines = query
         .get("lines")
         .and_then(|v| v.parse::<usize>().ok())

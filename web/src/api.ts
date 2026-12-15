@@ -334,6 +334,28 @@ export async function fetchApiKeys(): Promise<{ api_key: string; api_secret: str
   return request<{ api_key: string; api_secret: string }>('/api/auth/api-keys')
 }
 
+export interface FeatureFlag {
+  name: string
+  label: string
+  description: string
+  enabled: boolean
+  overridden?: boolean
+  default_enabled: boolean
+  edition: string
+}
+
+export async function fetchFeatureFlags(): Promise<{ data: FeatureFlag[] }> {
+  const res = await request<{ data: FeatureFlag[] }>('/api/feature-flags')
+  return { data: Array.isArray(res?.data) ? res.data : [] }
+}
+
+export async function updateFeatureFlag(name: string, enabled: boolean): Promise<FeatureFlag> {
+  return request<FeatureFlag>(`/api/feature-flags/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    body: { enabled },
+  })
+}
+
 /* ------------------------------------------------------------------ */
 /* DocTypes                                                            */
 /* ------------------------------------------------------------------ */

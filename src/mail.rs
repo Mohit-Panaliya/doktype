@@ -49,6 +49,11 @@ pub async fn enqueue(
     reference: Option<(&str, &str)>,
     send_after: Option<&str>,
 ) -> EngineResult<Json> {
+    if !crate::feature_flags::enabled(ctx, "email").await {
+        return Err(EngineError::Validation(
+            "Email is disabled (Settings → Feature flags)".into(),
+        ));
+    }
     let db = shared::turso_db(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let registry = shared::registry(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let user = system_user();
@@ -83,6 +88,11 @@ pub async fn enqueue(
 
 /// Sends every email whose `send_after` has passed.
 pub async fn flush(ctx: &AppContext) -> EngineResult<Json> {
+    if !crate::feature_flags::enabled(ctx, "email").await {
+        return Err(EngineError::Validation(
+            "Email is disabled (Settings → Feature flags)".into(),
+        ));
+    }
     let db = shared::turso_db(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let registry = shared::registry(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let user = system_user();

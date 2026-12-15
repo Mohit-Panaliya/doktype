@@ -55,7 +55,6 @@ impl Hooks for App {
             .map_err(|e| Error::Message(format!("Turso startup failed: {e}")))?;
         tracing::info!(path = db.path(), mvcc = true, "Turso database ready");
         ctx.shared_store.insert(db);
-        #[cfg(feature = "full")]
         ctx.shared_store
             .insert(crate::devtools::ProcessManager::new());
         Ok(ctx)
@@ -77,6 +76,7 @@ impl Hooks for App {
             .add_route(controllers::openapi::routes())
             .add_route(controllers::app_bundle::routes())
             .add_route(controllers::mcp::routes())
+            .add_route(controllers::feature_flags::routes())
             .add_route(controllers::files::upload_routes())
             .add_route(controllers::files::routes())
             // The Desk bundle lives at /admin and calls the API under its base.
@@ -88,13 +88,16 @@ impl Hooks for App {
             .add_route(controllers::openapi::admin_routes())
             .add_route(controllers::app_bundle::admin_routes())
             .add_route(controllers::mcp::admin_routes())
+            .add_route(controllers::feature_flags::admin_routes())
             .add_route(controllers::files::admin_upload_routes())
             .add_route(crate::realtime::admin_routes())
             .add_route(crate::admin::routes())
             .add_route(crate::desk::routes())
             .add_route(crate::frontend::routes());
-        // Full variant adds terminal-free dev services (process supervisor).
-        #[cfg(feature = "full")]
+        // Process supervisor routes exist in every edition; handlers gate on
+        // the process_supervisor feature flag (default on in full, off in
+        // lite — enable it from Settings → Feature flags), the
+        // DOKTYPE_PROCESS_CONTROL env switch, and the admin role check.
         let routes = routes
             .add_route(crate::devtools::routes())
             .add_route(crate::devtools::admin_routes());
@@ -108,6 +111,31 @@ impl Hooks for App {
         stack.push(Box::new(crate::metrics::RequestMetrics));
         stack.push(Box::new(crate::rate_limit::RateLimit(ctx.clone())));
         stack.push(Box::new(crate::frappe_errors::FrappeErrors(ctx.clone())));
+        // Opt-in CORS for connecting a separately hosted website (static
+        // site on doktype-web, another origin) to this API: comma-separated
+        // origins in DOKTYPE_CORS_ORIGINS (or `*`). Cookie credentials only
+        // with explicit origins + DOKTYPE_CORS_CREDENTIALS=1; Bearer/API-key
+        // auth needs neither. Unset = no CORS layer (same-origin only).
+        if let Ok(origins) = std::env::var("DOKTYPE_CORS_ORIGINS") {
+            let origins: Vec<String> = origins
+                .split(',')
+                .map(|o| o.trim().to_string())
+                .filter(|o| !o.is_empty())
+                .collect();
+            if !origins.is_empty() {
+                let credentials = origins.iter().any(|o| o != "*")
+                    && matches!(
+                        std::env::var("DOKTYPE_CORS_CREDENTIALS").as_deref(),
+                        Ok("1" | "true" | "yes" | "on")
+                    );
+                stack.push(Box::new(loco_rs::controller::middleware::cors::Cors {
+                    enable: true,
+                    allow_origins: origins,
+                    allow_credentials: credentials,
+                    ..Default::default()
+                }));
+            }
+        }
         stack
     }
 
