@@ -153,7 +153,7 @@ feature-level roll-up.
 | `depends_on` / `mandatory_depends_on` | 🟡 parsed | Desk conditional rendering + server check |
 | Defaults, `reqd`, `unique`, read-only | ✅ validated in engine | — |
 | Numeric precision, currency formatting | ✅ Desk + list formatting | — |
-| Permissions: role / permlevel / if_owner | ✅ enforced on list/get/create/update/delete; permlevel fields masked and write-restricted | — |
+| Permissions: role / permlevel / if_owner | ✅ enforced on list/get/create/update/delete; permlevel fields masked and write-restricted; DocPerm `report`/`export`/`import`/`print`/`select` bits enforced at their endpoints (Frappe `can_export`/`can_import`/query_report semantics; `email` is a UI hint in Frappe too) | `mask` bit |
 | User permissions (row-level) | ✅ `__doktype_user_permission`, list/get/create/update/delete filters, `frappe.add_user_permission`/`remove_user_permission`/`get_user_permissions` | — |
 | Doc shares | ✅ `__doktype_doc_share`, `frappe.share.add`/`remove`/`get_users`, REST `/share` endpoints, read/write/share grants for user/role/everyone | — |
 | Role profiles | 🟡 DocType + `User.role_profile` link stored | expanding profile into role rows |

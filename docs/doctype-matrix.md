@@ -22,7 +22,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 "extra-preserved" rows are about enforcement, not data loss.
 
 Counted from the tables below: **DocType properties 12 ✅ · 47 🟡** ·
-**DocField properties 19 ✅ · 37 🟡** · **DocPerm properties 11 ✅ · 7 🟡**
+**DocField properties 19 ✅ · 37 🟡** · **DocPerm properties 15 ✅ · 3 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -174,12 +174,12 @@ Frappe's `DocPerm` has 18 real properties. Ours types 17 of them
 | `cancel` | ✅ | Yes (`Action::Cancel`) |
 | `amend` | ✅ | Yes (`Action::Amend`) |
 | `share` | ✅ | Yes (`Action::Share`, doc shares) |
-| `report` | 🟡 | Typed, not enforced — Query Reports check Read, not Report |
-| `export` | 🟡 | Typed, not enforced — CSV export checks Read |
-| `import` | 🟡 | Typed, not enforced — CSV import checks Create/Write |
-| `print` | 🟡 | Typed, not enforced — PDF download checks Read |
-| `email` | 🟡 | Typed, not enforced — no per-doc email action gate |
-| `select` | 🟡 | Typed, not enforced — Link `get_query`/search don't consult Select |
+| `report` | ✅ | Enforced — `query_report.run` requires the bit on `ref_doctype` (Frappe `query_report.py:314`) |
+| `export` | ✅ | Enforced — SM-or-bit; if_owner-only export post-checks every row is caller-owned (`can_export` semantics) |
+| `import` | ✅ | Enforced — SM-or-bit at `import_file` entry (`can_import` semantics) |
+| `print` | 🟡 | Read-or-Print gate (`validate_print_permission` parity): print-only users load via the unchecked path; draft/cancelled print restrictions not implemented |
+| `email` | 🟡 | UI-hint only — Frappe has no server gate for this bit either (verified in source); intentionally unenforced server-side |
+| `select` | ✅ | Enforced — select-only lists are shared-docs-only (+ user-permission restrictions); link search goes through the same list path |
 | `mask` | 🟡 | Extra-preserved only — per-role field masking is permlevel-based here, not DocPerm.mask |
 
 ## What this means for "framework first"

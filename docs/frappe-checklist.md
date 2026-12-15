@@ -71,8 +71,8 @@ permlevel), `if_owner`, user-permission match conditions
 when role read is absent but `select` exists), domain restriction, and
 app `permission_query_conditions` hooks (`db_query.py:1180`).
 
-- [ ] **P0 Enforce the remaining DocPerm bits** — `report`/`export`/`import`/`print`/`email`/`select` are typed but unchecked (`permissions.py:654 can_import`, `:663 can_export` are the Frappe gates). Action enum has no such variants. *Action: add Action variants + gates in export_query, data import, download_pdf, report run, search_link.*
-- [ ] **P0 Select-only list access** — Frappe: `select` without `read` yields shared-docs-only lists (`only_if_shared` in `build_match_conditions`). Doktype requires Read. *Action: select path in list/get.*
+- [x] **P0 Enforce the remaining DocPerm bits — ✅ shipped:** Action variants + gates (export SM/bit + if_owner owner post-check, import SM/bit, report strict bit, print Read-or-Print via unchecked load, select-only shared lists). `email` intentionally ungated (no Frappe server gate exists). Verified by unit tests + PERMS SMOKE.
+- [x] **P0 Select-only list access — ✅ shipped:** `select` (or any user permission) without `read` now yields shared-docs-only lists in `document_service::list`, mirroring `only_if_shared`; get already had the shared fallback. Verified in PERMS SMOKE.
 - [ ] **P1 Permission-query hooks** — Frappe apps inject SQL match conditions via `permission_query_conditions` hooks. Doktype: none. *Action: Server Script hook returning a condition fragment merged into list queries (guard-railed like `frappe.db.sql` SELECT rules).*
 - [ ] **P1 `mask` perm masking** — Frappe `DocPerm.mask` masks fields per role. Doktype: not typed; permlevel masking only.
 - [ ] **P2 Login throttling** — Frappe auth lockout after repeated failures (`frappe/auth.py`). Doktype: generic rate-limit only.

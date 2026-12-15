@@ -324,7 +324,7 @@ the HTTP surface).
   whole model (ER diagram, dependency/start order, reading path):
   docs/frappe-basics.md. Property-level detail:
   docs/doctype-matrix.md (DocType 12 ✅/47 🟡 rows, DocField 19 ✅/37 🟡,
-  DocPerm 11 ✅/7 🟡 — counted from its tables; 🟡 there means
+  DocPerm 15 ✅/3 🟡 after bit gates — counted from its tables; 🟡 there means
   typed-partial or extra-preserved, nothing is dropped).
 
 **Left:** flag reads hit the DB per gated request (fine at admin-surface
@@ -436,7 +436,8 @@ re-import; watch edit persisted), features (OpenAPI 125 paths/29
 schemas + TS client, MCP full CRUD lifecycle), lite (flag defaults per
 edition, supervisor toggle 403→200→403, scripts toggle off/on, CORS
 preflight + API-key form create; optimistic locking stale-modified →
-417), web (Range on 1 MiB GLB, gzip/br
+417; DocPerm bit gates + select-only lists; browser UI smoke
+(login → DocType-from-UI → record → Settings flag toggle)), web (Range on 1 MiB GLB, gzip/br
 negotiation, immutable cache, COOP/COEP, healthz, SPA, CLI config).
 Pages: doktype workflow runs green, `/doktype/` + all pages 200,
 `build_type: workflow`; legacy rweb Pages also workflow/live at
