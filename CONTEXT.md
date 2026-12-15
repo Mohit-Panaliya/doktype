@@ -181,7 +181,12 @@ Nuances found in code (docs simplified these):
 - **Edition switching needs no recompile of user content** because DocTypes
   and scripts are runtime data; only the binary build differs.
 - Tiny is a different program, not a feature flag: no `start` subcommand,
-  configured purely by env (`crates/doktype-web/src/main.rs`).
+  configured by env or CLI (`crates/doktype-web/src/main.rs`).
+- **Lite is the backend-from-UI edition:** create DocTypes/tables in the
+  Desk, connect a static website's forms/basic CRUD via API key +
+  `DOKTYPE_CORS_ORIGINS`, and enable Full surfaces gradually from
+  Settings → Feature flags (runtime toggles; supervisor default off in
+  lite). End-to-end deployment: docs/deployment.md (§6.4).
 
 ## 6. Three "borrow next" suggestions — shipped v1 (2026-12-15)
 
@@ -260,6 +265,32 @@ resources/prompts, no per-DocType generated tools, no direct whitelisted
 `frappe.*` method tool (agents use the document tools; `/api/method` remains
 the HTTP surface).
 
+### 6.4 Feature flags, CORS, deployment guide, exact matrix — ✅ shipped
+
+- **Runtime feature flags:** `Feature Flag` DocType seed + catalog
+  (`process_supervisor`, `server_scripts`, `pdf_generation`, `realtime`,
+  `email`) with per-edition defaults; `GET/PUT /api/feature-flags`
+  (Administrator/System Manager), Desk Settings → Feature flags UI.
+  Gates at the point of use: devtools handlers (routes + ProcessManager
+  now registered in every edition, runtime-gated instead of
+  compile-gated), script reload, PDF method, realtime stream, email
+  enqueue/flush. Lite smoke: supervisor 403-by-default → enable → 200 →
+  disable 403; scripts off/on.
+- **Website connection:** `DOKTYPE_CORS_ORIGINS` (+ optional credentials)
+  middleware — smoke-verified preflight and form create with a
+  `token key:secret` API key from a cross-origin context.
+- **Deployment guide** (`docs/deployment.md`): build → env config →
+  systemd → create backend in UI → connect website forms → feature
+  flags → proxy/TLS → backup/upgrade/rollback, end to end; plus
+  `docs/static-sites.md` for the web edition (Three.js/landing pages).
+- **Exact Full matrix:** field-type, DocType-property and platform tables
+  in `docs/frappe-compat.md`, statuses verified against engine code;
+  summary counts are computed from the tables.
+
+**Left:** flag reads hit the DB per gated request (fine at admin-surface
+volumes); auth-response feature hints are edition-static, not flag-aware
+yet; the Loco download worker remains a stub in both editions.
+
 ## 7. Immediate next steps (in order)
 
 1. ✅ **Code rename `rweb` → `doktype`** (done): root crate + binary
@@ -293,6 +324,9 @@ the HTTP surface).
    reports & Typst print formats, workflow authoring, rate limiting, and
    production deployment. The compat matrix rows are the current depth
    for those topics.
+9. ✅ **Docs/deployment + exact matrix shipped** (§6.4): deployment guide,
+   static-sites wiring, exact Full matrix. Remaining docs work is item
+   8's depth backlog.
 
 ## 8. Sources
 

@@ -37,12 +37,66 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted from the detailed tables below: **52 ✅ done · 7 🟡 partial · 4 ❌ missing**
-(63 tracked capabilities). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **68 ✅ done · 18 🟡 partial · 11 ❌ missing** (97 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`fetch_from`, `depends_on`),
 and deliberately-out-of-scope platform pieces (multi-tenancy, bench tooling).
+
+## Exact feature matrix — full edition
+
+Item-by-item status for the full (default) edition. The summary above rolls
+these up by area; the older detailed tables after this section track the
+same ground from the task-plan side.
+
+### Field types
+
+| Frappe field type | doktype full | Behavior |
+| --- | --- | --- |
+| Data, Text, Long Text | ✅ Full | Stored as string; `reqd`/`unique` enforced |
+| Small Text, Text Editor, Markdown Editor, HTML Editor, Code | 🟡 Partial | Stored as text/HTML/markdown/code; rendering is Desk/client-side, no format validation beyond reqd/unique |
+| Int | ✅ Full | Integer coercion + validation |
+| Float, Currency, Percent, Rating, Duration | ✅ Full | Numeric coercion; currency/percent formatting in Desk |
+| Check | ✅ Full | Boolean stored 0/1 |
+| Date, Datetime, Time | ✅ Full | Formats normalized and validated on write |
+| Select | ✅ Full | Enum validated against the field's options |
+| MultiSelect | 🟡 Partial | Stored as text; options are not enum-enforced like Select |
+| JSON | ✅ Full | Structured JSON validated on write |
+| Link | ✅ Full | Target existence enforced on create/update |
+| Dynamic Link | ✅ Full | Target DocType resolved from the sibling field; existence enforced |
+| Table | ✅ Full | Child documents saved/fetched through the parent |
+| Table MultiSelect | 🟡 Partial | Handled by the Table path; multi-select link semantics are partial |
+| Attach, Attach Image, Image, File | 🟡 Partial | Stored as file references; upload/serving via the File DocType flow, no field-native widget parity |
+| Password | 🟡 Partial | Stored as text with Desk masking only — no encryption-at-rest handling; avoid storing real secrets in Password fields |
+| Color, Geolocation, Signature | 🟡 Partial | Stored as string/JSON values; no native picker/signature-pad parity in the Desk |
+| Layout & display (Section Break, Column Break, Tab Break, Heading, Fold, HTML, Button, Read Only) | 🟡 Partial | Presentation-only types are skipped in storage and the API schema; value-carrying Read-Only fields are display-only |
+
+### DocType properties
+
+| Property group | doktype full | Notes |
+| --- | --- | --- |
+| Identity & naming (`name`, `module`, `autoname` hash/`field:`/`format:`/`naming_series:`, `naming_series`, `title_field`, `search_fields`, `sort_field`/`sort_order`, `image_field`) | ✅ Full | `prompt` autoname currently falls back to hash naming |
+| Kinds (`istable` child tables, `issingle`/`tabSingles`, `is_submittable` docstatus lifecycle) | ✅ Full | Singles save/get work; Desk page for Singles is the gap |
+| Tree/virtual DocTypes (`is_tree`, `is_virtual` at DocType level) | 🟡 Partial | Parsed and stored; no tree queries or virtual controllers yet (field-level `is_virtual` *is* enforced: skipped in storage) |
+| Lifecycle flags (`allow_rename`, `allow_copy`, `allow_import`, `track_changes`) | ✅ Full | Rename, duplicate, CSV-import gate and `tabVersion` history enforced |
+| Display/behavior flags (`field_order`, `default_print_format`, `max_attachments`, `editable_grid`, `quick_entry`, `show_title_field_in_link`, `show_name_in_global_search`, `in_create`, `read_only_onload`, `allow_guest_to_view`, `allow_events_in_timeline`, `allow_auto_repeat`, `is_calendar_and_gantt`, `track_seen`, `track_views`) | 🟡 Partial | Parsed and persisted; per-flag Desk enforcement varies (`default_print_format` feeds the PDF path) |
+| Field flags (`reqd`, `unique`, `read_only`, `hidden`, `permlevel`, `allow_on_submit`, `no_copy`, `set_only_once`, `in_list_view`, `in_standard_filter`, `in_global_search`, `precision`) | ✅ Full | Enforced in the engine, list views and search |
+| `fetch_from`, `depends_on`, `mandatory_depends_on` | 🟡 Partial | Parsed; not yet applied on save/validate or Desk rendering |
+| Unknown/Frappe-extra properties (`extra` flattened map) | ✅ Full | Preserved and round-tripped on save/export |
+
+### Platform completeness
+
+| Frappe platform feature | doktype full | Notes |
+| --- | --- | --- |
+| Webhooks | ❌ Missing | No Webhook DocType or delivery yet |
+| Email templates | ❌ Missing | Queue/outbox/flush ✅; template rendering pending |
+| Notification rules (Notification DocType) | 🟡 Partial | Assignment/@mention emails ✅; event-rule Notification documents ❌ |
+| Query Reports | ✅ Full | SELECT-only raw queries + Desk Reports page |
+| Visual report builder | ❌ Missing | — |
+| Script Reports / graph reports | ❌ Missing | — |
+| Letter Head | ❌ Missing | Print Format templates can embed a static letterhead |
+| Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
+| Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
 
 ## Desk UI (Frappe's own frontend)
 

@@ -55,14 +55,16 @@ web is static-only (no DB/API). Full capability matrix:
 
 | Edition | Build | What you get |
 | --- | --- | --- |
-| **lite** (server) | `cargo build --no-default-features --features lite` | Engine, API, Desk, scheduler/queue, Server Scripts, PDF, realtime — the production single-site binary |
-| **full** (dev, default) | `cargo build` | Lite + dev process supervisor (`/api/dev/processes`) for local full-stack development |
-| **web** (static) | `cargo build -p doktype-web --profile tiny` | Standalone static host (`DOKTYPE_WEB_ROOT`, ETag/304, SPA fallback); no DB, no tokio |
+| **lite** (server) | `cargo build --no-default-features --features lite` | Backend-from-UI edition: create DocTypes/tables in the Desk, connect website forms/basic CRUD (API key + CORS), start minimal and enable Full features gradually from Settings → Feature flags. Production single-site binary |
+| **full** (dev, default) | `cargo build` | Lite + dev process supervisor (`/api/dev/processes`, on by default) for local full-stack development — the Frappe-parity edition (see compat matrix) |
+| **web** (static) | `cargo build -p doktype-web --profile tiny` | Minimum-RSS static framework for landing pages and client-rendered 3D/Three.js: streamed bodies, Range, gzip/br sidecars, immutable hashed-asset caching, CLI-or-env seamless deploy; no DB, no tokio (2.1 MiB idle) |
 
 `cargo xtask build-lite` / `cargo xtask build-web` build and stage them under
 `target/variants/`; `scripts/variants.sh` builds and smoke-checks all three.
 How the full edition compares with a Frappe bench, area by area:
-[docs/frappe-compat.md](docs/frappe-compat.md).
+[docs/frappe-compat.md](docs/frappe-compat.md). End-to-end production
+deployment (configure → create backend in UI → connect website →
+feature flags → backup/upgrade): [docs/deployment.md](docs/deployment.md).
 
 ## What you get
 

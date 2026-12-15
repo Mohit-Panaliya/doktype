@@ -108,9 +108,14 @@ on the same database** (swap the binary — no migration, no content rebuild).
 | Embedded Turso database | — | ✅ | ✅ |
 | Scheduler + persistent `RQ Job` queue | — | ✅ | ✅ |
 | Server Scripts (QuickJS), Typst PDF, email queue, SSE realtime | — | ✅ | ✅ |
-| Process supervisor (`/api/dev/processes`, Desk Dev page) | — | — | ✅ |
+| Process supervisor (`/api/dev/processes`, Desk Dev page) | — | —¹ | ✅ |
+| Feature flags from UI (Settings → Feature flags) | — | ✅ | ✅ |
+| Connect an external website (forms/API key + CORS env) | is the website | ✅ | ✅ |
 | External static-site hosting (own root, ETag/304, SPA fallback) | ✅ | embedded assets only | embedded assets only |
 | Idle RSS / binary (Linux release, measured) | 2.1 MiB / 466 KB | 58 MiB / 105 MiB | 57 MiB / 106 MiB |
+
+¹ Runtime-gated: the supervisor routes exist in lite too; handlers refuse
+until `process_supervisor` is enabled in Settings → Feature flags.
 
 Builds: `cargo build -p doktype-web --profile tiny` (web) ·
 `cargo build --no-default-features --features lite` (lite) ·
@@ -120,10 +125,15 @@ Which should you run?
 
 - **A marketing/docs/member site with no app data** → web. ~2 MiB idle, no
   tokio, no database to back up.
-- **A production single-site app** → lite. Everything the app needs, minus
-  the developer-only process supervisor — a feature that can start arbitrary
-  commands, so keep it out of production (on full it can also be disabled
-  with `DOKTYPE_PROCESS_CONTROL=off`).
+- **A production single-site app whose backend is created from the UI** →
+  lite. Create DocTypes/tables in the Desk, let the (static) website submit
+  forms / basic CRUD to the API with an API key (`DOKTYPE_CORS_ORIGINS`
+  connects the origins), and enable heavier Full-edition surfaces gradually
+  from Settings → Feature flags instead of shipping them on day one
+  (the process supervisor is the one that's off by default here — it can
+  start arbitrary commands, so keep it off in production; on full it can
+  also be disabled with `DOKTYPE_PROCESS_CONTROL=off`). Start-to-finish
+  deployment: [Deployment](deployment.md).
 - **Local development of a full-stack app** (start Vite/workers from the
   Desk) → full.
 
@@ -140,6 +150,22 @@ job, from a 0.5 MB / 2 MiB static host to a ~57 MiB full app instead of a
 ~400 MB bench ([stack comparison](stack-comparison.md)) — is the point; the
 lite/full boundary is the part still being sharpened. Frappe parity of the
 full edition: [Frappe compatibility](frappe-compat.md).
+
+### Web edition in detail: static sites, landing pages, 3D
+
+The web edition exists for one job: deliver a prebuilt site — landing
+pages, docs, and client-rendered 3D/WebGL experiences (Three.js scenes,
+WASM modules, GLTF models) — at the minimum possible RSS and the fastest
+first paint. One 487 KiB binary, std-only threads, no tokio/DB/config
+files: point it at a `dist/` directory (CLI argument or
+`DOKTYPE_WEB_ROOT`) and it serves streamed bodies with `Range` support,
+precompressed `.br`/`.gz` sidecars, immutable caching for fingerprinted
+assets, correct 3D/WASM MIME types, ETag 304s, optional SPA fallback, and
+opt-in COOP/COEP headers for multithreaded WASM (`--coop-coep`). Idle RSS
+measured at 2.1 MiB. It deliberately has no SSR, API or database — when a
+site needs forms with persistence or basic CRUD, it graduates to lite
+behind it (see [Static sites](static-sites.md) and
+[Deployment](deployment.md)).
 
 ## Extension points
 

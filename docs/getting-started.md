@@ -112,9 +112,9 @@ Capability matrix: [Architecture → Editions](architecture.md#editions).
 
 | Edition | Build | Use |
 | --- | --- | --- |
-| **lite** (server) | `cargo build --no-default-features --features lite` | production single-site app: engine, API, Desk, scheduler/queue, scripts, PDF, realtime |
-| **full** (dev, default) | `cargo build` | lite + dev process supervisor — local full-stack development |
-| **web** (static) | `cargo build -p doktype-web --profile tiny` | standalone static host (`DOKTYPE_WEB_ROOT`), no DB/tokio |
+| **lite** (server) | `cargo build --no-default-features --features lite` | production single-site app whose backend you create from the Desk UI (tables, permissions), connected to your website's forms/basic CRUD via API key + CORS; enable Full features gradually from Settings → Feature flags. Full walkthrough: [Deployment](deployment.md) |
+| **full** (dev, default) | `cargo build` | lite + dev process supervisor on by default — local full-stack development; the Frappe-parity edition ([matrix](frappe-compat.md)) |
+| **web** (static) | `cargo build -p doktype-web --profile tiny` | minimum-RSS static framework for landing pages / client-rendered 3D (Three.js): streamed bodies, Range, gzip/br sidecars, immutable hashed caching, CLI-or-env deploy (`DOKTYPE_WEB_ROOT`), no DB/tokio — see [Static sites](static-sites.md) |
 
 `cargo xtask build-lite` / `cargo xtask build-web` and
 `scripts/variants.sh` build/verify all editions.
@@ -163,6 +163,10 @@ Before committing UI work, run `npm run build` and `cargo build` so the embedded
 bundle matches the source.
 
 ## 8. Database, backup, restore
+
+Production deployment end to end (env config, systemd + proxy/TLS,
+website-form connection, feature flags, upgrade/rollback):
+[Deployment](deployment.md).
 
 The database is one Turso file plus MVCC sidecars (`data/doktype.db` by default).
 
