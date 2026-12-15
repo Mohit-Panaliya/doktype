@@ -73,14 +73,14 @@ the last row.
 | `has_web_view`, `route`, `is_published_field` | 🟡 | Extra-preserved (no portal/web-view engine) |
 | `allow_guest_to_view` | 🟡 | Typed; no guest/portal surface to apply it to |
 | `engine` (InnoDB/MyISAM) | 🟡 | Extra-preserved, ignored (Turso/SQLite storage) |
-| `is_tree` | 🟡 | Typed only — no tree queries (vs Frappe nested-set) |
+| `is_tree` | 🟡 | Typed; native Desk tree *view* renders self-link hierarchies, but nested-set (`lft`/`rgt`) maintenance on save/move/delete is not implemented |
 | `nsm_parent_field` | 🟡 | Extra-preserved |
 | `documentation` | 🟡 | Extra-preserved |
 | `actions` (Table → DocType Action) | 🟡 | Extra-preserved; custom buttons are done via Server Scripts instead |
 | `links` (Table → DocType Link) | 🟡 | Extra-preserved; connections are derived from Link fields instead |
 | `subject_field`, `sender_field`, `sender_name_field`, `email_append_to`, `recipient_account_field` | 🟡 | Extra-preserved; email subject/sender derivation and mail-to-doc creation not implemented |
 | `index_web_pages_for_search`, `website_search_field` | 🟡 | Extra-preserved (no web pages) |
-| `is_virtual` | 🟡 | Typed only — no table-less/virtual DocType execution (table still syncs) |
+| `is_virtual` | 🟡 | Typed only — no table-less/virtual DocType execution (table still syncs); engine work queued in Tier 1.5 |
 | `default_email_template` | 🟡 | Extra-preserved (no Email Template doctype) |
 | `migration_hash` | 🟡 | Extra-preserved (internal Frappe bookkeeping, ignored) |
 | `states` (Table → DocType State) | 🟡 | Extra-preserved; workflows use the Workflow doctype instead |

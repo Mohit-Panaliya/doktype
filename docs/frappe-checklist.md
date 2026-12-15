@@ -28,7 +28,7 @@ Setters** over the JSON DocType, per installed app order; Custom DocPerms
 similarly overlay permissions. Virtual doctypes resolve through controller
 classes; tree doctypes use nested-set (`lft`/`rgt`).
 
-- [ ] **P0 Custom Field / Property Setter overlay** — Frappe: DB-stored customizations merge into every meta load (`meta.py:407 add_custom_fields`). Doktype: none — DocType JSON is the only field source. *Action: `Custom Field` + `Property Setter` DocTypes, merge at registry load (append/override by fieldname), Desk Customize UI.*
+- [x] **P0 Custom Field / Property Setter overlay — ✅ shipped (engine)** — `Custom Field`/`Property Setter` doctypes seeded; rows merge at every registry load + reload on write (insert_after positioning, duplicate rejection with Frappe's message, cast property setters, invalid-merge fallback). Stored DocType JSON stays standard-only; tables gain custom columns. Remaining: Customize Form UI (Tier 4).
 - [ ] **P0 Virtual DocTypes** — Frappe: `is_virtual` doctypes have no table; controller provides `get_list`/`get_doc`. Doktype: parsed only, table still syncs. *Action: skip table sync for `is_virtual` + Server-Script-backed virtual getters, or explicitly document unsupported.*
 - [ ] **P1 Nested-set trees** — Frappe: `is_tree` + `nsm_parent_field` maintain `lft`/`rgt` on save/move/delete (`frappe/utils/nestedset.py`). Doktype: parsed only; Desk boot sends `nested_set_doctypes: []`. *Action: nested-set columns on `ensure_table` for tree doctypes + move/rebuild ops.*
 - [ ] **P1 Module classification** — Frappe: `module` is a Link to Module Def (validated), `document_type` drives sidebar sections. Doktype: `module` is free text. *Action: seed `Module Def`, validate links, group Desk sidebar by it.*
@@ -151,7 +151,7 @@ Frappe's extension surface is `hooks.py` per app (`get_hooks`): `doc_events`
 `override_doctype_class`, `get_list_query`, `before_install`/`after_install`,
 `on_login`/`on_session_creation`, `website_route_rules`, `page_renderer`.
 
-- [ ] **P0 Customization overlay** — see A (Custom Field/Property Setter/Custom DocPerm). This is the #1 blocker for migrating real Frappe customizations.
+- [x] **P0 Customization overlay — ✅ shipped (engine)** — see A. Custom DocPerm rows are ordinary DocPerm records on the DocType (already covered by the permission engine).
 - [x] **P1 Wildcard + app-level doc_events — ✅ shipped** — `"*"` handlers merge after exact-doctype ones; app bundles carry Server Scripts (incl. the new query-hook events) as the app-hook vehicle instead of a `hooks.py` equivalent.
 - [x] **P1 `permission_query_conditions` hook — ✅ shipped** — see E.
 - [ ] **P1 Login/session hooks** — Frappe `on_login`/`on_session_creation`/`on_logout` app hooks (e.g. unseen-notes). Doktype: none (Server Script API methods can be called by auth flows only manually).
@@ -182,6 +182,7 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
   `fetch_from` overwrite mode + `validate_link_and_fetch`,
   `link_filters` enforcement, naming modes (autoincrement/UUID/prompt/
   Naming Rule doctype).
+- **Tier 1.5 — DocType-engine identity (reprioritized 2026-12-15 by user decision: the engine is the heart; finish it before remaining Tier-2 surfaces):** Custom Field/Property Setter overlay ✅, then virtual DocTypes, nested-set maintenance, length/precision/password-at-rest semantics, Module Def validation, DocType Action execution, server conditional-field evaluation, Singles Desk page. Tier 2 items kanban/calendar/gantt/tree views already shipped sit on this foundation.
 - **Tier 2 — Meta-derived surfaces (best parity-per-effort):** kanban /
   calendar / gantt / tree list views, Workspace rendering, Dashboard
   Chart + Number Card, DocType Action execution, Web Form engine,
@@ -193,8 +194,7 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
   thumbnails, `frappe.db.*` script APIs completion,
   realtime event types beyond `doc_update`. (Permission-query + link-query
   hooks shipped in the Tier-1 remainder.)
-- **Tier 4 — customization & ecosystem:** Custom Field / Property Setter
-  overlay (Meta-layer), virtual DocTypes, nested-set trees, fixtures in
+- **Tier 4 — customization & ecosystem:** Customize Form UI, fixtures in
   bundles + bundle lifecycle (patches equivalent), client scripts,
   portal/website engine, translations, multi-site (only if strategy
   changes).

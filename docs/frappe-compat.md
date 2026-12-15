@@ -41,11 +41,11 @@ for the capability matrix per edition.
 | Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
 | Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, scheduled backups, no bench site management |
 | Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch) | 🟡 Partial | Bench app/patch ecosystem, client scripts |
-| Translations, custom fields, property setters | — | ❌ Missing | Planned later |
+| Translations | — | ❌ Missing | Planned later (Custom Field / Property Setter overlays ✅ — see engine table) |
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **70 ✅ done · 26 🟡 partial · 16 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **71 ✅ done · 26 🟡 partial · 15 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -92,7 +92,7 @@ feature-level roll-up.
 | --- | --- | --- |
 | Identity & naming (`name`, `module`, `autoname` hash/`field:`/`format:`/`naming_series:`/`autoincrement`/`UUID`/`prompt`, Document Naming Rule, `naming_series`, `title_field`, `search_fields`, `sort_field`/`sort_order`, `image_field`) | 🟡 Partial | All modes enforced (counter table, UUID v7 + validation, prompt error + Desk dialog, Naming Rule consult); only the `naming_rule` form-label JSON without an `autoname` pattern stays inert (preserved in `extra`) |
 | Kinds (`istable` child tables, `issingle`/`tabSingles`, `is_submittable` docstatus lifecycle) | ✅ Full | Singles save/get work; Desk page for Singles is the gap |
-| Tree/virtual DocTypes (`is_tree`, `is_virtual` at DocType level) | 🟡 Partial | Parsed and stored; no tree queries or virtual controllers yet (field-level `is_virtual` *is* enforced: skipped in storage) |
+| Tree/virtual DocTypes (`is_tree`, `is_virtual` at DocType level) | 🟡 Partial | Native Desk tree *view* (self-link display) shipped; nested-set `lft`/`rgt` maintenance and virtual controllers still missing (field-level `is_virtual` *is* enforced: skipped in storage) |
 | Lifecycle flags (`allow_rename`, `allow_copy`, `allow_import`, `track_changes`) | ✅ Full | Rename, duplicate, CSV-import gate and `tabVersion` history enforced |
 | Display/behavior flags (`field_order`, `default_print_format`, `max_attachments`, `editable_grid`, `quick_entry`, `show_title_field_in_link`, `show_name_in_global_search`, `in_create`, `read_only_onload`, `allow_guest_to_view`, `allow_events_in_timeline`, `allow_auto_repeat`, `is_calendar_and_gantt`, `track_seen`, `track_views`) | 🟡 Partial | Parsed and persisted; per-flag Desk enforcement varies (`default_print_format` feeds the PDF path) |
 | Field flags (`reqd`, `unique`, `read_only`, `hidden`, `permlevel`, `allow_on_submit`, `no_copy`, `set_only_once`, `in_list_view`, `in_standard_filter`, `in_global_search`, `precision`) | ✅ Full | Enforced in the engine, list views and search |
@@ -174,7 +174,7 @@ feature-level roll-up.
 | Global search | ✅ `frappe.utils.global_search.search` (name/title/`in_global_search` fields, permission-filtered) + Desk palette records section | — |
 | Saved filters | ✅ `List Filter` doctype (owner-scoped, `reference_doctype`/`user`/`filter_name`/`filters`), `frappe.desk.listview.get_saved_filters/save_filter/delete_filter`; Desk list filter builder with save/apply/delete chips | #39 |
 | Translations / date-time formats | ❌ | later |
-| Custom Fields / Property Setters | ❌ | later |
+| Custom Fields / Property Setters | ✅ `Custom Field` + `Property Setter` doctypes seeded; rows merge into every meta load (insert_after positioning, cast property setters, invalid merges fall back to standard with a warning); stored DocType JSON stays standard-only | Customize Form UI (Tier 4) |
 | Schema migrations (`bench migrate`) | ✅ online column adds + background type backfill with resume (`frappe.schema.migration_status`), no table rebuild | rename/drop columns |
 | Multi-tenancy (sites) | ❌ intentional (single site per binary) | later, optional |
 

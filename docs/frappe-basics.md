@@ -435,9 +435,12 @@ in the [checklist](frappe-checklist.md#suggested-order)):
   engine hooks), email templates/accounts, print-pipeline decision,
   report builder/script reports, file dedup/thumbnails, `frappe.db.*`
   script APIs (the sync-sandbox/async-DB bridge is the blocker).
-- **Tier 4 — ecosystem:** Custom Field/Property Setter overlay, virtual
-  DocTypes, nested-set trees, patches/bundle lifecycle, portal engine,
-  translations, multi-site (only if strategy changes).
+- **Tier 1.5 — DocType-engine identity (before remaining Tier 2):**
+  Custom Field/Property Setter overlay ✅ shipped; virtual DocTypes,
+  nested-set maintenance, length/precision/password semantics,
+  Module Def validation, DocType Action execution next.
+- **Tier 4 — ecosystem:** Customize Form UI, patches/bundle lifecycle,
+  portal engine, translations, multi-site (only if strategy changes).
 
 Rule of thumb for every new feature: **if it can be derived from the
 registry/Meta, generate it — never hand-code per-DocType logic.** That is
