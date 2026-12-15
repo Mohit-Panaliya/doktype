@@ -60,8 +60,8 @@ with `check_if_latest` on every write.
 - [ ] **P1 Conditional mandatory/readonly** — Frappe evaluates `depends_on`/`mandatory_depends_on`/`read_only_depends_on` expressions in the form (JS `evaluate_depends_on`), and `_validate_mandatory` (`document.py:3007`) enforces `reqd` server-side (mandatory-depends is client-driven in Frappe too). Doktype Desk evaluates `depends_on` (`web/src/utils.ts`); no server conditional-mandatory check. *Action: mirror Frappe's split deliberately — document that server enforces `reqd` only, or add server evaluation.*
 - [x] **P1 Link search filtering — ✅ shipped** — Frappe `search_link` (`desk/search.py:41`) applies `link_filters` (evaluated against the current doc), standard filters, and `get_query` hooks. Doktype `search_link` exists (`method.rs:387`) without `link_filters` enforcement. *Action: evaluate `link_filters` JSON in search + Desk link fields.*
 - [x] **P1 `get_query` hook equivalent — ✅ shipped** — `link_query` Server Script hook on the target DocType returns extra filters merged into `search_link` (verified live).
-- [ ] **P2 Length/precision** — Frappe `length` becomes VARCHAR(n), `precision` drives currency rounding (`meta.py:get_field_precision:939`). Doktype: typed, storage is TEXT/REAL (length unenforced).
-- [ ] **P2 Password encryption** — Frappe encrypts Password fields at rest (`_save_passwords`, `document.py:3420`). Doktype stores text. *Action: encrypted-at-rest option or explicit warning (already in matrix).*
+- [x] **P2 Length/precision — ✅ shipped** — declared `length` enforced on save; Float/Currency/Percent rounded to `precision` (Currency default 2) in the validate loop.
+- [x] **P2 Password encryption — ✅ shipped** — AES-256-GCM at rest (`enc:v1:`) when `DOKTYPE_PASSWORD_KEY` is set (hex key or passphrase-derived), decrypted on read, excluded from version diffs; plaintext when unset (documented footgun, Frappe-like config requirement).
 
 ## D. Permissions & security
 
@@ -182,7 +182,7 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
   `fetch_from` overwrite mode + `validate_link_and_fetch`,
   `link_filters` enforcement, naming modes (autoincrement/UUID/prompt/
   Naming Rule doctype).
-- **Tier 1.5 — DocType-engine identity (reprioritized 2026-12-15 by user decision: the engine is the heart; finish it before remaining Tier-2 surfaces):** Custom Field/Property Setter overlay ✅, virtual DocTypes ✅, nested-set maintenance ✅, length/precision/password-at-rest semantics, Module Def validation, DocType Action execution, server conditional-field evaluation, Singles Desk page. Tier 2 items kanban/calendar/gantt/tree views already shipped sit on this foundation.
+- **Tier 1.5 — DocType-engine identity (reprioritized 2026-12-15 by user decision: the engine is the heart; finish it before remaining Tier-2 surfaces):** Custom Field/Property Setter overlay ✅, virtual DocTypes ✅, nested-set maintenance ✅, length/precision/password-at-rest ✅, Module Def validation, DocType Action execution, server conditional-field evaluation, Singles Desk page. Tier 2 items kanban/calendar/gantt/tree views already shipped sit on this foundation.
 - **Tier 2 — Meta-derived surfaces (best parity-per-effort):** kanban /
   calendar / gantt / tree list views, Workspace rendering, Dashboard
   Chart + Number Card, DocType Action execution, Web Form engine,

@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 16 ✅ · 44 🟡** · **DocField properties 23 ✅ · 33 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 16 ✅ · 44 🟡** · **DocField properties 24 ✅ · 32 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -103,8 +103,8 @@ the last row.
 | `fieldtype` | ✅ | 45 Frappe options; see field-type table in [Frappe compatibility](frappe-compat.md#field-types) |
 | `fieldname` | ✅ | Validated (length/charset) in `DocType::validate` |
 | `reqd` | ✅ | Mandatory enforced on create/update |
-| `precision` | ✅ | Typed; numeric formatting in Desk/list |
-| `length` | 🟡 | Typed; storage is TEXT/INTEGER/REAL — declared length is not enforced as VARCHAR(n) |
+| `precision` | ✅ | Typed + enforced: Float/Currency/Percent values rounded to `precision` digits on save (Currency defaults to 2 when unset); Desk/list formatting uses it too |
+| `length` | ✅ | Enforced on save (create/update/fetch): string values longer than the declared length are rejected (storage stays TEXT; no VARCHAR(n) DDL) |
 | `search_index` | 🟡 | Typed; no explicit index management parity |
 | `in_list_view` | ✅ | Desk list columns |
 | `in_standard_filter` | ✅ | Desk filter bar |

@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **72 ✅ done · 25 🟡 partial · 15 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **73 ✅ done · 24 🟡 partial · 15 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -82,7 +82,7 @@ feature-level roll-up.
 | Table | ✅ Full | Child documents saved/fetched through the parent |
 | Table MultiSelect | 🟡 Partial | Handled by the Table path; multi-select link semantics are partial |
 | Attach, Attach Image, Image, File | 🟡 Partial | Stored as file references; upload/serving via the File DocType flow, no field-native widget parity |
-| Password | 🟡 Partial | Stored as text with Desk masking only — no encryption-at-rest handling; avoid storing real secrets in Password fields |
+| Password | ✅ Full | AES-256-GCM encryption at rest when `DOKTYPE_PASSWORD_KEY` is set (`enc:v1:` stored form, decrypted on read, excluded from version history); plaintext storage when unset (set the key in production) |
 | Color, Geolocation, Signature | 🟡 Partial | Stored as string/JSON values; no native picker/signature-pad parity in the Desk |
 | Layout & display (Section Break, Column Break, Tab Break, Heading, Fold, HTML, Button, Read Only) | 🟡 Partial | Presentation-only types are skipped in storage and the API schema; value-carrying Read-Only fields are display-only |
 
