@@ -57,6 +57,10 @@ Item-by-item status for the full (default) edition. The summary above rolls
 these up by area; the older detailed tables after this section track the
 same ground from the task-plan side.
 
+Property-by-property detail for every DocType/DocField/DocPerm property is
+in the [DocType matrix](doctype-matrix.md); the tables here are the
+feature-level roll-up.
+
 ### Field types
 
 | Frappe field type | doktype full | Behavior |

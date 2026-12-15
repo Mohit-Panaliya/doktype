@@ -5,6 +5,13 @@ and the gap references in [frappe-compat.md](frappe-compat.md).
 
 Status: ✅ done · 🟡 partial · 🔄 in progress · ⬜ not started
 
+**Update 2026-12-15:** the rename to doktype is complete; OpenAPI/TS
+generation, app bundles + watch, MCP, runtime feature flags + CORS, the
+web-edition static upgrade, the deployment guide and the exact Full
+parity matrix have shipped (see CONTEXT.md §6). The 2026-12-03 snapshot
+below is retained as history — its "Next up" item 1 (commit #58) is long
+landed; current next steps are CONTEXT.md §7.
+
 ## Where we are (2026-12-03)
 
 > Full session handoff — session log, architecture, exact run/verify commands,

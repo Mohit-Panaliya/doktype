@@ -1,9 +1,15 @@
 # Project context — doktype (formerly rweb)
 
-> Consolidated context from the naming, novelty, and benchmarking investigation
-> of 2026-12-15, plus a codebase audit of the three "borrow next" suggestions.
-> Read this together with [docs/handoff.md](docs/handoff.md) (state of the code)
-> and [docs/stack-comparison.md](docs/stack-comparison.md) (cost model).
+> Consolidated context from the 2026-12-15 working session: naming and
+> novelty investigation, Linux RSS benchmarks, the full `rweb`→`doktype`
+> rename, the three borrowed features (OpenAPI/TS, app bundles, MCP),
+> UI feature flags + CORS, the live docs website, and the exact
+> Frappe-Framework parity matrix (verified property-by-property against
+> a local Frappe 16.62.0 checkout — see docs/doctype-matrix.md).
+> Read this together with [docs/handoff.md](docs/handoff.md) (dated
+> 2026-12-03 snapshot — superseded by this file for current state),
+> [docs/deployment.md](docs/deployment.md) (run it in production) and
+> [docs/stack-comparison.md](docs/stack-comparison.md) (cost model).
 
 **Status in one paragraph:** the *published documentation* (README + VitePress
 site) was rebranded from `rweb` to `doktype` in commit `fcd029d`, this
@@ -17,7 +23,10 @@ in this tree are only: (a) this file's naming history and external projects
 (e.g. `kdy1/rweb`), (b) upstream vendored `desk/` substrings (`__crWeb`,
 `priorWebsocketSuccess` — not our name), and (c) git history. The three borrowed features (OpenAPI/TS,
 bundles/watch, MCP) shipped as v1 after the rename; §6 records exactly
-what shipped and what polish remains.
+what shipped and what polish remains. Docs website is live for both repos
+in workflow mode — doktype at mohit-panaliya.github.io/doktype/
+(canonical), legacy rweb frozen at `3b1cb04` still serving /rweb/.
+Commits and verification state: Appendix.
 
 ---
 
@@ -45,8 +54,9 @@ limiting, audit logs, and a sandboxed QuickJS runtime for DB-stored
 
 Known gaps (see [docs/frappe-compat.md](docs/frappe-compat.md)): QuickJS
 `frappe.db.*`/`frappe.model.*` shims still landing, FK/link integrity is
-advisory, the scaffold `cargo test` suite is red (shared test DB + stale auth
-snapshots), and there is **no LICENSE file yet** even though the docs footer
+advisory, the scaffold integration `cargo test` suite is red (shared test DB +
+stale auth snapshots; the 18 library unit tests pass), and there is
+**no LICENSE file yet** even though the docs footer
 says MIT.
 
 ## 2. Naming decision record
@@ -136,14 +146,14 @@ for tiny) first answered, load = Python asyncio client, 200 connections ×
 
 | Edition | Binary | Boot | Idle RSS | Peak RSS (load) | Retained | Threads |
 |---|---|---|---|---|---|---|
-| **tiny** (`doktype-web`) | 466 KB | 4 ms | **2.1 MiB** | **7.3 MiB** | 7.3 MiB | 10 → 206* |
+| **tiny** (`doktype-web`) | 487 KiB | 4 ms | **2.1 MiB** | **7.1 MiB** | 7.1 MiB | 10 → 206* |
 | **lite** | 105.4 MiB | 3.3 s cold | **58.1 MiB** | **80.1 MiB** | 78.2 MiB | 17 |
 | **full** | 105.5 MiB | 3.1 s cold | **57.4 MiB** | **79.1 MiB** | 76.9 MiB | 17 |
 
 \* tiny_http grows a thread per connection under load; peak still tiny.
 
-Placement: tiny's 7.3 MiB peak slots **3rd-lowest** on the §4.1 scale
-(ntex 4.5, astra 5.1, **tiny 7.3**, thruster 9.8 …; caveat: 200 vs 500
+Placement: tiny's 7.1 MiB peak slots **3rd-lowest** on the §4.1 scale
+(ntex 4.5, astra 5.1, **tiny 7.1**, thruster 9.8 …; caveat: 200 vs 500
 connections, different client). Full/lite idle (~57–58 MiB) is ~10× a bare
 Axum hello-world but **in PocketBase-class territory** and ~7× below a
 Frappe bench — with a database engine, Desk, queue and scheduler included.
@@ -166,22 +176,32 @@ Existing harness: `scripts/measure.sh` (idle + burst, Linux-aware via
 | Build | `cargo build -p doktype-web --profile tiny` | `cargo build --no-default-features --features lite` | `cargo build` |
 | Cargo shape | Separate crate; `opt-level=z`, LTO, `panic=abort`, strip | `features.lite = []`, `full = ["lite"]` in root `Cargo.toml` | `default = ["full"]` |
 | Deps | `tiny_http` only — std threads, **no tokio, no DB** | Everything (Loco, SeaORM, Turso, Typst, QuickJS) | Everything lite has |
-| Serves | Static files from `DOKTYPE_WEB_ROOT` (ETag/304, SPA fallback), `PORT`/`BINDING` | DocType engine + REST + Desk (`/admin`, `/desk`) | Lite + **full-only**: `devtools` process supervisor (`/api/dev/*`, Dev page), `workers::DownloadWorker`, `processes` field in `/api/health`, `dev: true` feature flag for the Desk |
-| Measured (Linux) | 466 KB binary, 2.1 MiB idle / 7.3 MiB peak | 105.4 MiB, 58.1 / 80.1 MiB | 105.5 MiB, 57.4 / 79.1 MiB |
+| Serves | Static sites from `DOKTYPE_WEB_ROOT`/CLI root (streamed + Range, gzip/br sidecars, immutable hashed cache, ETag/304, SPA fallback, COOP/COEP opt-in), `PORT`/`BINDING` | DocType engine + REST + Desk (`/admin`, `/desk`) | Lite + supervisor **on by default** (runtime flag, §6.4): `devtools` process supervisor (`/api/dev/*`, Dev page), `workers::DownloadWorker` registration (stub), `processes` field in `/api/health`, `dev: true` feature flag for the Desk |
+| Measured (Linux) | 487 KiB binary, 2.1 MiB idle / 7.1 MiB peak (post-upgrade; §4.3) | 105.4 MiB, 58.1 / 80.1 MiB | 105.5 MiB, 57.4 / 79.1 MiB |
 
 Nuances found in code (docs simplified these):
 
 - **Lite is not background-free.** `scheduler::spawn` and
   `schema_migrations::spawn` run unconditionally from
   `src/initializers/doctype.rs`; scripts/PDF/realtime ship in every edition
-  (`Features::current()` in `src/views/auth.rs`). The *only* full-only
-  compiled surfaces are the `devtools` and `workers` modules
-  (`#[cfg(feature = "full")]` in `src/lib.rs`/`src/app.rs`) — hence the
-  near-identical Linux RSS/binary size (168 KB apart).
+  (`Features::current()` in `src/views/auth.rs`). The only full-only
+  *compiled* surface left is the `workers` module (download-worker
+  registration in `src/app.rs`); `devtools` now compiles in both editions
+  and is runtime-gated by the `process_supervisor` flag (§6.4) — hence
+  the near-identical Linux RSS/binary size.
 - **Edition switching needs no recompile of user content** because DocTypes
   and scripts are runtime data; only the binary build differs.
 - Tiny is a different program, not a feature flag: no `start` subcommand,
   configured by env or CLI (`crates/doktype-web/src/main.rs`).
+- **Web edition purpose (owner-clarified):** minimum-RSS static deployment
+  optimized for instant landing-page paint and client-rendered 3D
+  (Three.js/WebGL/WASM): streamed bodies + Range, precompressed
+  `.br`/`.gz` sidecars, immutable fingerprinted-asset caching, 3D MIME
+  types, opt-in COOP/COEP, `/healthz`, plus basic framework features
+  (HEAD/ETag-304, keep-alive, nosniff, SPA fallback). Seamless deploy =
+  one binary + a `dist/` directory. Post-upgrade measurement unchanged:
+  2.1 MiB idle / 7.1 MiB peak @200 conn, 487 KiB binary
+  (docs/static-sites.md).
 - **Lite is the backend-from-UI edition:** create DocTypes/tables in the
   Desk, connect a static website's forms/basic CRUD via API key +
   `DOKTYPE_CORS_ORIGINS`, and enable Full surfaces gradually from
@@ -300,7 +320,10 @@ the HTTP surface).
   Auto Repeat, Assignment Rule, Web Page/portal, Web Forms).
   Scope is the framework only (`apps/frappe` v16.62.0 — not ERPNext/HRMS
   or other bench apps): framework first, ecosystem later. The
-  frappe-compat page states this scope explicitly.
+  frappe-compat page states this scope explicitly. Property-level detail:
+  docs/doctype-matrix.md (DocType 12 ✅/47 🟡 rows, DocField 19 ✅/37 🟡,
+  DocPerm 11 ✅/7 🟡 — counted from its tables; 🟡 there means
+  typed-partial or extra-preserved, nothing is dropped).
 
 **Left:** flag reads hit the DB per gated request (fine at admin-surface
 volumes); auth-response feature hints are edition-static, not flag-aware
@@ -316,8 +339,8 @@ yet; the Loco download worker remains a stub in both editions.
    editions and a runtime smoke (health/login/CRUD/tiny static serving).
 2. ✅ **Repo/Pages URLs** (done): `github.com/Mohit-Panaliya/doktype`
    everywhere, Pages `base` `/doktype/`, `cd doktype` in clone instructions.
-   (Enabling GitHub Pages on the `doktype` repo itself is a settings toggle,
-   not code.)
+   (Pages enabled on both repos in workflow mode: doktype live at
+   mohit-panaliya.github.io/doktype/, legacy rweb at /rweb/ — Appendix.)
 3. **Add a LICENSE file** (docs already claim MIT) — and check the vendored
    Frappe Desk's GPL obligations before distributing binaries that embed it.
 4. **Grab `doktype.dev`** (appeared unregistered at check time) and run a
@@ -337,8 +360,8 @@ yet; the Loco download worker remains a stub in both editions.
    how-to pages are still missing for Server Script/QuickJS authoring,
    scheduler & job queues, email/SMTP, files, realtime SSE client usage,
    reports & Typst print formats, workflow authoring, rate limiting, and
-   production deployment. The compat matrix rows are the current depth
-   for those topics.
+   production deployment (shipped — docs/deployment.md). The compat
+   matrix rows are the current depth for those topics.
 9. ✅ **Docs/deployment + exact matrix shipped** (§6.4): deployment guide,
    static-sites wiring, exact Full matrix. Remaining docs work is item
    8's depth backlog.
@@ -362,3 +385,46 @@ yet; the Loco download worker remains a stub in both editions.
 - This repo: [docs/stack-comparison.md](docs/stack-comparison.md) ·
   [docs/handoff.md](docs/handoff.md) · [docs/frappe-compat.md](docs/frappe-compat.md) ·
   `scripts/measure.sh`, `scripts/memory.sh`, `scripts/sizes.sh`
+
+## Appendix: implementation session 2026-12-15 — commits & verification
+
+Owner-clarified variant definitions:
+
+- **Web:** minimum-RSS static-site framework — Three.js/landing-page
+  deployment, fastest paint, seamless one-binary deploy, basic framework
+  features. (docs/static-sites.md)
+- **Lite:** backend-from-UI edition — create DocTypes/tables in the Desk,
+  connect a static website's forms/basic CRUD (API key + CORS), start
+  minimal, enable Full features gradually from Settings → Feature flags;
+  whole deployment end to end. (docs/deployment.md)
+- **Full:** dev edition and exact Frappe parity target — supervisor on by
+  default; parity matrix in docs/frappe-compat.md (**framework only**,
+  ERPNext/apps out of scope until the ecosystem phase), with
+  property-level detail in docs/doctype-matrix.md.
+
+Commits on doktype `main`, in order: `fcd029d` docs rebrand →
+`fcd78e6` CONTEXT.md → `cc6b54e` code rename → `50794fb` OpenAPI/TS →
+`126de88` app bundles + watch → `2f28448` Pages workflow-mode port (from
+rweb `3b1cb04`) → `dbec361` web-edition upgrade → `5002910` feature
+flags + CORS → `d386718` MCP → `cbd39aa` integrations docs → `42e8708`
+docs backlog → `05df676` variant clarity + exact matrix → `8a5b7ef`
+framework-only scope → this context/docs update.
+
+Verification at HEAD: `cargo build --release` (full) ✅, `--features
+lite` ✅, `doktype-web --profile tiny` ✅, `cargo test --release --lib`
+**18/18** ✅ (scaffold integration suite still known-red, §1/§7.5);
+web type-check + Vite build ✅; VitePress build ✅. Runtime smokes:
+bundles (export 28 DocTypes → fresh import → script callable → skip
+re-import; watch edit persisted), features (OpenAPI 125 paths/29
+schemas + TS client, MCP full CRUD lifecycle), lite (flag defaults per
+edition, supervisor toggle 403→200→403, scripts toggle off/on, CORS
+preflight + API-key form create), web (Range on 1 MiB GLB, gzip/br
+negotiation, immutable cache, COOP/COEP, healthz, SPA, CLI config).
+Pages: doktype workflow runs green, `/doktype/` + all pages 200,
+`build_type: workflow`; legacy rweb Pages also workflow/live at
+`/rweb/` (frozen at `3b1cb04` — the rename was intentionally not pushed
+there so its `/rweb/` asset paths keep working).
+
+Local reference checkout used for parity verification:
+`~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
+commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

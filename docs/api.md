@@ -154,6 +154,20 @@ REST API. `POST /mcp` handles `initialize`, `ping`, `tools/list`,
 `update_document`, `delete_document` — all through the document service with
 the caller's permissions. See [Integrations](integrations.md).
 
+## Feature flags — `/api/feature-flags`
+
+Runtime toggles (Desk: Settings → Feature flags), Administrator/System
+Manager only. See [Deployment](deployment.md#6-enable-full-edition-features-gradually)
+for per-edition defaults.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/feature-flags` | Catalog with effective `enabled`, edition default, override state |
+| PUT | `/api/feature-flags/{name}` | `{enabled: bool}` persists an override |
+
+Flags: `process_supervisor` (off in lite, on in full), `server_scripts`,
+`pdf_generation`, `realtime`, `email` (on in both editions).
+
 ## Other surfaces
 
 - `/api/files` — multipart upload; files served at `/files` and

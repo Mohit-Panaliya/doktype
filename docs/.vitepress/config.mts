@@ -42,6 +42,7 @@ export default defineConfig({
           { text: 'Static sites (web)', link: '/static-sites' },
           { text: 'Deployment', link: '/deployment' },
           { text: 'Frappe compatibility', link: '/frappe-compat' },
+          { text: 'DocType matrix', link: '/doctype-matrix' },
           { text: 'Stack comparison', link: '/stack-comparison' },
         ],
       },

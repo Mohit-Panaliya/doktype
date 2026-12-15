@@ -1,5 +1,10 @@
 # Handoff — doktype state as of 2026-12-03
 
+> **2026-12-15 note:** this is a dated snapshot. Current state, decisions,
+> benchmarks and shipped features live in
+> [CONTEXT.md](https://github.com/Mohit-Panaliya/doktype/blob/main/CONTEXT.md)
+> (repo root) — start there.
+
 Self-contained context for the next agent. Read this, then
 [roadmap.md](roadmap.md) ("Where we are", "Next up") and the project section
 of [AGENTS.md](https://github.com/Mohit-Panaliya/doktype/blob/main/AGENTS.md). Development is intentionally paused here;
