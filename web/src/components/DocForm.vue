@@ -10,7 +10,7 @@ import StatusPill from './StatusPill.vue'
 import { ApiError, addComment, addTag, applyWorkflow, assignTo, callMethod, cancelDoc, createDoc, deleteDoc, downloadPdf, getCount, getDoc, getDocInfo, getWorkflowTransitions, listDocs, listVersions, removeAssignment, removeTag, runQueueJob, runScheduledJob, sendEmail, submitDoc, subscribeEvents, updateDoc, validateLinkAndFetch, type Doc, type DocAssignment, type DocComment, type DocField, type DocInfo, type DocType, type RealtimeEvent, type Version, type WorkflowInfo } from '../api'
 import { planLayout, type FieldColumn } from '../layout'
 import { ensureLoaded, getCached, flag } from '../store'
-import { deepClone, docstatusLabel, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
+import { deepClone, docstatusLabel, evalCondition, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
 import { toast } from '../toast'
 
 const props = defineProps<{
@@ -136,8 +136,9 @@ function visible(f: DocField): boolean {
   if (isLayoutField(f)) return true
   const dep = String(f.depends_on || '').trim()
   if (dep) {
-    // A field whose depends_on is false is hidden.
-    if (!evalDepends(dep, doc.value as Record<string, unknown>)) return false
+    // A field whose depends_on is false is hidden; unsupported
+    // expressions keep it visible (Frappe fallback parity).
+    if ((evalCondition(dep, doc.value as Record<string, unknown>) ?? true) === false) return false
   }
   return true
 }
@@ -187,12 +188,16 @@ watch(layout, () => {
 function isReqd(f: DocField): boolean {
   if (flag(f.reqd)) return true
   const m = String(f.mandatory_depends_on || '').trim()
-  if (m) return evalDepends(m, doc.value as Record<string, unknown>)
+  // Frappe evaluates mandatory_depends_on client-side only; unsupported
+  // expressions do not make the field mandatory.
+  if (m) return evalCondition(m, doc.value as Record<string, unknown>) === true
   return false
 }
 
 function isReadOnly(f: DocField): boolean {
   if (flag(f.read_only)) return true
+  const r = String(f.read_only_depends_on || '').trim()
+  if (r && evalCondition(r, doc.value as Record<string, unknown>) === true) return true
   if (isReadOnlyDoc.value) return !flag(f.allow_on_submit)
   return false
 }

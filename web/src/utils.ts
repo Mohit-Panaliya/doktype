@@ -218,35 +218,185 @@ export function toText(v: unknown): string {
 /* depends_on / mandatory_depends_on                                   */
 /* ------------------------------------------------------------------ */
 
-/** Evaluate a Frappe depends_on expression against the current doc values. */
-export function evalDepends(expr: string | undefined, values: Record<string, unknown>): boolean {
+/** Evaluate a Frappe depends_on expression against doc values.
+ *
+ * Frappe evaluates these client-side (`eval:` JS via frappe.utils.eval,
+ * `fn:` script triggers, or bare field truthiness). We implement a safe
+ * subset — doc/parent field refs, literals, comparisons and &&/||/! —
+ * with a small recursive-descent parser instead of JS eval. Unsupported
+ * expressions (function calls, `fn:` triggers) return null so callers
+ * can choose their fallback (visible by default; NOT mandatory/readonly
+ * unless proven true). The server deliberately enforces only `reqd`,
+ * mirroring Frappe's `_get_missing_mandatory_fields`. */
+
+type DepTok =
+  | { k: 'str'; v: string }
+  | { k: 'num'; v: number }
+  | { k: 'id'; v: string }
+  | { k: 'op'; v: string }
+  | { k: 'lp' | 'rp' | 'dot' }
+
+function depTokens(src: string): DepTok[] {
+  const toks: DepTok[] = []
+  let i = 0
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === ' ' || ch === '\t' || ch === '\n') { i++; continue }
+    if (ch === "'" || ch === '"') {
+      let j = i + 1
+      let out = ''
+      while (j < src.length && src[j] !== ch) {
+        if (src[j] === '\\' && j + 1 < src.length) { out += src[j + 1]; j += 2 } else { out += src[j]; j++ }
+      }
+      if (j >= src.length) throw new Error('unterminated string')
+      toks.push({ k: 'str', v: out })
+      i = j + 1
+      continue
+    }
+    const num = /^-?\d+(\.\d+)?/.exec(src.slice(i))
+    if (num && (ch >= '0' && ch <= '9')) {
+      toks.push({ k: 'num', v: Number(num[0]) })
+      i += num[0].length
+      continue
+    }
+    const id = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(src.slice(i))
+    if (id) {
+      toks.push({ k: 'id', v: id[0] })
+      i += id[0].length
+      continue
+    }
+    const three = src.slice(i, i + 3)
+    const two = src.slice(i, i + 2)
+    if (three === '===' || three === '!==') { toks.push({ k: 'op', v: three }); i += 3; continue }
+    if (['==', '!=', '>=', '<=', '&&', '||'].includes(two)) { toks.push({ k: 'op', v: two }); i += 2; continue }
+    if (ch === '(') { toks.push({ k: 'lp' }); i++; continue }
+    if (ch === ')') { toks.push({ k: 'rp' }); i++; continue }
+    if (ch === '.') { toks.push({ k: 'dot' }); i++; continue }
+    if (ch === '!' || ch === '>' || ch === '<') { toks.push({ k: 'op', v: ch }); i++; continue }
+    throw new Error(`unsupported token ${ch}`)
+  }
+  return toks
+}
+
+function depTruthy(v: unknown): boolean {
+  if (Array.isArray(v)) return v.length > 0
+  return !!v
+}
+
+function depCompare(op: string, a: unknown, b: unknown): boolean {
+  const strictEq = a === b
+  const looseEq = strictEq || (a != null && b != null && String(a) === String(b))
+  switch (op) {
+    case '===': return strictEq
+    case '!==': return !strictEq
+    case '==': return looseEq
+    case '!=': return !looseEq
+    default: {
+      const na = Number(a)
+      const nb = Number(b)
+      const [x, y] = !Number.isNaN(na) && !Number.isNaN(nb) && a !== '' && b !== ''
+        ? [na, nb]
+        : [String(a), String(b)]
+      if (op === '>') return x > y
+      if (op === '<') return x < y
+      if (op === '>=') return x >= y
+      if (op === '<=') return x <= y
+      throw new Error(`bad op ${op}`)
+    }
+  }
+}
+
+/** Returns true/false for supported expressions, null when unsupported. */
+export function evalCondition(
+  expr: string | undefined,
+  values: Record<string, unknown>,
+  parent?: Record<string, unknown>,
+): boolean | null {
   if (!expr || !expr.trim()) return true
   let e = expr.trim()
+  if (e.startsWith('fn:')) return null
   if (e.startsWith('eval:')) e = e.slice(5).trim()
-
-  const truthy = (v: unknown): boolean => {
-    if (Array.isArray(v)) return v.length > 0
-    if (typeof v === 'string') return v !== '' && v !== '0' && v !== 'false'
-    return !!v
+  else if (/^[A-Za-z0-9_]+$/.test(e)) return depTruthy(values[e])
+  try {
+    const toks = depTokens(e)
+    let pos = 0
+    const peek = () => toks[pos]
+    const parseOr = (): unknown => {
+      let left = parseAnd()
+      while (peek()?.k === 'op' && (peek() as { v: string }).v === '||') {
+        pos++
+        const right = parseAnd()
+        left = depTruthy(left) || depTruthy(right)
+      }
+      return left
+    }
+    const parseAnd = (): unknown => {
+      let left = parseCmp()
+      while (peek()?.k === 'op' && (peek() as { v: string }).v === '&&') {
+        pos++
+        const right = parseCmp()
+        left = depTruthy(left) && depTruthy(right)
+      }
+      return left
+    }
+    const parseCmp = (): unknown => {
+      const left = parseUnary()
+      const tk = peek()
+      if (tk?.k === 'op' && ['===', '!==', '==', '!=', '>=', '<=', '>', '<'].includes((tk as { v: string }).v)) {
+        pos++
+        const right = parseUnary()
+        return depCompare((tk as { v: string }).v, left, right)
+      }
+      return left
+    }
+    const parseUnary = (): unknown => {
+      const tk = peek()
+      if (tk?.k === 'op' && (tk as { v: string }).v === '!') {
+        pos++
+        return !depTruthy(parseUnary())
+      }
+      return parsePrimary()
+    }
+    const parsePrimary = (): unknown => {
+      const tk = toks[pos++]
+      if (!tk) throw new Error('unexpected end')
+      if (tk.k === 'lp') {
+        const v = parseOr()
+        if (peek()?.k !== 'rp') throw new Error('expected )')
+        pos++
+        return v
+      }
+      if (tk.k === 'str' || tk.k === 'num') return tk.v
+      if (tk.k === 'id') {
+        if (tk.v === 'true') return true
+        if (tk.v === 'false') return false
+        if (tk.v === 'null' || tk.v === 'undefined') return null
+        if (tk.v === 'doc' || tk.v === 'parent') {
+          if (peek()?.k !== 'dot') throw new Error('expected . after ' + tk.v)
+          pos++
+          const fieldTok = toks[pos++]
+          if (fieldTok?.k !== 'id') throw new Error('expected field name')
+          // Function calls like doc.is_new() are unsupported.
+          if (peek()?.k === 'lp') throw new Error('function calls unsupported')
+          const src = tk.v === 'doc' ? values : (parent ?? values)
+          return src[fieldTok.v]
+        }
+        throw new Error('unsupported identifier ' + tk.v)
+      }
+      throw new Error('unexpected token')
+    }
+    const out = parseOr()
+    if (pos !== toks.length) return null
+    return depTruthy(out)
+  } catch {
+    return null
   }
+}
 
-  // Expressions that are not a simple doc.field reference: evaluate simple equality.
-  const eqMatch = e.match(/^doc\.([A-Za-z0-9_]+)\s*(===|==|!==|!=)\s*(.+)$/)
-  if (eqMatch) {
-    const actual = values[eqMatch[1]]
-    let expected: unknown = eqMatch[3].trim()
-    if (/^(['"]).*\1$/.test(String(expected))) expected = String(expected).slice(1, -1)
-    else if (expected === 'true') expected = true
-    else if (expected === 'false') expected = false
-    else if (!Number.isNaN(Number(expected)) && String(expected).trim() !== '') expected = Number(expected)
-    const equal = actual === expected || String(actual) === String(expected)
-    return eqMatch[2].startsWith('!') ? !equal : equal
-  }
-
-  const simple = e.match(/^doc\.([A-Za-z0-9_]+)$/)
-  if (simple) return truthy(values[simple[1]])
-
-  return true
+/** Legacy boolean wrapper: unsupported expressions default to true
+ *  (Frappe hides a field only when its depends_on evaluates false). */
+export function evalDepends(expr: string | undefined, values: Record<string, unknown>): boolean {
+  return evalCondition(expr, values) ?? true
 }
 
 /* ------------------------------------------------------------------ */

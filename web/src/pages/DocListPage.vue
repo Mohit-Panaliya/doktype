@@ -517,6 +517,12 @@ async function load() {
     if (!docType.value || docType.value.name !== name) {
       docType.value = await ensureLoaded(name)
     }
+    // Singles have exactly one document (named after the DocType): the
+    // Desk opens its form directly, like Frappe (no list).
+    if (docType.value && flag(docType.value.issingle)) {
+      router.replace(paths.docForm(name, name))
+      return
+    }
     void loadSavedFilters()
     const wide = viewMode.value !== 'list'
     let listFilters = filtersFor(query.value.trim())
