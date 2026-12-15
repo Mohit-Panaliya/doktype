@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime};
@@ -349,6 +349,7 @@ async fn create_in_tx(
         user_permissions::check(tx, dt, &user.email, &data).await?;
     }
     insert_row(tx, dt, &data).await?;
+    rebuild_tree(tx, dt).await?;
     save_children(tx, registry, dt, &mut data, user, &now, options).await?;
 
     write_version(
@@ -577,6 +578,7 @@ async fn update_in_tx(
         user_permissions::check(tx, dt, &user.email, &data).await?;
     }
     update_row(tx, dt, name, &data).await?;
+    rebuild_tree(tx, dt).await?;
 
     if !touched_tables.is_empty() {
         save_children_fields(tx, registry, dt, &mut data, user, &now, &touched_tables, options).await?;
@@ -869,6 +871,103 @@ async fn count_references(
     Ok(out)
 }
 
+/// Frappe nested-set maintenance (`frappe.utils.nestedset`): recompute
+/// `lft`/`rgt` for the whole tree from the parent field inside the
+/// writing transaction. Frappe updates only the affected subtree; a
+/// full rebuild is O(n) per write and keeps the invariants (contiguous
+/// 1..2n bounds, parents strictly containing children) trivially
+/// correct at v1 volumes.
+async fn rebuild_tree(tx: &TursoTransaction, dt: &DocType) -> EngineResult<()> {
+    if !dt.is_tree {
+        return Ok(());
+    }
+    let Some(parent_field) = dt.tree_parent_field() else {
+        return Ok(());
+    };
+    let rows = tx
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            format!(
+                "SELECT \"name\", {} FROM {} ORDER BY \"creation\" ASC, \"name\" ASC",
+                quote_ident(&parent_field),
+                quote_ident(&dt.table())
+            ),
+            Vec::<Value>::new(),
+        ))
+        .await?;
+    let mut ids: Vec<String> = Vec::new();
+    let mut known: HashSet<String> = HashSet::new();
+    for row in &rows {
+        if let Some(name) = col_string(row, "name") {
+            if known.insert(name.clone()) {
+                ids.push(name);
+            }
+        }
+    }
+    let mut children: HashMap<String, Vec<String>> = HashMap::new();
+    let mut roots: Vec<String> = Vec::new();
+    for row in &rows {
+        let Some(name) = col_string(row, "name") else {
+            continue;
+        };
+        let parent = col_string(row, &parent_field).unwrap_or_default();
+        if parent.is_empty() || parent == name || !known.contains(&parent) {
+            roots.push(name);
+        } else {
+            children.entry(parent).or_default().push(name);
+        }
+    }
+    let mut bounds: HashMap<String, (i64, i64)> = HashMap::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut counter: i64 = 1;
+    for root in &roots {
+        assign_tree_bounds(root, &children, &mut bounds, &mut counter, &mut visited);
+    }
+    for id in &ids {
+        if !visited.contains(id) {
+            assign_tree_bounds(id, &children, &mut bounds, &mut counter, &mut visited);
+        }
+    }
+    for (name, (lft, rgt)) in &bounds {
+        tx.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            format!(
+                "UPDATE {} SET \"lft\" = ?, \"rgt\" = ? WHERE \"name\" = ?",
+                quote_ident(&dt.table())
+            ),
+            [
+                Value::BigInt(Some(*lft)),
+                Value::BigInt(Some(*rgt)),
+                Value::String(Some(name.clone())),
+            ],
+        ))
+        .await?;
+    }
+    Ok(())
+}
+
+fn assign_tree_bounds(
+    id: &str,
+    children: &HashMap<String, Vec<String>>,
+    bounds: &mut HashMap<String, (i64, i64)>,
+    counter: &mut i64,
+    visited: &mut HashSet<String>,
+) {
+    if !visited.insert(id.to_string()) {
+        return;
+    }
+    let lft = *counter;
+    *counter += 1;
+    if let Some(kids) = children.get(id) {
+        for kid in kids.clone() {
+            assign_tree_bounds(&kid, children, bounds, counter, visited);
+        }
+    }
+    let rgt = *counter;
+    *counter += 1;
+    bounds.insert(id.to_string(), (lft, rgt));
+}
+
 async fn delete_in_tx(
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
@@ -926,6 +1025,7 @@ async fn delete_in_tx(
         [Value::String(Some(name.to_string()))],
     ))
     .await?;
+    rebuild_tree(tx, dt).await?;
 
     for (sql, values) in [
         (
@@ -2939,6 +3039,14 @@ async fn fetch_full<C: ConnectionTrait>(
     }
     if let Some(value) = col_string(row, "amended_from") {
         map.insert("amended_from".to_string(), Json::String(value));
+    }
+    if dt.is_tree {
+        if let Some(lft) = col_i64(row, "lft") {
+            map.insert("lft".to_string(), json!(lft));
+        }
+        if let Some(rgt) = col_i64(row, "rgt") {
+            map.insert("rgt".to_string(), json!(rgt));
+        }
     }
     Ok(Some(map))
 }

@@ -723,6 +723,31 @@ impl DocType {
     }
 
     /// Fields stored in the DocType's own table.
+    /// Parent link field for tree DocTypes: `nsmt_parent_field` when set
+    /// (Frappe), else the self-Link field preferring a `parent`-named one.
+    pub fn tree_parent_field(&self) -> Option<String> {
+        if let Some(v) = self
+            .extra
+            .get("nsmt_parent_field")
+            .and_then(|v| v.as_str())
+        {
+            if !v.is_empty() && self.field(v).is_some() {
+                return Some(v.to_string());
+            }
+        }
+        let self_links: Vec<&DocField> = self
+            .data_fields()
+            .filter(|f| f.fieldtype.is_link() && f.options.trim() == self.name)
+            .collect();
+        if let Some(f) = self_links
+            .iter()
+            .find(|f| f.fieldname.to_ascii_lowercase().contains("parent"))
+        {
+            return Some(f.fieldname.clone());
+        }
+        self_links.first().map(|f| f.fieldname.clone())
+    }
+
     pub fn data_fields(&self) -> impl Iterator<Item = &DocField> {
         self.fields.iter().filter(|f| f.is_data())
     }
@@ -878,6 +903,10 @@ impl DocType {
                 field.fieldname.clone(),
                 field.fieldtype.sql_type().to_string(),
             ));
+        }
+        if self.is_tree && self.field("lft").is_none() && self.field("rgt").is_none() {
+            out.push(("lft".to_string(), "INTEGER".to_string()));
+            out.push(("rgt".to_string(), "INTEGER".to_string()));
         }
         if self.is_submittable && self.field("amended_from").is_none() {
             out.push(("amended_from".to_string(), "TEXT".to_string()));
