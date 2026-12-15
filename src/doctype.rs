@@ -951,7 +951,7 @@ impl DocType {
         &self,
         db: &crate::turso_db::TursoDb,
     ) -> Result<Vec<crate::schema_migrations::ColumnTypeChange>, EngineError> {
-        if self.issingle {
+        if self.issingle || self.is_virtual {
             return Ok(Vec::new());
         }
 
@@ -1393,7 +1393,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     server_script.fields[0].reqd = true;
     server_script.fields[0].in_list_view = true;
     server_script.fields[1].in_list_view = true;
-    server_script.fields[2].options = "before_insert\nafter_insert\nbefore_save\non_update\nbefore_submit\non_submit\nbefore_cancel\non_cancel\non_trash\npermission_query_conditions\nlink_query".into();
+    server_script.fields[2].options = "before_insert\nafter_insert\nbefore_save\non_update\nbefore_submit\non_submit\nbefore_cancel\non_cancel\non_trash\npermission_query_conditions\nlink_query\nvirtual_get_list\nvirtual_get_doc".into();
     server_script.fields[2].in_list_view = true;
     server_script.fields[3].in_list_view = true;
     server_script.fields[4].reqd = true;

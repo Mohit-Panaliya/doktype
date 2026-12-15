@@ -397,7 +397,7 @@ async fn call(
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
             let name = args.str("name").ok_or_else(|| missing("name"))?;
-            let doc = document_service::get(db.connection(), &registry, doctype, name, &user)
+            let doc = document_service::get_with_ctx(db.connection(), &registry, doctype, name, &user, Some(&ctx))
                 .await
                 .map_err(engine_error)?;
             let info = crate::comments::docinfo(db.connection(), &registry, &user, doctype, name)
@@ -419,7 +419,7 @@ async fn call(
                 .or_else(|| args.str("name"))
                 .ok_or_else(|| missing("docname"))?;
             let source_doc =
-                document_service::get(db.connection(), &registry, doctype, &docname, &user)
+                document_service::get_with_ctx(db.connection(), &registry, doctype, &docname, &user, Some(&ctx))
                     .await
                     .map_err(engine_error)?;
             let mut out = Map::new();
@@ -670,7 +670,7 @@ async fn call(
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
             let name = args.str("name").ok_or_else(|| missing("name"))?;
-            let doc = document_service::get(db.connection(), &registry, doctype, name, &user)
+            let doc = document_service::get_with_ctx(db.connection(), &registry, doctype, name, &user, Some(&ctx))
                 .await
                 .map_err(engine_error)?;
             message(doc.as_json())
@@ -1033,7 +1033,7 @@ async fn call(
                 .get(doctype)
                 .ok_or_else(|| Error::BadRequest(format!("Unknown DocType '{doctype}'")))?;
             // Frappe validate_print_permission: Read OR Print may print.
-            let doc = match document_service::get(db.connection(), &registry, doctype, name, &user)
+            let doc = match document_service::get_with_ctx(db.connection(), &registry, doctype, name, &user, Some(&ctx))
                 .await
             {
                 Ok(doc) => doc,
@@ -1339,7 +1339,7 @@ async fn call(
                 .ok_or_else(|| missing("doctype"))?
                 .to_string();
             let name = args.str("name").ok_or_else(|| missing("name"))?.to_string();
-            document_service::get(db.connection(), &registry, &doctype, &name, &user)
+            document_service::get_with_ctx(db.connection(), &registry, &doctype, &name, &user, Some(&ctx))
                 .await
                 .map_err(engine_error)?;
             let emails = parse_emails(args.json("assign_to"));
@@ -1458,7 +1458,7 @@ async fn call(
                 .or_else(|| args.str("docname"))
                 .ok_or_else(|| missing("dn"))?
                 .to_string();
-            document_service::get(db.connection(), &registry, &doctype, &name, &user)
+            document_service::get_with_ctx(db.connection(), &registry, &doctype, &name, &user, Some(&ctx))
                 .await
                 .map_err(engine_error)?;
             let link = Document::from_value(json!({

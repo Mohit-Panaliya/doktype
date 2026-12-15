@@ -413,3 +413,83 @@ pub fn link_query(
     }
     None
 }
+
+
+/// Virtual DocType list provider (Frappe controller `get_list`
+/// equivalent): a Server Script registered for `virtual_get_list` on the
+/// virtual DocType receives `(doctype, user, args)` and returns an array
+/// of row objects (or `{data, total}`). First non-null result wins.
+pub fn virtual_get_list(
+    ctx: &AppContext,
+    doctype: &str,
+    user_email: &str,
+    args: &Json,
+) -> Result<Option<Json>, EngineError> {
+    let store = store(ctx);
+    let hooks = hooks_for(&store, doctype, "virtual_get_list");
+    for hook in hooks {
+        let program = format!(
+            "{}\nJSON.stringify(typeof virtual_get_list === 'function' ? virtual_get_list(args) : (typeof result === 'undefined' ? null : result))",
+            hook.source
+        );
+        match execute(
+            &program,
+            &[
+                ("doctype", serde_json::json!(doctype)),
+                ("user", serde_json::json!(user_email)),
+                ("args", args.clone()),
+            ],
+        ) {
+            Ok(v) if !v.is_null() => return Ok(Some(v)),
+            Ok(_) => {}
+            Err(e) => {
+                return Err(EngineError::Validation(format!(
+                    "Server Script '{}' (virtual_get_list on {}): {}",
+                    hook.name, doctype, err_text(e)
+                )))
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Virtual DocType single-doc provider (Frappe controller `get_doc`
+/// equivalent): `virtual_get_doc(name)` returns the document object.
+pub fn virtual_get_doc(
+    ctx: &AppContext,
+    doctype: &str,
+    user_email: &str,
+    name: &str,
+) -> Result<Option<Json>, EngineError> {
+    let store = store(ctx);
+    let hooks = hooks_for(&store, doctype, "virtual_get_doc");
+    for hook in hooks {
+        let program = format!(
+            "{}\nJSON.stringify(typeof virtual_get_doc === 'function' ? virtual_get_doc(name) : (typeof result === 'undefined' ? null : result))",
+            hook.source
+        );
+        match execute(
+            &program,
+            &[
+                ("doctype", serde_json::json!(doctype)),
+                ("user", serde_json::json!(user_email)),
+                ("name", serde_json::json!(name)),
+            ],
+        ) {
+            Ok(v) if !v.is_null() => return Ok(Some(v)),
+            Ok(_) => {}
+            Err(e) => {
+                return Err(EngineError::Validation(format!(
+                    "Server Script '{}' (virtual_get_doc on {}): {}",
+                    hook.name, doctype, err_text(e)
+                )))
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn err_text(e: String) -> String {
+    e
+}
+

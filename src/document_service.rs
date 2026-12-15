@@ -175,6 +175,7 @@ pub async fn create_with_options(
             dt.name
         )));
     }
+    ensure_not_virtual(&dt)?;
     if dt.name.eq_ignore_ascii_case("Custom Field") {
         validate_custom_field(registry, &doc)?;
     }
@@ -223,6 +224,7 @@ pub async fn create_no_hooks_with_options(
             dt.name
         )));
     }
+    ensure_not_virtual(&dt)?;
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
@@ -385,6 +387,7 @@ pub async fn update_with_options(
     options: SaveOptions,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
+    ensure_not_virtual(&dt)?;
     crate::scripts::before_update(ctx, db, registry, doctype, name, &mut patch, user).await?;
     if dt.issingle {
         let saved = save_single(db, registry, &dt, patch, user, &options).await?;
@@ -765,6 +768,7 @@ pub async fn delete(
             "Single DocTypes cannot be deleted".into(),
         ));
     }
+    ensure_not_virtual(&dt)?;
     let full = fetch_full(db, &dt, name).await?.ok_or_else(|| {
         EngineError::NotFound(format!("{} {} not found", dt.name, name))
     })?;
@@ -1019,6 +1023,7 @@ async fn set_docstatus(
     user: &UserContext,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
+    ensure_not_virtual(&dt)?;
     if !dt.is_submittable {
         return Err(EngineError::Validation(format!(
             "{} is not a submittable DocType",
@@ -1140,6 +1145,7 @@ pub async fn amend(
     user: &UserContext,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
+    ensure_not_virtual(&dt)?;
     if !dt.is_submittable {
         return Err(EngineError::Validation(format!(
             "{} is not a submittable DocType",
@@ -1234,6 +1240,7 @@ pub async fn rename(
     user: &UserContext,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
+    ensure_not_virtual(&dt)?;
     if !dt.allow_rename {
         return Err(EngineError::Validation(format!(
             "Renaming {} is not allowed",
@@ -1452,7 +1459,24 @@ pub async fn get(
     name: &str,
     user: &UserContext,
 ) -> EngineResult<Document> {
+    get_with_ctx(db, registry, doctype, name, user, None).await
+}
+
+/// Like `get`, but with an optional script context so virtual DocTypes
+/// can resolve through their Server Script providers. HTTP-facing
+/// callers pass `Some(ctx)`; internal callers use `get`.
+pub async fn get_with_ctx(
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    name: &str,
+    user: &UserContext,
+    ctx: Option<&AppContext>,
+) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
+    if dt.is_virtual {
+        return get_virtual(ctx, &dt, name, user);
+    }
     if dt.issingle {
         return get_single(db, &dt, user).await;
     }
@@ -1516,6 +1540,12 @@ pub async fn get_unchecked(
             dt.name
         )));
     }
+    if dt.is_virtual {
+        return Err(EngineError::Permission(format!(
+            "Virtual DocType {} cannot be loaded without a script context",
+            dt.name
+        )));
+    }
     let data = fetch_full(db, &dt, name)
         .await?
         .ok_or_else(|| EngineError::NotFound(format!("{} {} not found", dt.name, name)))?;
@@ -1566,6 +1596,145 @@ async fn get_single(
     Ok(masked_document(dt, &data, user, None))
 }
 
+/// Virtual DocTypes have no table: documents come from Server Script
+/// providers (`virtual_get_list`/`virtual_get_doc`) and writes are
+/// rejected — the Frappe controller contract, with QuickJS standing in
+/// for the controller class.
+fn ensure_not_virtual(dt: &DocType) -> EngineResult<()> {
+    if dt.is_virtual {
+        return Err(EngineError::Validation(format!(
+            "{} is a virtual DocType; its documents are provided by Server Scripts and are read-only",
+            dt.name
+        )));
+    }
+    Ok(())
+}
+
+fn virtual_ctx<'a>(ctx: Option<&'a AppContext>, dt: &DocType) -> EngineResult<&'a AppContext> {
+    ctx.ok_or_else(|| {
+        EngineError::Validation(format!(
+            "{} is a virtual DocType; this call needs a script context",
+            dt.name
+        ))
+    })
+}
+
+/// Mask + permlevel-filter one provider row object for the caller.
+fn virtual_row(
+    dt: &DocType,
+    user: &UserContext,
+    value: Json,
+    fields: &[String],
+) -> Option<Json> {
+    let Json::Object(map) = value else {
+        return None;
+    };
+    let owner = map
+        .get("owner")
+        .and_then(Json::as_str)
+        .map(str::to_string);
+    let masked = masked_document(dt, &map, user, owner.as_deref()).as_json();
+    let Json::Object(mut out) = masked else {
+        return None;
+    };
+    if !fields.is_empty() && !fields.iter().any(|f| f == "*") {
+        out.retain(|k, _| fields.iter().any(|f| f == k));
+    }
+    Some(Json::Object(out))
+}
+
+async fn list_virtual(
+    ctx: Option<&AppContext>,
+    dt: &DocType,
+    user: &UserContext,
+    options: &ListOptions,
+) -> EngineResult<(Vec<Json>, i64)> {
+    if !user.is_admin() && !permissions::can_read(dt, user) {
+        return Err(EngineError::Permission(format!(
+            "Not permitted to read {}",
+            dt.name
+        )));
+    }
+    let ctx = virtual_ctx(ctx, dt)?;
+    let limit = if options.limit <= 0 {
+        DEFAULT_LIMIT
+    } else {
+        options.limit.min(MAX_LIMIT)
+    };
+    let start = options.limit_start.max(0);
+    let args = json!({
+        "doctype": dt.name,
+        "filters": options.filters,
+        "fields": options.fields,
+        "order_by": options.order_by,
+        "start": start,
+        "limit_start": start,
+        "page_length": limit,
+        "limit": limit,
+        "user": user.email,
+    });
+    let result = crate::scripts::virtual_get_list(ctx, &dt.name, &user.email, &args)?;
+    let (rows_in, total) = match result {
+        Some(Json::Array(rows)) => {
+            let total = rows.len() as i64;
+            (rows, total)
+        }
+        Some(Json::Object(obj)) => {
+            let rows = match obj.get("data") {
+                Some(Json::Array(rows)) => rows.clone(),
+                _ => Vec::new(),
+            };
+            let total = obj
+                .get("total")
+                .and_then(Json::as_i64)
+                .unwrap_or(rows.len() as i64);
+            (rows, total)
+        }
+        _ => (Vec::new(), 0),
+    };
+    let docs: Vec<Json> = rows_in
+        .into_iter()
+        .filter_map(|row| virtual_row(dt, user, row, &options.fields))
+        .collect();
+    Ok((docs, total))
+}
+
+fn get_virtual(
+    ctx: Option<&AppContext>,
+    dt: &DocType,
+    name: &str,
+    user: &UserContext,
+) -> EngineResult<Document> {
+    if !user.is_admin() && !permissions::can_read(dt, user) {
+        return Err(EngineError::Permission(format!(
+            "Not permitted to read {}",
+            dt.name
+        )));
+    }
+    let ctx = virtual_ctx(ctx, dt)?;
+    match crate::scripts::virtual_get_doc(ctx, &dt.name, &user.email, name)? {
+        Some(Json::Object(mut map)) => {
+            map.entry("name".to_string())
+                .or_insert_with(|| Json::String(name.to_string()));
+            map.entry("doctype".to_string())
+                .or_insert_with(|| Json::String(dt.name.clone()));
+            let owner = map
+                .get("owner")
+                .and_then(Json::as_str)
+                .map(str::to_string);
+            Ok(masked_document(dt, &map, user, owner.as_deref()))
+        }
+        Some(_) => Err(EngineError::Validation(format!(
+            "virtual_get_doc for {} must return an object",
+            dt.name
+        ))),
+        None => Err(EngineError::NotFound(format!(
+            "{} {} not found",
+            dt.name, name
+        ))),
+    }
+}
+
 pub async fn list(
     db: &TursoConnection,
     registry: &DocTypeRegistry,
@@ -1592,6 +1761,9 @@ pub async fn list_with_ctx(
     if dt.issingle {
         let doc = get_single(db, &dt, user).await?;
         return Ok((vec![doc.as_json()], 1));
+    }
+    if dt.is_virtual {
+        return list_virtual(ctx, &dt, user, options).await;
     }
     let permission_fragment =
         ctx.and_then(|c| crate::scripts::permission_query(c, &dt.name, &user.email));

@@ -76,7 +76,7 @@ async fn get_doc(
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
-    let doc = document_service::get(db.connection(), &registry, &doctype, &name, &user)
+    let doc = document_service::get_with_ctx(db.connection(), &registry, &doctype, &name, &user, Some(&ctx))
         .await
         .map_err(engine_error)?;
     format::json(json!({ "data": doc }))

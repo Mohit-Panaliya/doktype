@@ -196,7 +196,7 @@ async fn document_item(
     let Stores { db, registry } = stores(&ctx)?;
     match method.as_str() {
         "GET" => {
-            let doc = document_service::get(db.connection(), &registry, &doctype, &name, &user)
+            let doc = document_service::get_with_ctx(db.connection(), &registry, &doctype, &name, &user, Some(&ctx))
                 .await
                 .map_err(engine_error)?;
             let _ = query;

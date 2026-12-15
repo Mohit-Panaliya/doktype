@@ -195,7 +195,7 @@ async fn call_tool(
         "get_document" => {
             let doctype = arg_str(args, "doctype")?;
             let doc_name = arg_str(args, "name")?;
-            let doc = document_service::get(db.connection(), &registry, &doctype, &doc_name, user)
+            let doc = document_service::get_with_ctx(db.connection(), &registry, &doctype, &doc_name, user, Some(ctx))
                 .await
                 .map_err(|err| err.to_string())?;
             Ok(doc.as_json())
