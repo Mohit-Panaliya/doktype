@@ -532,6 +532,77 @@ pub struct DocPerm {
     pub extra: BTreeMap<String, Json>,
 }
 
+/// One `DocType Action` child row (Frappe form action button).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocTypeAction {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub action_type: String,
+    #[serde(default)]
+    pub action: String,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub hidden: bool,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub custom: bool,
+}
+
+/// One `DocType Link` child row (reverse-link connection).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocTypeLink {
+    #[serde(default)]
+    pub link_doctype: String,
+    #[serde(default)]
+    pub link_fieldname: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub hidden: bool,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub custom: bool,
+    #[serde(default)]
+    pub parent_doctype: String,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub is_child_table: bool,
+    #[serde(default)]
+    pub table_fieldname: String,
+}
+
+fn parse_extra_rows<T>(value: Option<&Json>) -> Vec<T>
+where
+    T: serde::de::DeserializeOwned,
+{
+    match value {
+        Some(Json::Array(rows)) => rows
+            .iter()
+            .filter_map(|row| serde_json::from_value(row.clone()).ok())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocType {
     #[serde(default)]
@@ -723,6 +794,19 @@ impl DocType {
     }
 
     /// Fields stored in the DocType's own table.
+    /// Frappe DocType Action rows (`actions` child table, kept in extra):
+    /// form buttons. `Server Action` calls a whitelisted method with
+    /// `{doc}` (Frappe `execute_action`); `Route` navigates the Desk.
+    pub fn actions(&self) -> Vec<DocTypeAction> {
+        parse_extra_rows(self.extra.get("actions"))
+    }
+
+    /// Frappe DocType Link rows (`links` child table): reverse-link
+    /// connections rendered on the form.
+    pub fn links(&self) -> Vec<DocTypeLink> {
+        parse_extra_rows(self.extra.get("links"))
+    }
+
     /// Parent link field for tree DocTypes: `nsmt_parent_field` when set
     /// (Frappe), else the self-Link field preferring a `parent`-named one.
     pub fn tree_parent_field(&self) -> Option<String> {
@@ -1884,6 +1968,38 @@ pub fn seed_doctypes() -> Vec<DocType> {
     module_def.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
 
+
+    let mut doctype_action = DocType::new("DocType Action", "Core");
+    doctype_action.istable = true;
+    doctype_action.fields = vec![
+        field("label", "Data", "Label"),
+        field("group", "Data", "Group"),
+        field("action_type", "Select", "Action Type"),
+        field("action", "Data", "Action"),
+        field("hidden", "Check", "Hidden"),
+        field("custom", "Check", "Custom"),
+    ];
+    doctype_action.fields[2].options = "Server Action\nRoute".into();
+    doctype_action.fields[2].default = Some(json!("Server Action"));
+    doctype_action.permissions = vec![full_perm("System Manager")];
+
+    let mut doctype_link = DocType::new("DocType Link", "Core");
+    doctype_link.istable = true;
+    doctype_link.fields = vec![
+        field("link_doctype", "Link", "Link DocType"),
+        field("link_fieldname", "Data", "Link Fieldname"),
+        field("group", "Data", "Group"),
+        field("hidden", "Check", "Hidden"),
+        field("custom", "Check", "Custom"),
+        field("parent_doctype", "Link", "Parent DocType"),
+        field("is_child_table", "Check", "Is Child Table"),
+        field("table_fieldname", "Data", "Table Fieldname"),
+    ];
+    doctype_link.fields[0].options = "DocType".into();
+    doctype_link.fields[5].options = "DocType".into();
+    doctype_link.permissions = vec![full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -1920,5 +2036,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         custom_field,
         property_setter,
         module_def,
+        doctype_action,
+        doctype_link,
     ]
 }

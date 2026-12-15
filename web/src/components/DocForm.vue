@@ -7,7 +7,7 @@ import ChildTable, { type ChildRow } from './ChildTable.vue'
 import DocFieldInput from './DocFieldInput.vue'
 import PageHeader from './PageHeader.vue'
 import StatusPill from './StatusPill.vue'
-import { ApiError, addComment, addTag, applyWorkflow, assignTo, cancelDoc, createDoc, deleteDoc, downloadPdf, getDoc, getDocInfo, getWorkflowTransitions, listDocs, listVersions, removeAssignment, removeTag, runQueueJob, runScheduledJob, sendEmail, submitDoc, subscribeEvents, updateDoc, validateLinkAndFetch, type Doc, type DocAssignment, type DocComment, type DocField, type DocInfo, type DocType, type RealtimeEvent, type Version, type WorkflowInfo } from '../api'
+import { ApiError, addComment, addTag, applyWorkflow, assignTo, callMethod, cancelDoc, createDoc, deleteDoc, downloadPdf, getCount, getDoc, getDocInfo, getWorkflowTransitions, listDocs, listVersions, removeAssignment, removeTag, runQueueJob, runScheduledJob, sendEmail, submitDoc, subscribeEvents, updateDoc, validateLinkAndFetch, type Doc, type DocAssignment, type DocComment, type DocField, type DocInfo, type DocType, type RealtimeEvent, type Version, type WorkflowInfo } from '../api'
 import { planLayout, type FieldColumn } from '../layout'
 import { ensureLoaded, getCached, flag } from '../store'
 import { deepClone, docstatusLabel, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
@@ -24,6 +24,7 @@ const router = useRouter()
 const loading = ref(true)
 const saving = ref(false)
 const busy = ref<'submit' | 'cancel' | 'delete' | 'workflow' | 'duplicate' | 'scheduler' | 'queue' | 'mail' | null>(null)
+const runningAction = ref('')
 const namePromptOpen = ref(false)
 const pendingName = ref('')
 let namePromptResolve: ((v: string | null) => void) | null = null
@@ -638,6 +639,113 @@ async function refreshAfter(action: () => Promise<Doc>) {
   await loadWorkflow()
 }
 
+/* ---- DocType Actions + connections (Frappe meta.actions/links) ---- */
+
+interface DocTypeActionRow {
+  label?: string
+  group?: string
+  action_type?: string
+  action?: string
+  hidden?: number | boolean
+}
+
+interface DocTypeLinkRow {
+  link_doctype?: string
+  link_fieldname?: string
+  group?: string
+  hidden?: number | boolean
+  is_child_table?: number | boolean
+  table_fieldname?: string
+}
+
+const dtActions = computed<DocTypeActionRow[]>(() => {
+  const raw = docType.value?.actions
+  return Array.isArray(raw)
+    ? (raw as DocTypeActionRow[]).filter((a) => a?.label && a?.action && !a.hidden)
+    : []
+})
+
+const dtLinks = computed<DocTypeLinkRow[]>(() => {
+  const raw = docType.value?.links
+  return Array.isArray(raw)
+    ? (raw as DocTypeLinkRow[]).filter((l) => l?.link_doctype && !l.hidden)
+    : []
+})
+
+async function executeAction(a: DocTypeActionRow) {
+  const label = a.label || 'Action'
+  if (a.action_type === 'Route') {
+    const target = a.action || ''
+    if (target.startsWith('List/')) router.push(paths.docList(target.slice(5)))
+    else if (target.startsWith('Form/')) {
+      const parts = target.split('/')
+      const dtName = parts[1] || ''
+      if (!dtName) return
+      router.push(parts[2] ? paths.docForm(dtName, parts[2]) : paths.docNew(dtName))
+    } else if (target.startsWith('/')) router.push(target)
+    else toast.info(`Route not supported: ${target}`)
+    return
+  }
+  runningAction.value = label
+  try {
+    // Frappe execute_action: Server Action xcall with {doc}; a returned
+    // document is synced into the local form (unsaved), not reloaded.
+    const result = await callMethod(a.action || '', { doc: buildPayload() })
+    if (result && typeof result === 'object' && (result as Record<string, unknown>).doctype) {
+      doc.value = { ...doc.value, ...(result as Record<string, unknown>) }
+    }
+    toast.success(`${label} Complete`)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : `${label} failed`)
+  } finally {
+    runningAction.value = ''
+  }
+}
+
+interface ConnectionEntry {
+  label: string
+  target: string
+  count: number | null
+}
+
+const linkCounts = ref<ConnectionEntry[]>([])
+
+async function loadLinkCounts() {
+  linkCounts.value = []
+  if (!props.name || !docType.value || !dtLinks.value.length) return
+  const out: ConnectionEntry[] = []
+  for (const l of dtLinks.value) {
+    const target = l.link_doctype || ''
+    const label = l.group || target
+    try {
+      let count: number | null = null
+      if (l.is_child_table && l.table_fieldname) {
+        count = await getCount(target, [
+          ['parentfield', '=', l.table_fieldname],
+          ['parent', '=', props.name],
+        ])
+      } else {
+        let field = l.link_fieldname || ''
+        if (!field) {
+          const tm = await ensureLoaded(target).catch(() => null)
+          field =
+            tm?.fields?.find((f) => f.fieldtype === 'Link' && f.options === props.doctype)
+              ?.fieldname || ''
+        }
+        if (field) count = await getCount(target, [[field, '=', props.name]])
+      }
+      out.push({ label, target, count })
+    } catch {
+      out.push({ label, target, count: null })
+    }
+  }
+  linkCounts.value = out
+}
+
+watch([isExisting, docType], () => {
+  void loadLinkCounts()
+})
+
 function promptForName(): Promise<string | null> {
   pendingName.value = ''
   namePromptOpen.value = true
@@ -1064,6 +1172,20 @@ watch(
           <span>This document is <b>Submitted</b> and is read-only. Use “Cancel Document” to revert it.</span>
         </div>
 
+        <div v-if="dtActions.length" class="mb-4 flex flex-wrap items-center gap-2">
+          <Button
+            v-for="a in dtActions"
+            :key="a.label"
+            theme="gray"
+            variant="outline"
+            size="sm"
+            :label="a.label"
+            :loading="runningAction === a.label"
+            :disabled="!!runningAction"
+            @click="executeAction(a)"
+          />
+        </div>
+
         <!-- meta strip -->
         <div v-if="isExisting" class="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-gray-5">
           <span>Owner <span class="text-ink-gray-7">{{ doc.owner || '—' }}</span></span>
@@ -1161,6 +1283,22 @@ watch(
           <div v-if="activeLayoutTab.sections.length === 0" class="rounded-8 border border-outline-gray-1 bg-surface-base px-6 py-12 text-center text-sm text-ink-gray-5">
             This DocType has no fields defined yet.
             <RouterLink :to="`/doctypes/${doctype}`" class="ml-1 text-ink-gray-9 underline hover:text-ink-gray-7">Add fields in the builder</RouterLink>.
+          </div>
+        </div>
+
+        <div v-if="linkCounts.length" class="mt-5 rounded-8 border border-outline-gray-1 bg-surface-base px-4 py-3">
+          <h3 class="text-sm font-semibold text-ink-gray-8">Connections</h3>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button
+              v-for="c in linkCounts"
+              :key="c.label + c.target"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-full border border-outline-gray-2 bg-surface-gray-2 px-2.5 py-1 text-xs font-medium text-ink-gray-8 hover:border-outline-gray-3"
+              @click="router.push(paths.docList(c.target))"
+            >
+              {{ c.label }}
+              <span class="rounded-full bg-surface-base px-1.5 py-px text-[11px] tabular-nums text-ink-gray-7">{{ c.count ?? '—' }}</span>
+            </button>
           </div>
         </div>
 

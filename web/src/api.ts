@@ -375,6 +375,22 @@ export async function searchLink(
   return Array.isArray(res?.message) ? res.message : []
 }
 
+export async function callMethod(method: string, args: Record<string, unknown>): Promise<unknown> {
+  const res = await request<{ message?: unknown }>(`/api/method/${method}`, {
+    method: 'POST',
+    body: args,
+  })
+  return res?.message
+}
+
+export async function getCount(doctype: string, filters: unknown): Promise<number> {
+  const res = await request<{ message?: number }>('/api/method/frappe.client.get_count', {
+    method: 'POST',
+    body: { doctype, filters: JSON.stringify(filters) },
+  })
+  return typeof res?.message === 'number' ? res.message : 0
+}
+
 export async function validateLinkAndFetch(
   doctype: string,
   docname: string,
