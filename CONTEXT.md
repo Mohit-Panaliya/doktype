@@ -285,7 +285,22 @@ the HTTP surface).
   `docs/static-sites.md` for the web edition (Three.js/landing pages).
 - **Exact Full matrix:** field-type, DocType-property and platform tables
   in `docs/frappe-compat.md`, statuses verified against engine code;
-  summary counts are computed from the tables.
+  summary counts are computed from the tables. Verified a second pass
+  against the local Frappe **16.62.0** checkout
+  (`~/frappe/frappe-bench/apps/frappe`): field types from
+  `docfield.json` (45 options — Autocomplete/Phone/Barcode/Icon/
+  Attachment Gallery/Vue Component rows added), DocType properties from
+  `doctype.json` (v16 presentation/routing props are `extra`-preserved
+  only; `naming_rule` is a form-UI label that sets `autoname`, and
+  autoincrement/UUID naming downgraded to Partial), feature DocTypes
+  confirmed present in Frappe (webhook, kanban_board, dashboard_chart,
+  number_card, auto_repeat, assignment_rule, letter_head, web_form,
+  web_page, notification, email_template) with corresponding ❌/🟡 rows
+  added (Kanban, Calendar/Gantt, Dashboard Chart/Number Card,
+  Auto Repeat, Assignment Rule, Web Page/portal, Web Forms).
+  Scope is the framework only (`apps/frappe` v16.62.0 — not ERPNext/HRMS
+  or other bench apps): framework first, ecosystem later. The
+  frappe-compat page states this scope explicitly.
 
 **Left:** flag reads hit the DB per gated request (fine at admin-surface
 volumes); auth-response feature hints are edition-static, not flag-aware

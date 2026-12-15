@@ -3,6 +3,14 @@
 What a Frappe DocType brings with it, how doktype covers it today, and which gap
 task closes it. Status: ✅ done · 🟡 partial · ❌ missing.
 
+**Scope: Frappe Framework only** (`frappe/frappe`, verified against a local
+v16.62.0 framework checkout). ERPNext, HRMS and other apps are deliberately
+out of scope for now: doktype builds the *framework* first, and the
+ecosystem — apps built on doktype, the way ERPNext is built on Frappe —
+comes later (app bundles are the first step there). ERPNext-shaped names
+among doktype's seeded demo DocTypes (Item, Customer, Sales Invoice, …)
+are sample data for exercising the engine, not parity claims.
+
 Task IDs refer to the project plan (the working task list).
 
 ## Full edition vs Frappe bench — parity summary
@@ -37,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **68 ✅ done · 18 🟡 partial · 11 ❌ missing** (97 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **67 ✅ done · 24 🟡 partial · 18 ❌ missing** (109 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`fetch_from`, `depends_on`),
@@ -60,6 +68,9 @@ same ground from the task-plan side.
 | Check | ✅ Full | Boolean stored 0/1 |
 | Date, Datetime, Time | ✅ Full | Formats normalized and validated on write |
 | Select | ✅ Full | Enum validated against the field's options |
+| Autocomplete | 🟡 Partial | Stored as string; Link-style existence is not enforced |
+| Phone, Barcode, Icon | 🟡 Partial | Stored as string; no phone/barcode validation or icon picker |
+| Attachment Gallery, Vue Component | 🟡 Partial | Gallery/custom-component rendering not implemented; values round-trip as stored |
 | MultiSelect | 🟡 Partial | Stored as text; options are not enum-enforced like Select |
 | JSON | ✅ Full | Structured JSON validated on write |
 | Link | ✅ Full | Target existence enforced on create/update |
@@ -75,7 +86,7 @@ same ground from the task-plan side.
 
 | Property group | doktype full | Notes |
 | --- | --- | --- |
-| Identity & naming (`name`, `module`, `autoname` hash/`field:`/`format:`/`naming_series:`, `naming_series`, `title_field`, `search_fields`, `sort_field`/`sort_order`, `image_field`) | ✅ Full | `prompt` autoname currently falls back to hash naming |
+| Identity & naming (`name`, `module`, `autoname` hash/`field:`/`format:`/`naming_series:`, `naming_series`, `title_field`, `search_fields`, `sort_field`/`sort_order`, `image_field`) | 🟡 Partial | `prompt` falls back to hash; `autoincrement`/`UUID` patterns degrade to series names (no DB-autoincrement/UUID-native naming); v16 `naming_rule`-label-only JSON (no `autoname` pattern) is preserved in `extra` but doesn't drive naming |
 | Kinds (`istable` child tables, `issingle`/`tabSingles`, `is_submittable` docstatus lifecycle) | ✅ Full | Singles save/get work; Desk page for Singles is the gap |
 | Tree/virtual DocTypes (`is_tree`, `is_virtual` at DocType level) | 🟡 Partial | Parsed and stored; no tree queries or virtual controllers yet (field-level `is_virtual` *is* enforced: skipped in storage) |
 | Lifecycle flags (`allow_rename`, `allow_copy`, `allow_import`, `track_changes`) | ✅ Full | Rename, duplicate, CSV-import gate and `tabVersion` history enforced |
@@ -83,6 +94,8 @@ same ground from the task-plan side.
 | Field flags (`reqd`, `unique`, `read_only`, `hidden`, `permlevel`, `allow_on_submit`, `no_copy`, `set_only_once`, `in_list_view`, `in_standard_filter`, `in_global_search`, `precision`) | ✅ Full | Enforced in the engine, list views and search |
 | `fetch_from`, `depends_on`, `mandatory_depends_on` | 🟡 Partial | Parsed; not yet applied on save/validate or Desk rendering |
 | Unknown/Frappe-extra properties (`extra` flattened map) | ✅ Full | Preserved and round-tripped on save/export |
+| v16 presentation/routing props (`icon`, `color`, `timeline_field`, `subject_field`/`sender_field`, `web_view`/`route`, `default_view`, `hide_toolbar`, `beta`/`deprecated`, `documentation`) | 🟡 Partial | Preserved via `extra`; not rendered or enforced specially |
+| Field-property long tail (`print_hide`, `width`, `link_filters`, `fetch_if_empty`, `read_only_depends_on`, `sticky`, `mask`, `translatable`, `oldfieldname`/`oldfieldtype`) | 🟡 Partial | Preserved via field `extra`; enforcement varies (bulk edit ✅ via `bulk_update`) |
 
 ### Platform completeness
 
@@ -93,10 +106,17 @@ same ground from the task-plan side.
 | Notification rules (Notification DocType) | 🟡 Partial | Assignment/@mention emails ✅; event-rule Notification documents ❌ |
 | Query Reports | ✅ Full | SELECT-only raw queries + Desk Reports page |
 | Visual report builder | ❌ Missing | — |
-| Script Reports / graph reports | ❌ Missing | — |
+| Script Reports / Custom Reports / graph reports | ❌ Missing | Frappe report types are Report Builder / Query Report / Script Report / Custom Report (`report.json`); only Query is implemented |
 | Letter Head | ❌ Missing | Print Format templates can embed a static letterhead |
 | Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
+| Kanban board view | ❌ Missing | No kanban columns in either Desk (boot payload carries no boards) |
+| Calendar & Gantt views | ❌ Missing | `is_calendar_and_gantt` parsed only; boot payload `calendars: []` |
+| Dashboard Chart & Number Card | ❌ Missing | Boot/meta stubs are empty (`number_cards: {items: []}`) |
+| Auto Repeat | ❌ Missing | `allow_auto_repeat` parsed only; no recurrence engine |
+| Assignment Rule (auto-assign on create) | ❌ Missing | Manual `assign_to` ✅; rule-based auto-assignment ❌ |
+| Web Page / portal | ❌ Missing | Static web edition serves prebuilt sites; no portal engine |
+| Web Forms | ❌ Missing | Website forms are DIY against the lite API (see Deployment); no Web Form doctype/engine |
 
 ## Desk UI (Frappe's own frontend)
 
