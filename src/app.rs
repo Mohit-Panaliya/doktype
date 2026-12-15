@@ -74,6 +74,7 @@ impl Hooks for App {
             .add_route(controllers::resource::routes())
             .add_route(controllers::method::routes())
             .add_route(controllers::api_v2::routes())
+            .add_route(controllers::openapi::routes())
             .add_route(controllers::files::upload_routes())
             .add_route(controllers::files::routes())
             // The Desk bundle lives at /admin and calls the API under its base.
@@ -82,6 +83,7 @@ impl Hooks for App {
             .add_route(controllers::resource::admin_routes())
             .add_route(controllers::method::admin_routes())
             .add_route(controllers::api_v2::admin_routes())
+            .add_route(controllers::openapi::admin_routes())
             .add_route(controllers::files::admin_upload_routes())
             .add_route(crate::realtime::admin_routes())
             .add_route(crate::admin::routes())
@@ -127,6 +129,7 @@ impl Hooks for App {
         tasks.register(tasks::ops::ConfigSet);
         tasks.register(tasks::ops::ConfigGet);
         tasks.register(tasks::ops::Logs);
+        tasks.register(tasks::openapi::OpenApiExport);
     }
 
     async fn truncate(ctx: &AppContext) -> Result<()> {

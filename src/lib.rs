@@ -22,6 +22,7 @@ pub mod mailers;
 pub mod metrics;
 pub mod models;
 pub mod naming;
+pub mod openapi;
 pub mod pdf;
 pub mod permissions;
 pub mod rate_limit;
