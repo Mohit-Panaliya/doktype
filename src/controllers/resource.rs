@@ -34,6 +34,10 @@ pub(crate) fn engine_error(error: EngineError) -> Error {
                 ErrorDetail::with_reason(message),
             )
         }
+        EngineError::LinkExists(message) => Error::CustomError(
+            StatusCode::EXPECTATION_FAILED,
+            ErrorDetail::with_reason(message),
+        ),
         EngineError::Db(err) => {
             tracing::error!("doctype engine database error: {err}");
             Error::InternalServerError
@@ -143,6 +147,7 @@ async fn delete_doc(
     State(ctx): State<AppContext>,
     auth: authz::Authenticated,
     Path((doctype, name)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
@@ -151,7 +156,11 @@ async fn delete_doc(
         crate::users_sync::guard_delete(&name, &user.email)?;
     }
     let blob = crate::controllers::files::blob_url(&ctx, &doctype, &name).await;
-    document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user)
+    let force = matches!(
+        query.get("force").map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    );
+    document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user, force)
         .await
         .map_err(engine_error)?;
     crate::cache::touch(&ctx, &doctype, &name);

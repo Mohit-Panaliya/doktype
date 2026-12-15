@@ -33,6 +33,10 @@ fn engine_error(error: EngineError) -> Error {
             StatusCode::EXPECTATION_FAILED,
             ErrorDetail::with_reason(message),
         ),
+        EngineError::LinkExists(message) => Error::CustomError(
+            StatusCode::EXPECTATION_FAILED,
+            ErrorDetail::with_reason(message),
+        ),
         EngineError::Db(err) => {
             tracing::error!("method database error: {err}");
             Error::InternalServerError
@@ -407,6 +411,50 @@ async fn call(
         }
 
         // Link field search.
+        "frappe.client.validate_link_and_fetch" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
+            let docname = args
+                .str("docname")
+                .or_else(|| args.str("name"))
+                .ok_or_else(|| missing("docname"))?;
+            let source_doc =
+                document_service::get(db.connection(), &registry, doctype, &docname, &user)
+                    .await
+                    .map_err(engine_error)?;
+            let mut out = Map::new();
+            let wanted = args.json("fields_to_fetch").unwrap_or_else(|| json!([]));
+            let items: Vec<JsonValue> = match &wanted {
+                JsonValue::Array(a) => a.clone(),
+                JsonValue::String(s) => serde_json::from_str(s.as_str()).unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            for item in &items {
+                let (target_field, source_field) = match item {
+                    JsonValue::String(s) => match s.split_once('.') {
+                        Some((t, src)) => (t.to_string(), src.to_string()),
+                        None => continue,
+                    },
+                    JsonValue::Object(map) => {
+                        let t = map.get("fieldname").and_then(|v| v.as_str()).unwrap_or("");
+                        let src = map
+                            .get("source_fieldname")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        (t.to_string(), src.to_string())
+                    }
+                    _ => continue,
+                };
+                if target_field.is_empty() || source_field.is_empty() {
+                    continue;
+                }
+                if let Some(v) = source_doc.get(&source_field) {
+                    out.insert(target_field, v.clone());
+                }
+            }
+            message(JsonValue::Object(out))
+        }
+
         "frappe.desk.search.search_link" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
@@ -416,25 +464,117 @@ async fn call(
                 .and_then(|value| value.trim().parse::<i64>().ok())
                 .filter(|value| *value > 0)
                 .unwrap_or(20);
-            let filters = if txt.is_empty() {
-                JsonValue::Null
-            } else {
-                json!([["name", "like", format!("%{txt}%")]])
-            };
+            let searchfield = args.str("searchfield").unwrap_or("name").to_string();
+            let dt_meta = document_service::meta(&registry, doctype).map_err(engine_error)?;
+            let mut filter_items: Vec<JsonValue> = Vec::new();
+            match args.json("filters") {
+                Some(JsonValue::Array(items)) => filter_items.extend(items.clone()),
+                Some(JsonValue::Object(map)) => {
+                    for (k, v) in map {
+                        if let Some(pair) = v.as_array() {
+                            if pair.len() == 2 {
+                                filter_items.push(json!([k, pair[0], pair[1]]));
+                                continue;
+                            }
+                        }
+                        filter_items.push(json!([k, "=", v]));
+                    }
+                }
+                Some(JsonValue::String(raw)) => {
+                    if let Ok(parsed) = serde_json::from_str::<JsonValue>(&raw) {
+                        match parsed {
+                            JsonValue::Array(items) => filter_items.extend(items),
+                            JsonValue::Object(map) => {
+                                for (k, v) in map {
+                                    filter_items.push(json!([k, "=", v]));
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            let mut fields = vec!["name".to_string()];
+            if !dt_meta.title_field.is_empty() && dt_meta.title_field != "name" {
+                fields.push(dt_meta.title_field.clone());
+            }
+            if !dt_meta.image_field.is_empty() && !fields.contains(&dt_meta.image_field) {
+                fields.push(dt_meta.image_field.clone());
+            }
+            for sf in dt_meta
+                .search_fields
+                .split(',')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+            {
+                if !fields.iter().any(|f| f == sf) {
+                    fields.push(sf.to_string());
+                }
+            }
             let options = ListOptions {
                 limit: page_length,
-                fields: vec!["name".to_string()],
-                filters,
+                fields,
+                filters: JsonValue::Array(filter_items),
                 ..Default::default()
             };
-            let (docs, _) = document_service::list(db.connection(), &registry, doctype, &user, &options)
+            let (mut docs, _) = document_service::list(db.connection(), &registry, doctype, &user, &options)
                 .await
                 .map_err(engine_error)?;
+            if !txt.is_empty() {
+                // Frappe search matches txt across name/title/search_fields
+                // (OR), while structured filters AND on top. Our filter DSL
+                // is AND-only, so the text match happens in-memory here.
+                let needle = txt.to_ascii_lowercase();
+                let mut hay_fields = vec![searchfield.clone()];
+                if !dt_meta.title_field.is_empty() {
+                    hay_fields.push(dt_meta.title_field.clone());
+                }
+                for sf in dt_meta
+                    .search_fields
+                    .split(',')
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                {
+                    if !hay_fields.iter().any(|f| f == sf) {
+                        hay_fields.push(sf.to_string());
+                    }
+                }
+                docs.retain(|row| {
+                    hay_fields.iter().any(|f| {
+                        row.get(f)
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_ascii_lowercase().contains(&needle))
+                            .unwrap_or(false)
+                    })
+                });
+                docs.truncate(page_length.max(0) as usize);
+            }
+            let title_field = dt_meta.title_field.clone();
+            let image_field = dt_meta.image_field.clone();
             let results: Vec<JsonValue> = docs
                 .iter()
                 .map(|row| {
                     let value = row.get("name").and_then(JsonValue::as_str).unwrap_or("");
-                    json!({ "label": value, "value": value })
+                    let label = if title_field.is_empty() {
+                        value
+                    } else {
+                        row.get(&title_field)
+                            .and_then(JsonValue::as_str)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or(value)
+                    };
+                    let mut item = json!({ "label": label, "value": value });
+                    if !image_field.is_empty() {
+                        if let Some(img) = row
+                            .get(&image_field)
+                            .and_then(JsonValue::as_str)
+                            .filter(|s| !s.is_empty())
+                        {
+                            item["image"] = json!(img);
+                        }
+                    }
+                    item
                 })
                 .collect();
             message(JsonValue::Array(results))
@@ -627,7 +767,8 @@ async fn call(
                 crate::users_sync::guard_delete(name, &user.email)?;
             }
             let blob = crate::controllers::files::blob_url(&ctx, doctype, name).await;
-            document_service::delete(&ctx, db.connection(), &registry, doctype, name, &user)
+            let force = flag(&args, "force", false);
+            document_service::delete(&ctx, db.connection(), &registry, doctype, name, &user, force)
                 .await
                 .map_err(engine_error)?;
             crate::cache::touch(&ctx, doctype, name);
@@ -648,7 +789,7 @@ async fn call(
                 .or_else(|| args.str("name"))
                 .ok_or_else(|| missing("file_name"))?;
             let blob = crate::controllers::files::blob_url(&ctx, "File", name).await;
-            document_service::delete(&ctx, db.connection(), &registry, "File", name, &user)
+            document_service::delete(&ctx, db.connection(), &registry, "File", name, &user, false)
                 .await
                 .map_err(engine_error)?;
             if let Some(url) = blob {
@@ -1234,7 +1375,7 @@ async fn call(
                     continue;
                 }
                 if let Some(todo_name) = row.get("name").and_then(|v| v.as_str()) {
-                    document_service::delete(&ctx, db.connection(), &registry, "ToDo", todo_name, &user)
+                    document_service::delete(&ctx, db.connection(), &registry, "ToDo", todo_name, &user, false)
                         .await
                         .map_err(engine_error)?;
                     removed.push(JsonValue::String(todo_name.to_string()));
@@ -1308,6 +1449,7 @@ async fn call(
                         "Tag Link",
                         link_name,
                         &user,
+                        false,
                     )
                     .await
                     .map_err(engine_error)?;
@@ -1478,7 +1620,7 @@ async fn call(
             document_service::get(db.connection(), &registry, "List Filter", &name, &user)
                 .await
                 .map_err(engine_error)?;
-            document_service::delete(&ctx, db.connection(), &registry, "List Filter", &name, &user)
+            document_service::delete(&ctx, db.connection(), &registry, "List Filter", &name, &user, false)
                 .await
                 .map_err(engine_error)?;
             message(json!({"name": name, "deleted": true}))

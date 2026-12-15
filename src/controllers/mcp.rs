@@ -239,7 +239,7 @@ async fn call_tool(
         "delete_document" => {
             let doctype = arg_str(args, "doctype")?;
             let doc_name = arg_str(args, "name")?;
-            document_service::delete(ctx, db.connection(), &registry, &doctype, &doc_name, user)
+            document_service::delete(ctx, db.connection(), &registry, &doctype, &doc_name, user, args.get("force").and_then(|v| v.as_bool()).unwrap_or(false))
                 .await
                 .map_err(|err| err.to_string())?;
             Ok(json!({"deleted": doc_name, "doctype": doctype}))

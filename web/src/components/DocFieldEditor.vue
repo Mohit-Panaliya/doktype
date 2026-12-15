@@ -44,6 +44,9 @@ function blank(): DocField {
     depends_on: '',
     mandatory_depends_on: '',
     fetch_from: '',
+    fetch_if_empty: 0,
+    mask: 0,
+    link_filters: '',
     description: '',
     placeholder: '',
     columns: 0,
@@ -132,6 +135,16 @@ function save() {
   out.permlevel = Number(form.permlevel ?? 0)
   for (const f of ['depends_on', 'mandatory_depends_on', 'fetch_from', 'description', 'placeholder'] as const) {
     if (form[f]) out[f] = form[f]
+  }
+  out.fetch_if_empty = form.fetch_if_empty ? 1 : 0
+  if (form.mask) out.mask = 1
+  if (form.link_filters) {
+    try {
+      out.link_filters =
+        typeof form.link_filters === 'string' ? JSON.parse(form.link_filters) : form.link_filters
+    } catch {
+      out.link_filters = form.link_filters
+    }
   }
   if (form.fieldtype === 'Table' || form.fieldtype === 'Table MultiSelect') {
     if (form.columns) out.columns = form.columns
@@ -274,6 +287,14 @@ function setType(t: string) {
         <div>
           <label class="mb-1 block text-xs font-medium text-ink-gray-5">Fetch from</label>
           <input v-model="form.fetch_from" :class="[INPUT_CLASS, 'font-mono text-xs']" placeholder="item.item_name" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Link filters (JSON)</label>
+          <input v-model="form.link_filters as string" :class="[INPUT_CLASS, 'font-mono text-xs']" placeholder='{"status": "Open"}' />
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <CheckBox v-model="form.fetch_if_empty" label="Fetch only if empty" />
+          <CheckBox v-model="form.mask" label="Mask value" />
         </div>
       </div>
 

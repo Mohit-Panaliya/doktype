@@ -10,6 +10,9 @@ pub enum EngineError {
     /// Frappe `TimestampMismatchError` (a ValidationError, HTTP 417):
     /// the document was modified after the caller's copy was loaded.
     TimestampMismatch(String),
+    /// Frappe `LinkExistsError` (also a ValidationError, HTTP 417):
+    /// delete blocked because other documents link to this one.
+    LinkExists(String),
     Db(DbErr),
 }
 
@@ -21,6 +24,7 @@ impl std::fmt::Display for EngineError {
             EngineError::NotFound(msg) => write!(f, "{msg}"),
             EngineError::Duplicate(msg) => write!(f, "{msg}"),
             EngineError::TimestampMismatch(msg) => write!(f, "{msg}"),
+            EngineError::LinkExists(msg) => write!(f, "{msg}"),
             EngineError::Db(err) => write!(f, "{err}"),
         }
     }

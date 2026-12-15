@@ -163,6 +163,15 @@ pub async fn make_name(
     doc: &mut Map<String, Json>,
 ) -> EngineResult<String> {
     if let Some(name) = doc_field_string(doc, "name") {
+        if dt.autoname.trim().eq_ignore_ascii_case("uuid") {
+            return uuid::Uuid::parse_str(&name)
+                .map(|u| u.to_string())
+                .map_err(|_| {
+                    EngineError::Validation(format!(
+                        "Invalid value specified for UUID: {name}"
+                    ))
+                });
+        }
         return Ok(name);
     }
 
@@ -171,7 +180,22 @@ pub async fn make_name(
         autoname = "naming_series:".to_string();
     }
 
-    if autoname.is_empty() || autoname == "hash" || autoname == "prompt" {
+    if autoname.eq_ignore_ascii_case("autoincrement") {
+        let current = series_next(tx, &format!("autoincrement:{}", dt.name)).await?;
+        return Ok(current.to_string());
+    }
+    if autoname.eq_ignore_ascii_case("uuid") {
+        return Ok(uuid::Uuid::now_v7().to_string());
+    }
+    if let Some(name) = apply_naming_rule(tx, dt, doc).await? {
+        return Ok(name);
+    }
+    if autoname.starts_with("prompt") {
+        return Err(EngineError::Validation(
+            "Please set the document name".into(),
+        ));
+    }
+    if autoname.is_empty() || autoname == "hash" {
         return Ok(hash_name());
     }
 
@@ -230,4 +254,213 @@ pub async fn make_name(
             Ok(format!("{resolved}{current}"))
         }
     }
+}
+
+/// DocTypes whose naming Frappe never drives from Document Naming Rules
+/// (log/meta doctypes + DefaultValue/Patch Log), mirroring
+/// `frappe/model/naming.py`'s IGNORED_DOCTYPES set.
+const NAMING_RULE_IGNORED: &[&str] = &[
+    "DocType",
+    "DocField",
+    "DocPerm",
+    "DocType Action",
+    "DocType Link",
+    "DocType State",
+    "Custom Field",
+    "Property Setter",
+    "Document Naming Rule",
+    "Document Naming Rule Condition",
+    "DefaultValue",
+    "Patch Log",
+    "Access Log",
+    "Activity Log",
+    "Error Log",
+    "View Log",
+    "Email Queue",
+    "Notification Log",
+    "DocShare",
+    "Version",
+    "Comment",
+];
+
+fn eval_condition(actual: &str, op: &str, expected: &str) -> bool {
+    match (actual.parse::<f64>(), expected.parse::<f64>()) {
+        (Ok(a), Ok(b)) => match op {
+            "=" | "==" => a == b,
+            "!=" | "<>" => a != b,
+            ">" => a > b,
+            "<" => a < b,
+            ">=" => a >= b,
+            "<=" => a <= b,
+            _ => false,
+        },
+        _ => match op {
+            "=" | "==" => actual == expected,
+            "!=" | "<>" => actual != expected,
+            ">" => actual > expected,
+            "<" => actual < expected,
+            ">=" => actual >= expected,
+            "<=" => actual <= expected,
+            _ => false,
+        },
+    }
+}
+
+/// Expand a Document Naming Rule prefix: `{field}` placeholders via
+/// `resolve_tokens`, then dot-separated date tokens (.YYYY./.YY./.MM./.DD).
+fn expand_series_prefix(prefix: &str, doc: &Map<String, Json>) -> String {
+    let resolved = resolve_tokens(prefix, doc);
+    let now = Local::now();
+    resolved
+        .split('.')
+        .map(|part| match part {
+            "YYYY" => format!("{:04}", now.year()),
+            "YY" => format!("{:02}", now.year() % 100),
+            "MM" => format!("{:02}", now.month()),
+            "DD" => format!("{:02}", now.day()),
+            other => other.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// Frappe v16 Document Naming Rule consult (highest priority first):
+/// first rule whose conditions all match generates
+/// `prefix + zero-padded counter` and increments its counter in-tx.
+async fn apply_naming_rule(
+    tx: &TursoTransaction,
+    dt: &DocType,
+    doc: &Map<String, Json>,
+) -> EngineResult<Option<String>> {
+    if NAMING_RULE_IGNORED.contains(&dt.name.as_str()) {
+        return Ok(None);
+    }
+    let rules = tx
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT \"name\", \"prefix\", \"prefix_digits\", \"counter\" \
+             FROM \"tabDocument Naming Rule\" \
+             WHERE \"document_type\" = ? AND COALESCE(\"disabled\", 0) = 0 \
+             ORDER BY \"priority\" DESC",
+            [Value::String(Some(dt.name.clone()))],
+        ))
+        .await?;
+    for rule in &rules {
+        let rule_name: String = rule.try_get("", "name").unwrap_or_default();
+        let prefix: String = rule.try_get("", "prefix").unwrap_or_default();
+        let prefix_digits: i64 = rule.try_get("", "prefix_digits").unwrap_or(0);
+        let counter: i64 = rule.try_get("", "counter").unwrap_or(0);
+        let conditions = tx
+            .query_all_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT \"field\", \"condition\", \"value\" \
+                 FROM \"tabDocument Naming Rule Condition\" \
+                 WHERE \"parent\" = ? ORDER BY \"idx\"",
+                [Value::String(Some(rule_name.clone()))],
+            ))
+            .await?;
+        let matched = conditions.iter().all(|row| {
+            let field: String = row.try_get("", "field").unwrap_or_default();
+            let op: String = row.try_get("", "condition").unwrap_or_default();
+            let expected: String = row.try_get("", "value").unwrap_or_default();
+            let actual = doc_field_string(doc, &field).unwrap_or_default();
+            eval_condition(&actual, op.trim(), &expected)
+        });
+        if !matched {
+            continue;
+        }
+        let next = counter + 1;
+        tx.execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "UPDATE \"tabDocument Naming Rule\" SET \"counter\" = ? WHERE \"name\" = ?",
+            [
+                Value::BigInt(Some(next)),
+                Value::String(Some(rule_name.clone())),
+            ],
+        ))
+        .await?;
+        let expanded = expand_series_prefix(&prefix, doc);
+        let width = prefix_digits.max(1) as usize;
+        return Ok(Some(format!("{expanded}{next:0width$}")));
+    }
+    Ok(None)
+}
+
+/// Frappe `revert_series_if_last`: deleting the document that consumed a
+/// naming series' current counter rolls the counter back by one.
+pub async fn revert_series_if_last(
+    tx: &TursoTransaction,
+    dt: &DocType,
+    old: &Map<String, Json>,
+    name: &str,
+) -> EngineResult<()> {
+    let mut autoname = dt.autoname.trim().to_string();
+    if autoname.is_empty() && old.contains_key("naming_series") {
+        autoname = "naming_series:".to_string();
+    }
+    if autoname.is_empty()
+        || autoname == "hash"
+        || autoname.starts_with("prompt")
+        || autoname.eq_ignore_ascii_case("autoincrement")
+        || autoname.eq_ignore_ascii_case("uuid")
+    {
+        return Ok(());
+    }
+    let pattern = if autoname == "naming_series:" || autoname == "naming_series" {
+        match doc_field_string(old, "naming_series")
+            .or_else(|| {
+                if dt.naming_series.is_empty() {
+                    None
+                } else {
+                    Some(dt.naming_series.clone())
+                }
+            }) {
+            Some(series) => series,
+            None => return Ok(()),
+        }
+    } else if let Some(pattern) = autoname.strip_prefix("format:") {
+        pattern.to_string()
+    } else if dt.field(&autoname).is_some() {
+        return Ok(());
+    } else {
+        autoname
+    };
+    if pattern.trim().is_empty() {
+        return Ok(());
+    }
+    let resolved = resolve_tokens(&pattern, old);
+    let Some((prefix, suffix, _width)) = split_hash_run(&resolved) else {
+        return Ok(());
+    };
+    let Some(rest) = name.strip_prefix(&prefix) else {
+        return Ok(());
+    };
+    let Some(digits) = rest.strip_suffix(&suffix) else {
+        return Ok(());
+    };
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return Ok(());
+    }
+    let Ok(num) = digits.parse::<i64>() else {
+        return Ok(());
+    };
+    let key = series_key(&prefix);
+    let row = tx
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT \"current\" FROM \"tabSeries\" WHERE \"name\" = ?",
+            [Value::String(Some(key.clone()))],
+        ))
+        .await?;
+    if let Some(row) = row {
+        if row.try_get::<i64>("", "current").unwrap_or(0) == num {
+            tx.execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE \"tabSeries\" SET \"current\" = \"current\" - 1 WHERE \"name\" = ?",
+                [Value::String(Some(key))],
+            ))
+            .await?;
+        }
+    }
+    Ok(())
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { INPUT_CLASS, MONO_INPUT_CLASS, TEXTAREA_CLASS } from './styles'
-import { uploadFile, type DocField } from '../api'
+import { searchLink, uploadFile, type DocField, type LinkSearchResult } from '../api'
 import { toast } from '../toast'
 import {
   formatNumber,
@@ -71,6 +71,51 @@ const isPassword = computed(() => type.value === 'Password')
 
 function onInput(ev: Event) {
   emit('update:modelValue', (ev.target as HTMLInputElement).value === '' ? null : (ev.target as HTMLInputElement).value)
+}
+
+const linkResults = ref<LinkSearchResult[]>([])
+const linkOpen = ref(false)
+let linkTimer: ReturnType<typeof setTimeout> | undefined
+
+function parseLinkFilters(): unknown {
+  const raw = props.field.link_filters
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return undefined
+    }
+  }
+  return raw
+}
+
+async function runLinkSearch(text: string) {
+  if (type.value !== 'Link') return
+  const target = (props.field.options || '').trim()
+  if (!target) return
+  try {
+    linkResults.value = await searchLink(target, text, parseLinkFilters())
+    linkOpen.value = linkResults.value.length > 0
+  } catch {
+    linkOpen.value = false
+  }
+}
+
+function onLinkInput(ev: Event) {
+  onInput(ev)
+  if (type.value !== 'Link') return
+  clearTimeout(linkTimer)
+  const value = (ev.target as HTMLInputElement).value
+  linkTimer = setTimeout(() => void runLinkSearch(value), 250)
+}
+
+function onLinkFocus(ev: Event) {
+  if (type.value === 'Link') void runLinkSearch((ev.target as HTMLInputElement).value)
+}
+
+function pickLink(result: LinkSearchResult) {
+  emit('update:modelValue', result.value)
+  linkOpen.value = false
 }
 
 function onNumberInput(ev: Event) {
@@ -310,7 +355,9 @@ async function onPickFile(ev: Event) {
       :placeholder="field.placeholder || field.description"
       :disabled="disabled"
       :readonly="field.read_only === 1 || field.read_only === true"
-      @input="onInput"
+      @input="onLinkInput"
+      @focus="onLinkFocus"
+      @focusout="linkOpen = false"
     />
     <span
       v-if="type === 'Link'"
@@ -326,5 +373,19 @@ async function onPickFile(ev: Event) {
     >
       dyn
     </span>
+    <div
+      v-if="type === 'Link' && linkOpen && linkResults.length"
+      class="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-6 border border-outline-gray-2 bg-surface-base shadow-lg"
+    >
+      <button
+        v-for="r in linkResults"
+        :key="r.value"
+        type="button"
+        class="block w-full px-3 py-1.5 text-left text-[13px] text-ink-gray-8 hover:bg-surface-gray-2"
+        @mousedown.prevent="pickLink(r)"
+      >
+        {{ r.label }}
+      </button>
+    </div>
   </div>
 </template>

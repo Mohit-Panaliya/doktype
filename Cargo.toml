@@ -65,7 +65,7 @@ sea-orm = { version = "2.0", features = [
 ] }
 chrono = { version = "0.4" }
 validator = { version = "0.20" }
-uuid = { version = "1.6", features = ["v4"] }
+uuid = { version = "1.6", features = ["v4", "v7"] }
 include_dir = { version = "0.7" }
 mime_guess = "2"
 sea-orm-turso = { path = "crates/sea-orm-turso" }

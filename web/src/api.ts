@@ -21,6 +21,9 @@ export interface DocField {
   depends_on?: string
   mandatory_depends_on?: string
   fetch_from?: string
+  fetch_if_empty?: Flag
+  link_filters?: unknown
+  mask?: Flag
   description?: string
   placeholder?: string
   columns?: Flag
@@ -332,6 +335,27 @@ export async function revokeSession(sid: string): Promise<void> {
 
 export async function fetchApiKeys(): Promise<{ api_key: string; api_secret: string }> {
   return request<{ api_key: string; api_secret: string }>('/api/auth/api-keys')
+}
+
+export interface LinkSearchResult {
+  label: string
+  value: string
+  image?: string
+}
+
+export async function searchLink(
+  doctype: string,
+  txt: string,
+  filters?: unknown,
+): Promise<LinkSearchResult[]> {
+  const res = await request<{ message?: LinkSearchResult[] }>(
+    '/api/method/frappe.desk.search.search_link',
+    {
+      method: 'POST',
+      body: { doctype, txt, page_length: 20, ...(filters !== undefined ? { filters } : {}) },
+    },
+  )
+  return Array.isArray(res?.message) ? res.message : []
 }
 
 export interface FeatureFlag {

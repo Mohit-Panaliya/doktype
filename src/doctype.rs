@@ -263,6 +263,14 @@ pub struct DocField {
     pub mandatory_depends_on: String,
     #[serde(default)]
     pub fetch_from: String,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub fetch_if_empty: bool,
+    #[serde(default)]
+    pub link_filters: Option<Json>,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
@@ -357,6 +365,12 @@ pub struct DocField {
         serialize_with = "flex_bool::ser"
     )]
     pub is_virtual: bool,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub mask: bool,
     #[serde(
         default,
         deserialize_with = "flex_bool::de",
@@ -502,6 +516,12 @@ pub struct DocPerm {
         serialize_with = "flex_bool::ser"
     )]
     pub select: bool,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
+    pub mask: bool,
     #[serde(
         default,
         deserialize_with = "flex_bool::de",
@@ -1680,6 +1700,41 @@ pub fn seed_doctypes() -> Vec<DocType> {
     feature_flag.fields[3].default = Some(json!(0));
     feature_flag.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
+
+    let mut document_naming_rule = DocType::new("Document Naming Rule", "Core");
+    document_naming_rule.autoname = "format:DNR-{#####}".into();
+    document_naming_rule.allow_rename = false;
+    document_naming_rule.fields = vec![
+        field("document_type", "Link", "Document Type"),
+        field("disabled", "Check", "Disabled"),
+        field("prefix", "Data", "Prefix"),
+        field("counter", "Int", "Counter"),
+        field("prefix_digits", "Int", "Prefix Digits"),
+        field("conditions", "Table", "Conditions"),
+        field("priority", "Int", "Priority"),
+    ];
+    document_naming_rule.fields[0].reqd = true;
+    document_naming_rule.fields[0].options = "DocType".into();
+    document_naming_rule.fields[5].options = "Document Naming Rule Condition".into();
+    document_naming_rule.fields[3].default = Some(json!(0));
+    document_naming_rule.fields[4].default = Some(json!(5));
+    document_naming_rule.fields[6].default = Some(json!(0));
+    document_naming_rule.permissions =
+        vec![read_perm("System Manager"), full_perm("System Manager")];
+
+    let mut document_naming_rule_condition =
+        DocType::new("Document Naming Rule Condition", "Core");
+    document_naming_rule_condition.istable = true;
+    document_naming_rule_condition.fields = vec![
+        field("field", "Data", "Field"),
+        field("condition", "Select", "Condition"),
+        field("value", "Data", "Value"),
+    ];
+    document_naming_rule_condition.fields[0].reqd = true;
+    document_naming_rule_condition.fields[1].reqd = true;
+    document_naming_rule_condition.fields[1].options = "=\n!=\n>\n<\n>=\n<=".into();
+    document_naming_rule_condition.permissions = vec![read_perm("System Manager")];
+
     vec![
         customer,
         item,
@@ -1710,5 +1765,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         print_format,
         list_filter,
         feature_flag,
+        document_naming_rule,
+        document_naming_rule_condition,
     ]
 }

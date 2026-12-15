@@ -121,8 +121,8 @@ pub async fn create(
         )));
     }
     crate::scripts::before(ctx, &dt.name, "before_insert", &mut doc)?;
-    crate::scripts::before(ctx, &dt.name, "before_save", &mut doc)?;
-    let result = create_no_hooks(db, registry, doctype, doc, user).await?;
+    // before_save runs inside create_in_tx after naming (Frappe order).
+    let result = create_no_hooks(Some(ctx), db, registry, doctype, doc, user).await?;
     crate::scripts::after(ctx, &dt.name, "after_insert", &result);
     crate::scripts::after(ctx, &dt.name, "on_update", &result);
     if dt.name.eq_ignore_ascii_case("Server Script") {
@@ -136,6 +136,7 @@ pub async fn create(
 /// Create without DocType Event hooks — for internal system writes (audit
 /// logs) that must not recursively trigger user scripts.
 pub async fn create_no_hooks(
+    ctx: Option<&AppContext>,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
@@ -152,7 +153,7 @@ pub async fn create_no_hooks(
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
-        match create_in_tx(&tx, registry, &dt, &doc, user).await {
+        match create_in_tx(ctx, &tx, registry, &dt, &doc, user).await {
             Ok(result) => match tx.commit().await {
                 Ok(()) => {
                     let action = if result.get("amended_from").is_some() {
@@ -197,6 +198,7 @@ pub async fn create_no_hooks(
 }
 
 async fn create_in_tx(
+    ctx: Option<&AppContext>,
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
     dt: &DocType,
@@ -232,9 +234,26 @@ async fn create_in_tx(
         Some(name) => name,
         None => naming::make_name(tx, dt, &mut data).await?,
     };
-    let name = name.trim().to_string();
+    let mut name = name.trim().to_string();
     if name.is_empty() {
         return Err(EngineError::Validation("Document name is empty".into()));
+    }
+
+    // Frappe order: naming happens between before_insert (caller wrapper)
+    // and before_save/validate (here, inside the transaction).
+    if let Some(ctx) = ctx {
+        data.insert("name".to_string(), Json::String(name.clone()));
+        let mut hook_doc = Document::from_value(Json::Object(data.clone()));
+        crate::scripts::before(ctx, &dt.name, "before_save", &mut hook_doc)?;
+        if let Some(hook_name) = hook_doc
+            .name()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
+            validate_name(&hook_name)?;
+            name = hook_name;
+        }
+        data = hook_doc.data;
     }
 
     let now = now_str();
@@ -642,6 +661,7 @@ pub async fn delete(
     doctype: &str,
     name: &str,
     user: &UserContext,
+    force: bool,
 ) -> EngineResult<()> {
     let dt = meta(registry, doctype)?;
     if dt.issingle {
@@ -658,7 +678,7 @@ pub async fn delete(
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
-        let result = delete_in_tx(&tx, &dt, name, user).await;
+        let result = delete_in_tx(&tx, registry, &dt, name, user, force).await;
         match result {
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
@@ -694,11 +714,67 @@ pub async fn delete(
     Err(last.unwrap_or_else(|| EngineError::Validation("Could not delete the document".into())))
 }
 
+/// Count live references to a document across every Link/Dynamic Link
+/// field (excluding the document's own child rows, which delete with it).
+async fn count_references(
+    tx: &TursoTransaction,
+    registry: &DocTypeRegistry,
+    dt: &DocType,
+    name: &str,
+) -> EngineResult<Vec<(String, i64)>> {
+    let mut out: Vec<(String, i64)> = Vec::new();
+    for other in registry.list() {
+        for field in &other.fields {
+            let ftype = field.fieldtype.as_str();
+            let is_link = ftype == "Link" && field.options.trim() == dt.name;
+            let is_dyn = ftype == "Dynamic Link" && !field.options.trim().is_empty();
+            if !is_link && !is_dyn {
+                continue;
+            }
+            let mut clause = format!("{} = ?", quote_ident(&field.fieldname));
+            let mut values = vec![Value::String(Some(name.to_string()))];
+            if is_dyn {
+                clause.push_str(&format!(" AND {} = ?", quote_ident(field.options.trim())));
+                values.push(Value::String(Some(dt.name.clone())));
+            }
+            if other.name == dt.name && !other.istable {
+                clause.push_str(" AND \"name\" <> ?");
+                values.push(Value::String(Some(name.to_string())));
+            }
+            if other.istable {
+                clause.push_str(" AND NOT (\"parent\" = ? AND \"parenttype\" = ?)");
+                values.push(Value::String(Some(name.to_string())));
+                values.push(Value::String(Some(dt.name.clone())));
+            }
+            let row = tx
+                .query_one_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    format!(
+                        "SELECT COUNT(*) AS total FROM {} WHERE {}",
+                        quote_ident(&table_name(&other.name)),
+                        clause
+                    ),
+                    values,
+                ))
+                .await?;
+            let n = row
+                .and_then(|r| r.try_get::<i64>("", "total").ok())
+                .unwrap_or(0);
+            if n > 0 {
+                out.push((other.name.clone(), n));
+            }
+        }
+    }
+    Ok(out)
+}
+
 async fn delete_in_tx(
     tx: &TursoTransaction,
+    registry: &DocTypeRegistry,
     dt: &DocType,
     name: &str,
     user: &UserContext,
+    force: bool,
 ) -> EngineResult<()> {
     let old = fetch_full(tx, dt, name)
         .await?
@@ -716,6 +792,24 @@ async fn delete_in_tx(
         ));
     }
 
+    // Frappe delete_doc parity: refuse while other documents link here
+    // (LinkExistsError) unless force is set.
+    if !force {
+        let refs = count_references(tx, registry, dt, name).await?;
+        if !refs.is_empty() {
+            let total: i64 = refs.iter().map(|(_, n)| *n).sum();
+            let summary = refs
+                .iter()
+                .map(|(d, n)| format!("{d} ({n})"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let dt_name = &dt.name;
+            return Err(EngineError::LinkExists(format!(
+                "Cannot delete {name} ({dt_name}): linked from {total} record(s) [{summary}]"
+            )));
+        }
+    }
+
     for field in dt.table_fields() {
         if !field.options.trim().is_empty() {
             delete_children(tx, field.options.trim(), name).await?;
@@ -731,6 +825,41 @@ async fn delete_in_tx(
         [Value::String(Some(name.to_string()))],
     ))
     .await?;
+
+    for (sql, values) in [
+        (
+            "DELETE FROM \"tabVersion\" WHERE \"ref_doctype\" = ? AND \"docname\" = ?",
+            vec![
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+        (
+            "DELETE FROM \"tabComment\" WHERE \"reference_doctype\" = ? AND \"reference_name\" = ?",
+            vec![
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+        (
+            "DELETE FROM \"__doktype_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ?",
+            vec![
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+        (
+            "DELETE FROM \"tabFile\" WHERE \"attached_to_doctype\" = ? AND \"attached_to_name\" = ?",
+            vec![
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+    ] {
+        tx.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql.to_string(), values))
+            .await?;
+    }
+    crate::naming::revert_series_if_last(tx, dt, &old, name).await?;
 
     write_version(
         tx,
@@ -970,7 +1099,33 @@ pub async fn amend(
     }
     data.insert("amended_from".to_string(), Json::String(name.to_string()));
 
-    create(ctx, db, registry, doctype, Document::from(data), user).await
+    let created = create(ctx, db, registry, doctype, Document::from(data), user).await?;
+    if let Some(new_name) = created.name().map(str::to_string) {
+        let options = ListOptions {
+            filters: json!([
+                ["attached_to_doctype", "=", dt.name],
+                ["attached_to_name", "=", name]
+            ]),
+            fields: vec!["*".to_string()],
+            limit: 500,
+            ..Default::default()
+        };
+        if let Ok((files, _)) = list(db, registry, "File", user, &options).await {
+            for mut file_doc in files {
+                if let Json::Object(ref mut map) = file_doc {
+                    for key in ["name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"] {
+                        map.remove(key);
+                    }
+                    map.insert(
+                        "attached_to_name".to_string(),
+                        Json::String(new_name.clone()),
+                    );
+                }
+                let _ = create(ctx, db, registry, "File", Document::from_value(file_doc), user).await;
+            }
+        }
+    }
+    Ok(created)
 }
 
 pub async fn rename(
@@ -997,7 +1152,7 @@ pub async fn rename(
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
-        let result = rename_in_tx(&tx, &dt, name, new_name, user).await;
+        let result = rename_in_tx(&tx, registry, &dt, name, new_name, user).await;
         match result {
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
@@ -1032,6 +1187,7 @@ pub async fn rename(
 
 async fn rename_in_tx(
     tx: &TursoTransaction,
+    registry: &DocTypeRegistry,
     dt: &DocType,
     name: &str,
     new_name: &str,
@@ -1096,6 +1252,85 @@ async fn rename_in_tx(
         ],
     ))
     .await?;
+
+    // Frappe rename_doc parity: cascade the new name to every Link /
+    // Dynamic Link field in every DocType, plus loose references.
+    for other in registry.list() {
+        for field in &other.fields {
+            let ftype = field.fieldtype.as_str();
+            let target_table = quote_ident(&table_name(&other.name));
+            if ftype == "Link" && field.options.trim() == dt.name {
+                tx.execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    format!(
+                        "UPDATE {} SET {} = ? WHERE {} = ?",
+                        target_table,
+                        quote_ident(&field.fieldname),
+                        quote_ident(&field.fieldname)
+                    ),
+                    [
+                        Value::String(Some(new_name.to_string())),
+                        Value::String(Some(name.to_string())),
+                    ],
+                ))
+                .await?;
+            } else if ftype == "Dynamic Link" && !field.options.trim().is_empty() {
+                tx.execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    format!(
+                        "UPDATE {} SET {} = ? WHERE {} = ? AND {} = ?",
+                        target_table,
+                        quote_ident(&field.fieldname),
+                        quote_ident(&field.fieldname),
+                        quote_ident(field.options.trim())
+                    ),
+                    [
+                        Value::String(Some(new_name.to_string())),
+                        Value::String(Some(name.to_string())),
+                        Value::String(Some(dt.name.clone())),
+                    ],
+                ))
+                .await?;
+            }
+        }
+    }
+    for (sql, values) in [
+        (
+            "UPDATE \"__doktype_doc_share\" SET \"doc_name\" = ? WHERE \"share_doctype\" = ? AND \"doc_name\" = ?",
+            vec![
+                Value::String(Some(new_name.to_string())),
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+        (
+            "UPDATE \"tabComment\" SET \"reference_name\" = ? WHERE \"reference_doctype\" = ? AND \"reference_name\" = ?",
+            vec![
+                Value::String(Some(new_name.to_string())),
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+        (
+            "UPDATE \"tabFile\" SET \"attached_to_name\" = ? WHERE \"attached_to_doctype\" = ? AND \"attached_to_name\" = ?",
+            vec![
+                Value::String(Some(new_name.to_string())),
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+        (
+            "UPDATE \"__doktype_user_permission\" SET \"for_value\" = ? WHERE \"allow\" = ? AND \"for_value\" = ?",
+            vec![
+                Value::String(Some(new_name.to_string())),
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+            ],
+        ),
+    ] {
+        tx.execute_raw(Statement::from_sql_and_values(DbBackend::Sqlite, sql.to_string(), values))
+            .await?;
+    }
 
     write_version(
         tx,
@@ -1541,10 +1776,11 @@ async fn validate_and_coerce(
         if field.fetch_from.trim().is_empty() {
             continue;
         }
-        if data
-            .get(&field.fieldname)
-            .map(|v| !is_empty_value(v))
-            .unwrap_or(false)
+        if field.fetch_if_empty
+            && data
+                .get(&field.fieldname)
+                .map(|v| !is_empty_value(v))
+                .unwrap_or(false)
         {
             continue;
         }
@@ -2393,6 +2629,37 @@ async fn fetch_full<C: ConnectionTrait>(
     Ok(Some(map))
 }
 
+/// Frappe `mask_field_value` patterns (model/utils/mask.py).
+fn mask_value(field: &DocField, value: &Json) -> Json {
+    let text = match value {
+        Json::String(s) => s.clone(),
+        Json::Number(n) => n.to_string(),
+        Json::Bool(b) => b.to_string(),
+        _ => return value.clone(),
+    };
+    if text.is_empty() {
+        return value.clone();
+    }
+    let masked = match (field.fieldtype.as_str(), field.options.trim()) {
+        ("Data", "Phone") => {
+            if text.chars().count() > 3 {
+                format!("{}XXXXXX", text.chars().take(3).collect::<String>())
+            } else {
+                "X".repeat(text.len())
+            }
+        }
+        ("Data", "Email") => match text.split_once('@') {
+            Some((_, domain)) => format!("XXXXXX@{domain}"),
+            None => "XXXXXX".to_string(),
+        },
+        ("Date", _) => "XX-XX-XXXX".to_string(),
+        ("Time", _) => "XX:XX".to_string(),
+        ("Datetime", _) => "XX-XX-XXXX XX:XX".to_string(),
+        _ => "XXXXXXXX".to_string(),
+    };
+    Json::String(masked)
+}
+
 fn masked_document(
     dt: &DocType,
     data: &Map<String, Json>,
@@ -2402,6 +2669,16 @@ fn masked_document(
     let mut out = Map::new();
     for (key, value) in data {
         if let Some(field) = dt.field(key) {
+            // Frappe get_masked_fields: a `mask` field is masked for every
+            // reader who lacks Mask access at its permlevel — including
+            // plain readable fields — and hidden (not masked) when the
+            // reader has neither read nor mask access at that level.
+            let mask_access =
+                permissions::check(dt, user, Action::Mask, field.permlevel, owner).is_ok();
+            if field.mask && !mask_access {
+                out.insert(key.clone(), mask_value(field, value));
+                continue;
+            }
             if !permissions::can_read_field(dt, user, owner, field) {
                 continue;
             }

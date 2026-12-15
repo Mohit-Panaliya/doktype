@@ -49,6 +49,7 @@ pub enum Action {
     #[allow(dead_code)]
     Email,
     Select,
+    Mask,
 }
 
 impl Action {
@@ -68,6 +69,7 @@ impl Action {
             Action::Print => perm.print,
             Action::Email => perm.email,
             Action::Select => perm.select,
+            Action::Mask => perm.mask,
         }
     }
 
@@ -87,6 +89,7 @@ impl Action {
             Action::Print => "print",
             Action::Email => "email",
             Action::Select => "select",
+            Action::Mask => "mask",
         }
     }
 }

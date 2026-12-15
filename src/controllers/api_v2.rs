@@ -228,7 +228,11 @@ async fn document_item(
             format::json(json!({ "data": updated.as_json() }))
         }
         "DELETE" => {
-            document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user)
+            let force = matches!(
+                query.get("force").map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+                Some("1" | "true" | "yes" | "on")
+            );
+            document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user, force)
                 .await
                 .map_err(engine_error)?;
             let mut response = format::json(json!({ "data": "ok" }))?;
