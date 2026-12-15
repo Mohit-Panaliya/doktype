@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **70 ✅ done · 25 🟡 partial · 17 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **70 ✅ done · 26 🟡 partial · 16 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -115,7 +115,7 @@ feature-level roll-up.
 | Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
 | Kanban board view | 🟡 Partial | Native Desk list page gains a Kanban view grouped by a Select field (or docstatus), drag cards to move (update via API), click to open; group field is auto-picked (status-like Select first), no per-DocType board config yet |
-| Calendar & Gantt views | ❌ Missing | `is_calendar_and_gantt` parsed only; boot payload `calendars: []` |
+| Calendar & Gantt views | 🟡 Partial | Native Desk gains a Calendar view (month grid over a Date/Datetime field or Creation, server-side range filters per visible month, prev/next/today); Gantt still missing; vendored boot payload `calendars: []` unchanged |
 | Dashboard Chart & Number Card | ❌ Missing | Boot/meta stubs are empty (`number_cards: {items: []}`) |
 | Auto Repeat | ❌ Missing | `allow_auto_repeat` parsed only; no recurrence engine |
 | Assignment Rule (auto-assign on create) | ❌ Missing | Manual `assign_to` ✅; rule-based auto-assignment ❌ |
