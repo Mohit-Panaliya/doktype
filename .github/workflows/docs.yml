@@ -30,6 +30,10 @@ jobs:
           node-version: 24
       - run: npm ci --no-audit --no-fund
       - run: npm run docs:build
+      - name: Point Pages at GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/pages" -f build_type=workflow > /dev/null || echo "Pages build_type update skipped"
       - uses: actions/configure-pages@v5
         with:
           enablement: true
