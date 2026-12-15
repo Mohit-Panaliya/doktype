@@ -34,9 +34,12 @@ const filterValue = ref('')
 const activeFilters = ref<string[][]>([])
 const savedFilters = ref<SavedFilter[]>([])
 const savingFilter = ref(false)
-const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt'>(
-  route.query.view === 'kanban' || route.query.view === 'calendar' || route.query.view === 'gantt'
-    ? (route.query.view as 'kanban' | 'calendar' | 'gantt')
+const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt' | 'tree'>(
+  route.query.view === 'kanban' ||
+  route.query.view === 'calendar' ||
+  route.query.view === 'gantt' ||
+  route.query.view === 'tree'
+    ? (route.query.view as 'kanban' | 'calendar' | 'gantt' | 'tree')
     : 'list',
 )
 const kanbanField = ref('')
@@ -47,6 +50,8 @@ const calCursor = ref(new Date())
 const ganttCursor = ref(new Date())
 const ganttStartField = ref('')
 const ganttEndField = ref('')
+const treeParentField = ref('')
+const treeCollapsed = ref<Record<string, boolean>>({})
 
 const doctypeParam = computed(() => props.doctype)
 
@@ -324,6 +329,83 @@ watch(ganttStartField, () => {
     page.value = 0
     void load()
   }
+})
+
+const treeParentOptions = computed(() => {
+  const dtName = doctypeParam.value
+  return (docType.value?.fields ?? [])
+    .filter((f) => f.fieldtype === 'Link' && (f.options ?? '') === dtName)
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname }))
+})
+
+const treeParent = computed(() => {
+  const valid = treeParentOptions.value.map((o) => o.value)
+  if (treeParentField.value && valid.includes(treeParentField.value)) return treeParentField.value
+  const fields = (docType.value?.fields ?? []).filter(
+    (f) => f.fieldtype === 'Link' && (f.options ?? '') === doctypeParam.value,
+  )
+  const preferred = fields.find((f) => /parent/i.test(f.fieldname)) ?? fields[0]
+  return preferred?.fieldname ?? ''
+})
+
+interface TreeNode {
+  row: Doc
+  id: string
+  depth: number
+  hasChildren: boolean
+  collapsed: boolean
+}
+
+const treeNodes = computed<TreeNode[]>(() => {
+  const pf = treeParent.value
+  if (!pf) return []
+  const byId = new Map<string, Doc>()
+  for (const r of rows.value) if (r.name) byId.set(String(r.name), r)
+  const children = new Map<string, Doc[]>()
+  const roots: Doc[] = []
+  for (const r of rows.value) {
+    const parent = r[pf] == null || r[pf] === '' ? '' : String(r[pf])
+    if (!parent || parent === String(r.name) || !byId.has(parent)) {
+      roots.push(r)
+    } else {
+      const list = children.get(parent) ?? []
+      list.push(r)
+      children.set(parent, list)
+    }
+  }
+  const byLabel = (a: Doc, b: Doc) =>
+    cellText(a, titleField.value).localeCompare(cellText(b, titleField.value))
+  roots.sort(byLabel)
+  for (const list of children.values()) list.sort(byLabel)
+  const out: TreeNode[] = []
+  const visited = new Set<string>()
+  const walk = (row: Doc, depth: number, hidden = false) => {
+    const id = String(row.name ?? '')
+    if (!id || visited.has(id)) return
+    visited.add(id)
+    const kids = children.get(id) ?? []
+    const collapsed = !!treeCollapsed.value[id]
+    if (!hidden) out.push({ row, id, depth, hasChildren: kids.length > 0, collapsed })
+    for (const kid of kids) walk(kid, depth + 1, hidden || collapsed)
+  }
+  for (const root of roots) walk(root, 0)
+  // Cycle leftovers (parent loops): surface them flat at the end.
+  for (const r of rows.value) {
+    const id = String(r.name ?? '')
+    if (id && !visited.has(id)) {
+      visited.add(id)
+      out.push({ row: r, id, depth: 0, hasChildren: false, collapsed: false })
+    }
+  }
+  return out
+})
+
+function toggleTreeNode(id: string) {
+  treeCollapsed.value = { ...treeCollapsed.value, [id]: !treeCollapsed.value[id] }
+}
+
+watch(treeParentOptions, () => {
+  treeCollapsed.value = {}
 })
 
 void headerLabel
@@ -683,6 +765,7 @@ onMounted(load)
         <Button theme="gray" :variant="viewMode === 'kanban' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-layout-grid" label="Kanban" @click="viewMode = 'kanban'" />
         <Button theme="gray" :variant="viewMode === 'calendar' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-calendar" label="Calendar" @click="viewMode = 'calendar'" />
         <Button theme="gray" :variant="viewMode === 'gantt' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-chart-gantt" label="Gantt" @click="viewMode = 'gantt'" />
+        <Button theme="gray" :variant="viewMode === 'tree' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list-tree" label="Tree" @click="viewMode = 'tree'" />
         <Button
           theme="gray"
           variant="subtle"
@@ -945,6 +1028,50 @@ onMounted(load)
             <p v-if="ganttBars.length === 0" class="py-8 text-center text-sm text-ink-gray-5">
               No records with a {{ ganttStart === 'creation' ? 'creation date' : 'start date' }} in {{ ganttTitle }}.
             </p>
+          </div>
+        </div>
+
+        <div v-else-if="viewMode === 'tree'">
+          <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
+            <span class="text-sm font-medium text-ink-gray-5">Parent field</span>
+            <div class="min-w-[170px]">
+              <Select v-model="treeParentField" size="sm" :options="treeParentOptions" :placeholder="treeParent ? (labelFor(treeParent) || treeParent) : 'No self-link field'" />
+            </div>
+            <span class="text-xs text-ink-gray-5">Click a node to open it</span>
+          </div>
+          <p v-if="!treeParent" class="px-4 py-10 text-center text-sm text-ink-gray-5">
+            This DocType has no self-link (parent) field, so it cannot be shown as a tree.
+          </p>
+          <div v-else class="py-1">
+            <div
+              v-for="node in treeNodes"
+              :key="node.id"
+              class="flex items-center gap-1 px-3 py-1 hover:bg-surface-gray-1"
+              :style="{ paddingLeft: `${12 + node.depth * 22}px` }"
+            >
+              <button
+                v-if="node.hasChildren"
+                type="button"
+                class="flex size-5 shrink-0 items-center justify-center rounded-4 text-ink-gray-6 hover:bg-surface-gray-2"
+                :data-tree-toggle="node.id"
+                :title="node.collapsed ? 'Expand' : 'Collapse'"
+                @click.stop="toggleTreeNode(node.id)"
+              >
+                <span :class="node.collapsed ? 'lucide-chevron-right size-4' : 'lucide-chevron-down size-4'" />
+              </button>
+              <span v-else class="size-5 shrink-0" />
+              <button
+                type="button"
+                class="min-w-0 truncate text-left text-sm text-ink-gray-9 hover:underline"
+                @click="openRow(node.row)"
+              >{{ cellText(node.row, titleField) }}</button>
+              <span class="truncate text-[11px] text-ink-gray-5">{{ node.id }}</span>
+              <StatusPill
+                v-if="flag(docType?.is_submittable)"
+                :kind="node.row.docstatus === 1 ? 'submitted' : node.row.docstatus === 2 ? 'cancelled' : 'draft'"
+                :label="docstatusLabel(Number(node.row.docstatus ?? 0))"
+              />
+            </div>
           </div>
         </div>
 
