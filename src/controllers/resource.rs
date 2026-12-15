@@ -27,6 +27,13 @@ pub(crate) fn engine_error(error: EngineError) -> Error {
         EngineError::Duplicate(message) => {
             Error::CustomError(StatusCode::CONFLICT, ErrorDetail::with_reason(message))
         }
+        EngineError::TimestampMismatch(message) => {
+            // Frappe's TimestampMismatchError is a ValidationError → HTTP 417.
+            Error::CustomError(
+                StatusCode::EXPECTATION_FAILED,
+                ErrorDetail::with_reason(message),
+            )
+        }
         EngineError::Db(err) => {
             tracing::error!("doctype engine database error: {err}");
             Error::InternalServerError

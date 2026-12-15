@@ -336,6 +336,37 @@ pub async fn update(
     Err(last.unwrap_or_else(|| EngineError::Validation("Could not save the document".into())))
 }
 
+/// Frappe `check_if_latest` parity: when the caller supplies the `modified`
+/// timestamp its copy was loaded with, it must still match the database.
+/// Partial updates without `modified` skip the check (Frappe's v2 PATCH
+/// loads fresh server-side, so it can never mismatch — same outcome).
+fn check_modified(
+    current: Option<&str>,
+    patch: &Document,
+    dt: &DocType,
+    name: &str,
+) -> EngineResult<()> {
+    let Some(supplied) = patch
+        .get("modified")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(());
+    };
+    let Some(current) = current.filter(|s| !s.trim().is_empty()) else {
+        return Ok(());
+    };
+    if supplied != current {
+        return Err(EngineError::TimestampMismatch(format!(
+            "Error: {name} ({}) has been modified after you have opened it. \
+             Please refresh to get the latest document.",
+            dt.name
+        )));
+    }
+    Ok(())
+}
+
 async fn update_in_tx(
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
@@ -362,6 +393,12 @@ async fn update_in_tx(
             "Cancelled documents cannot be modified".into(),
         ));
     }
+    check_modified(
+        old.get("modified").and_then(|v| v.as_str()),
+        patch,
+        dt,
+        name,
+    )?;
 
     let mut data = old.clone();
     let mut touched_tables: Vec<String> = Vec::new();
@@ -540,6 +577,13 @@ async fn save_single_in_tx(
             data.insert(fieldname, coerce_from_text(field, &value));
         }
     }
+
+    check_modified(
+        data.get("modified").and_then(|v| v.as_str()),
+        patch,
+        dt,
+        &dt.name,
+    )?;
 
     for (key, value) in &patch.data {
         if is_standard_property(key) {
@@ -2735,5 +2779,39 @@ fn json_loose_eq(left: &Json, right: &Json) -> bool {
         (Json::Bool(a), Json::Bool(b)) => a == b,
         (Json::Null, Json::String(s)) | (Json::String(s), Json::Null) => s.is_empty(),
         _ => left == right,
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc(json_value: Json) -> Document {
+        Document::from_value(json_value)
+    }
+
+    #[test]
+    fn modified_match_and_mismatch() {
+        let dt = DocType::new("ToDo", "Core");
+        let patch = doc(json!({"modified": "2026-12-15 10:00:00.000001"}));
+        assert!(check_modified(Some("2026-12-15 10:00:00.000001"), &patch, &dt, "ABC").is_ok());
+        let err = check_modified(Some("2026-12-15 10:00:01.000001"), &patch, &dt, "ABC")
+            .expect_err("stale modified must fail");
+        assert!(matches!(err, EngineError::TimestampMismatch(_)), "{err}");
+        assert!(err.to_string().contains("modified after you have opened it"), "{err}");
+    }
+
+    #[test]
+    fn modified_check_skips_when_unsupplied_or_unknown() {
+        let dt = DocType::new("ToDo", "Core");
+        // No modified in patch (partial update): always passes.
+        assert!(check_modified(Some("2026-12-15 10:00:00"), &doc(json!({"x": 1})), &dt, "ABC").is_ok());
+        // Empty / non-string modified is treated as unsupplied.
+        assert!(check_modified(Some("2026-12-15 10:00:00"), &doc(json!({"modified": ""})), &dt, "ABC").is_ok());
+        assert!(check_modified(Some("2026-12-15 10:00:00"), &doc(json!({"modified": 42})), &dt, "ABC").is_ok());
+        // No current timestamp (e.g. singles without a stored modified): skip.
+        assert!(check_modified(None, &doc(json!({"modified": "2026-01-01"})), &dt, "ABC").is_ok());
+        assert!(check_modified(Some(""), &doc(json!({"modified": "2026-01-01"})), &dt, "ABC").is_ok());
     }
 }

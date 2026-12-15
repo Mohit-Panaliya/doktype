@@ -7,6 +7,9 @@ pub enum EngineError {
     Permission(String),
     NotFound(String),
     Duplicate(String),
+    /// Frappe `TimestampMismatchError` (a ValidationError, HTTP 417):
+    /// the document was modified after the caller's copy was loaded.
+    TimestampMismatch(String),
     Db(DbErr),
 }
 
@@ -17,6 +20,7 @@ impl std::fmt::Display for EngineError {
             EngineError::Permission(msg) => write!(f, "{msg}"),
             EngineError::NotFound(msg) => write!(f, "{msg}"),
             EngineError::Duplicate(msg) => write!(f, "{msg}"),
+            EngineError::TimestampMismatch(msg) => write!(f, "{msg}"),
             EngineError::Db(err) => write!(f, "{err}"),
         }
     }
