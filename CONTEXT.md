@@ -320,7 +320,9 @@ the HTTP surface).
   Auto Repeat, Assignment Rule, Web Page/portal, Web Forms).
   Scope is the framework only (`apps/frappe` v16.62.0 — not ERPNext/HRMS
   or other bench apps): framework first, ecosystem later. The
-  frappe-compat page states this scope explicitly. Property-level detail:
+  frappe-compat page states this scope explicitly. Entry point for the
+  whole model (ER diagram, dependency/start order, reading path):
+  docs/frappe-basics.md. Property-level detail:
   docs/doctype-matrix.md (DocType 12 ✅/47 🟡 rows, DocField 19 ✅/37 🟡,
   DocPerm 11 ✅/7 🟡 — counted from its tables; 🟡 there means
   typed-partial or extra-preserved, nothing is dropped).

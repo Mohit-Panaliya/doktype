@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
+import { withMermaid } from 'vitepress-plugin-mermaid'
 
-export default defineConfig({
+export default withMermaid(defineConfig({
   title: 'doktype',
   description: 'A Frappe-compatible web framework in Rust — DocTypes as data, one binary.',
   base: '/doktype/',
@@ -43,6 +44,7 @@ export default defineConfig({
           { text: 'Deployment', link: '/deployment' },
           { text: 'Frappe compatibility', link: '/frappe-compat' },
           { text: 'DocType matrix', link: '/doctype-matrix' },
+          { text: 'Frappe basics', link: '/frappe-basics' },
           { text: 'Frappe Framework (full)', link: '/frappe-framework' },
           { text: 'Audit checklist', link: '/frappe-checklist' },
           { text: 'Stack comparison', link: '/stack-comparison' },
@@ -79,4 +81,4 @@ export default defineConfig({
       next: 'Next',
     },
   },
-})
+}))
