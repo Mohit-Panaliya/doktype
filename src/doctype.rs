@@ -1106,6 +1106,7 @@ fn full_perm(role: &str) -> DocPerm {
         amend: true,
         report: true,
         export: true,
+        import: true,
         print: true,
         email: true,
         share: true,

@@ -42,6 +42,13 @@ pub enum Action {
     Cancel,
     Amend,
     Share,
+    Report,
+    Export,
+    Import,
+    Print,
+    #[allow(dead_code)]
+    Email,
+    Select,
 }
 
 impl Action {
@@ -55,6 +62,12 @@ impl Action {
             Action::Cancel => perm.cancel,
             Action::Amend => perm.amend,
             Action::Share => perm.share,
+            Action::Report => perm.report,
+            Action::Export => perm.export,
+            Action::Import => perm.import,
+            Action::Print => perm.print,
+            Action::Email => perm.email,
+            Action::Select => perm.select,
         }
     }
 
@@ -68,6 +81,12 @@ impl Action {
             Action::Cancel => "cancel",
             Action::Amend => "amend",
             Action::Share => "share",
+            Action::Report => "report",
+            Action::Export => "export",
+            Action::Import => "import",
+            Action::Print => "print",
+            Action::Email => "email",
+            Action::Select => "select",
         }
     }
 }
@@ -169,4 +188,79 @@ pub fn can_write_field(
 /// Does the caller hold any permission that grants `action` at level 0?
 pub fn has_action(dt: &DocType, user: &UserContext, action: Action) -> bool {
     access(dt, user, action, 0) != Access::Deny
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::doctype::{DocPerm, DocType};
+
+    fn dt_with(perms: Vec<DocPerm>) -> DocType {
+        DocType {
+            name: "PermitTest".to_string(),
+            permissions: perms,
+            ..Default::default()
+        }
+    }
+
+    fn limited() -> UserContext {
+        UserContext::new("limited@example.com", vec![])
+    }
+
+    #[test]
+    fn new_bits_follow_perm_rows() {
+        let dt = dt_with(vec![DocPerm {
+            role: "All".to_string(),
+            read: true,
+            select: true,
+            ..Default::default()
+        }]);
+        let user = limited();
+        assert!(check(&dt, &user, Action::Read, 0, None).is_ok());
+        assert!(check(&dt, &user, Action::Select, 0, None).is_ok());
+        for action in [Action::Export, Action::Import, Action::Report, Action::Print, Action::Email] {
+            assert!(check(&dt, &user, action, 0, None).is_err(), "{action:?} must be denied");
+        }
+    }
+
+    #[test]
+    fn system_manager_row_grants_bits_and_admin_bypasses() {
+        let dt = dt_with(vec![DocPerm {
+            role: "System Manager".to_string(),
+            report: true,
+            export: true,
+            import: true,
+            print: true,
+            email: true,
+            select: true,
+            ..Default::default()
+        }]);
+        let sm = UserContext::new("sm@example.com", vec!["System Manager".to_string()]);
+        for action in [Action::Report, Action::Export, Action::Import, Action::Print, Action::Select] {
+            assert!(check(&dt, &sm, action, 0, None).is_ok(), "{action:?}");
+        }
+        let admin = UserContext {
+            email: "root@example.com".to_string(),
+            roles: vec![],
+            is_admin: true,
+        };
+        assert!(check(&dt, &admin, Action::Import, 0, None).is_ok());
+        assert!(check(&dt, &admin, Action::Report, 0, None).is_ok());
+    }
+
+    #[test]
+    fn if_owner_export_needs_owner_match() {
+        let dt = dt_with(vec![DocPerm {
+            role: "All".to_string(),
+            read: true,
+            export: true,
+            if_owner: true,
+            ..Default::default()
+        }]);
+        let user = limited();
+        assert!(check(&dt, &user, Action::Export, 0, Some("limited@example.com")).is_ok());
+        assert!(check(&dt, &user, Action::Export, 0, Some("other@example.com")).is_err());
+        assert!(check(&dt, &user, Action::Export, 0, None).is_err());
+    }
 }

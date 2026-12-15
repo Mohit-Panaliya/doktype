@@ -40,6 +40,25 @@ fn engine_error(error: EngineError) -> Error {
     }
 }
 
+/// Frappe `permissions.can_export`: System Manager, or the `export` bit.
+fn can_export(user: &UserContext, dt: &crate::doctype::DocType) -> bool {
+    user.is_admin()
+        || user.has_role("System Manager")
+        || permissions::check(dt, user, Action::Export, 0, None).is_ok()
+}
+
+/// Frappe `can_export(is_owner=True)`: the `export` bit on an if_owner row.
+fn can_export_owner(user: &UserContext, dt: &crate::doctype::DocType) -> bool {
+    permissions::check(dt, user, Action::Export, 0, Some(&user.email)).is_ok()
+}
+
+/// Frappe `permissions.can_import`: System Manager, or the `import` bit.
+fn can_import(user: &UserContext, dt: &crate::doctype::DocType) -> bool {
+    user.is_admin()
+        || user.has_role("System Manager")
+        || permissions::check(dt, user, Action::Import, 0, None).is_ok()
+}
+
 fn message(value: JsonValue) -> Result<Response> {
     format::json(json!({ "message": value }))
 }
@@ -848,9 +867,20 @@ async fn call(
             let dt = registry
                 .get(doctype)
                 .ok_or_else(|| Error::BadRequest(format!("Unknown DocType '{doctype}'")))?;
-            let doc = document_service::get(db.connection(), &registry, doctype, name, &user)
+            // Frappe validate_print_permission: Read OR Print may print.
+            let doc = match document_service::get(db.connection(), &registry, doctype, name, &user)
                 .await
-                .map_err(engine_error)?;
+            {
+                Ok(doc) => doc,
+                Err(EngineError::Permission(msg)) => {
+                    permissions::check(&dt, &user, Action::Print, 0, None)
+                        .map_err(|_| engine_error(EngineError::Permission(msg)))?;
+                    document_service::get_unchecked(db.connection(), &registry, doctype, name)
+                        .await
+                        .map_err(engine_error)?
+                }
+                Err(err) => return Err(engine_error(err)),
+            };
             let selected_format = args
                 .str("print_format")
                 .or_else(|| args.str("format"))
@@ -1311,6 +1341,16 @@ async fn call(
                     "Report type '{kind}' is not supported; use a Query Report"
                 )));
             }
+            // Frappe query_report.run: the caller needs the `report` DocPerm
+            // bit on the report's ref_doctype.
+            let ref_doctype = report.get_str("ref_doctype").unwrap_or("").to_string();
+            if ref_doctype.is_empty() {
+                return Err(Error::BadRequest("Report has no ref_doctype".into()));
+            }
+            let ref_dt =
+                document_service::meta(&registry, &ref_doctype).map_err(engine_error)?;
+            permissions::check(&ref_dt, &user, Action::Report, 0, None)
+                .map_err(|msg| engine_error(EngineError::Permission(msg)))?;
             let query = report
                 .get_str("query")
                 .unwrap_or("")
@@ -1447,6 +1487,14 @@ async fn call(
         "frappe.desk.reportview.export_query" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
+            let dt = document_service::meta(&registry, doctype).map_err(engine_error)?;
+            let export_all = can_export(&user, &dt);
+            let export_owner_only = !export_all && can_export_owner(&user, &dt);
+            if !export_all && !export_owner_only {
+                return Err(engine_error(EngineError::Permission(format!(
+                    "You are not allowed to export {doctype} doctype"
+                ))));
+            }
             let mut options = ListOptions::from_query(&args.params).map_err(engine_error)?;
             let mut fields = parse_field_list(args.json("fields"));
             if fields.is_empty() {
@@ -1465,6 +1513,17 @@ async fn call(
                 document_service::list(db.connection(), &registry, doctype, &user, &options)
                     .await
                     .map_err(engine_error)?;
+            if export_owner_only {
+                // Frappe: if_owner export is allowed only when every exported
+                // row belongs to the caller (post-query owner check).
+                for row in &rows {
+                    if row.get("owner").and_then(|v| v.as_str()) != Some(user.email.as_str()) {
+                        return Err(engine_error(EngineError::Permission(format!(
+                            "You are not allowed to export {doctype} doctype"
+                        ))));
+                    }
+                }
+            }
             let mut csv = String::new();
             let header: Vec<String> = fields.iter().map(|field| csv_field(field)).collect();
             csv.push_str(&header.join(","));
@@ -1507,6 +1566,11 @@ async fn call(
                 return Err(Error::BadRequest(
                     "Child tables cannot be imported on their own".into(),
                 ));
+            }
+            if !can_import(&user, &dt) {
+                return Err(engine_error(EngineError::Permission(format!(
+                    "You are not allowed to import: {doctype}"
+                ))));
             }
             let content = args.str("content").ok_or_else(|| missing("content"))?;
             if content.len() > 8 * 1024 * 1024 {

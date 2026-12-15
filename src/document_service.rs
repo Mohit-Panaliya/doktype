@@ -1167,6 +1167,40 @@ pub async fn get(
     Ok(doc)
 }
 
+/// Load a document with no permission checks — internal trusted path used
+/// after the caller has independently authorized the operation (e.g. the
+/// print endpoint's Read-or-Print gate, mirroring Frappe's
+/// `validate_print_permission`). Children load with an elevated view.
+pub async fn get_unchecked(
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    name: &str,
+) -> EngineResult<Document> {
+    let dt = meta(registry, doctype)?;
+    if dt.issingle {
+        return Err(EngineError::Permission(format!(
+            "Print-only access is not supported for Single DocType {}",
+            dt.name
+        )));
+    }
+    let data = fetch_full(db, &dt, name)
+        .await?
+        .ok_or_else(|| EngineError::NotFound(format!("{} {} not found", dt.name, name)))?;
+    let owner = data.get("owner").and_then(Json::as_str).map(str::to_string);
+    let view_user = UserContext {
+        email: "Administrator".to_string(),
+        roles: Vec::new(),
+        is_admin: true,
+    };
+    let mut doc = masked_document(&dt, &data, &view_user, owner.as_deref());
+    let children = load_children(db, registry, &dt, name, owner.as_deref(), &view_user).await?;
+    for (key, value) in children {
+        doc.data.insert(key, value);
+    }
+    Ok(doc)
+}
+
 async fn get_single(
     db: &TursoConnection,
     dt: &DocType,
@@ -1212,11 +1246,32 @@ pub async fn list(
         let doc = get_single(db, &dt, user).await?;
         return Ok((vec![doc.as_json()], 1));
     }
-    if !permissions::can_read(&dt, user) {
-        return Err(EngineError::Permission(format!(
-            "Not permitted to read {}",
-            dt.name
-        )));
+    let can_read = permissions::can_read(&dt, user);
+    if !can_read {
+        // Frappe db_query: `select` (or any user permission for this
+        // DocType) without `read` yields a shared-docs-only list instead
+        // of a hard denial (`only_if_shared` path).
+        let can_select = permissions::check(&dt, user, Action::Select, 0, None).is_ok();
+        let has_user_perm = !user.is_admin()
+            && user_permissions::load(db, &user.email)
+                .await?
+                .iter()
+                .any(|p| p.allow == dt.name || p.applicable_for == dt.name);
+        if !can_select && !has_user_perm {
+            return Err(EngineError::Permission(format!(
+                "Not permitted to read {}",
+                dt.name
+            )));
+        }
+        let (mut where_sql, mut values) = build_where(&dt, &options.filters)?;
+        let (share_sql, share_values) = shares::list_clause(&dt.name, user);
+        where_sql = if where_sql.is_empty() {
+            format!("WHERE {share_sql}")
+        } else {
+            format!("{where_sql} AND {share_sql}")
+        };
+        values.extend(share_values);
+        return list_with_where(db, &dt, user, options, where_sql, values, false).await;
     }
 
     let owner_scope = permissions::read_restricted_to_owner(&dt, user);
@@ -1232,9 +1287,21 @@ pub async fn list(
         values.push(Value::String(Some(user.email.clone())));
         values.extend(share_values);
     }
+    list_with_where(db, &dt, user, options, where_sql, values, owner_scope).await
+}
+
+async fn list_with_where(
+    db: &TursoConnection,
+    dt: &DocType,
+    user: &UserContext,
+    options: &ListOptions,
+    mut where_sql: String,
+    mut values: Vec<Value>,
+    owner_scope: bool,
+) -> EngineResult<(Vec<Json>, i64)> {
     if !user.is_admin() {
         let (restriction, restriction_values) =
-            user_permissions::restriction(db, &dt, &user.email).await?;
+            user_permissions::restriction(db, dt, &user.email).await?;
         if !restriction.is_empty() {
             where_sql = if where_sql.is_empty() {
                 format!("WHERE {restriction}")
