@@ -218,6 +218,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 modules.push(m.to_string());
             }
         }
+        // The Desk builder defaults new DocTypes to the "Custom" module.
+        if !modules.iter().any(|m| m == "Custom") {
+            modules.push("Custom".to_string());
+        }
         for m in modules {
             ensure_module_def(conn, &m).await;
         }
