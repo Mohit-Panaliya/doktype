@@ -286,6 +286,13 @@ the HTTP surface).
 7. ✅ **Top-3 features** (§6): OpenAPI + TS client, app bundles + watch,
    MCP endpoint — shipped as v1 with tests and runtime smokes; remaining
    polish is listed per-feature in §6.
+8. **Docs depth backlog** (website audit, 2026-12-15): the VitePress site
+   covers getting-started/architecture/API/compat well, but dedicated
+   how-to pages are still missing for Server Script/QuickJS authoring,
+   scheduler & job queues, email/SMTP, files, realtime SSE client usage,
+   reports & Typst print formats, workflow authoring, rate limiting, and
+   production deployment. The compat matrix rows are the current depth
+   for those topics.
 
 ## 8. Sources
 
