@@ -512,8 +512,9 @@ start≤window-end server filter, browser-verified), then tree view
 2026-12-15 (user decision): DocType-engine identity (Tier 1.5) before
 remaining Tier-2 surfaces** — Custom Field/Property Setter overlay ✅
 shipped (merge at registry load, reload on write, restart-verified);
-virtual DocTypes, nested-set, length/precision/password, Module Def
-validation, DocType Actions next.
+virtual DocTypes ✅ shipped (no table sync; `virtual_get_list`/
+`virtual_get_doc` Server Script providers), nested-set,
+length/precision/password, Module Def validation, DocType Actions next.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

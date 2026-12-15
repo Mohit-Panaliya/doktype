@@ -80,7 +80,7 @@ the last row.
 | `links` (Table → DocType Link) | 🟡 | Extra-preserved; connections are derived from Link fields instead |
 | `subject_field`, `sender_field`, `sender_name_field`, `email_append_to`, `recipient_account_field` | 🟡 | Extra-preserved; email subject/sender derivation and mail-to-doc creation not implemented |
 | `index_web_pages_for_search`, `website_search_field` | 🟡 | Extra-preserved (no web pages) |
-| `is_virtual` | 🟡 | Typed only — no table-less/virtual DocType execution (table still syncs); engine work queued in Tier 1.5 |
+| `is_virtual` | ✅ | No table is synced; list/get resolve via `virtual_get_list`/`virtual_get_doc` Server Script providers (Frappe controller contract), rows masked/permlevel-filtered by the engine; writes rejected as read-only (provider-less doctypes list empty) |
 | `default_email_template` | 🟡 | Extra-preserved (no Email Template doctype) |
 | `migration_hash` | 🟡 | Extra-preserved (internal Frappe bookkeeping, ignored) |
 | `states` (Table → DocType State) | 🟡 | Extra-preserved; workflows use the Workflow doctype instead |
