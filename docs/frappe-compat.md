@@ -115,7 +115,7 @@ feature-level roll-up.
 | Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
 | Kanban board view | 🟡 Partial | Native Desk list page gains a Kanban view grouped by a Select field (or docstatus), drag cards to move (update via API), click to open; group field is auto-picked (status-like Select first), no per-DocType board config yet |
-| Calendar & Gantt views | 🟡 Partial | Native Desk gains a Calendar view (month grid over a Date/Datetime field or Creation, server-side range filters per visible month, prev/next/today); Gantt still missing; vendored boot payload `calendars: []` unchanged |
+| Calendar & Gantt views | 🟡 Partial | Native Desk gains Calendar (month grid over a Date/Datetime field or Creation, server-side range filters) and Gantt (month-window bars over start/end date fields, clipped, click-through) views; vendored boot payload `calendars: []` unchanged |
 | Dashboard Chart & Number Card | ❌ Missing | Boot/meta stubs are empty (`number_cards: {items: []}`) |
 | Auto Repeat | ❌ Missing | `allow_auto_repeat` parsed only; no recurrence engine |
 | Assignment Rule (auto-assign on create) | ❌ Missing | Manual `assign_to` ✅; rule-based auto-assignment ❌ |
