@@ -156,21 +156,17 @@ async fn create_with_hooks(
     registry: &SharedRegistry,
     user: &crate::permissions::UserContext,
     doctype: &str,
-    mut doc: Document,
+    doc: Document,
 ) -> Result<Document> {
     let is_user = doctype.eq_ignore_ascii_case("User");
     if is_user {
         crate::users_sync::validate_create(&doc)?;
     }
-    crate::scripts::before(ctx, doctype, "before_insert", &mut doc).map_err(engine_error)?;
-    crate::scripts::before(ctx, doctype, "before_save", &mut doc).map_err(engine_error)?;
     let password = doc.get_str("new_password").map(str::to_string);
     let created =
-        document_service::create(db.connection(), registry, doctype, doc, user)
+        document_service::create(&ctx, db.connection(), registry, doctype, doc, user)
             .await
             .map_err(engine_error)?;
-    crate::scripts::after(ctx, doctype, "after_insert", &created);
-    crate::scripts::maybe_reload(ctx, doctype).await?;
     crate::realtime::publish(
         ctx,
         "create",
@@ -217,18 +213,7 @@ async fn document_item(
                 }
                 patch = Document::from_value(JsonValue::Object(map));
             }
-            crate::scripts::before_update(
-                &ctx,
-                db.connection(),
-                &registry,
-                &doctype,
-                &name,
-                &mut patch,
-                &user,
-            )
-            .await
-            .map_err(engine_error)?;
-            let updated = document_service::update(
+            let updated = document_service::update(&ctx, 
                 db.connection(),
                 &registry,
                 &doctype,
@@ -238,14 +223,12 @@ async fn document_item(
             )
             .await
             .map_err(engine_error)?;
-            crate::scripts::after(&ctx, &doctype, "on_update", &updated);
-            crate::scripts::maybe_reload(&ctx, &doctype).await?;
             crate::cache::touch(&ctx, &doctype, &name);
             crate::realtime::publish(&ctx, "update", &doctype, &name, Some(&updated.as_json()));
             format::json(json!({ "data": updated.as_json() }))
         }
         "DELETE" => {
-            document_service::delete(db.connection(), &registry, &doctype, &name, &user)
+            document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user)
                 .await
                 .map_err(engine_error)?;
             let mut response = format::json(json!({ "data": "ok" }))?;

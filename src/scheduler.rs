@@ -108,7 +108,7 @@ pub async fn tick(ctx: &AppContext) -> Result<(), Error> {
             if let Some(first) = first {
                 patch.set("next_execution", first.format(DATETIME).to_string());
             }
-            let _ = document_service::update(
+            let _ = document_service::update(ctx, 
                 db.connection(),
                 &registry,
                 JOB_DOCTYPE,
@@ -149,7 +149,7 @@ async fn run_job(
     log.set("scheduled_job_type", name.to_string());
     log.set("status", status.clone());
     log.set("details", details.clone());
-    let _ = document_service::create(db.connection(), &registry, LOG_DOCTYPE, log, &user).await;
+    let _ = document_service::create(ctx, db.connection(), &registry, LOG_DOCTYPE, log, &user).await;
 
     let next = cron
         .next_after(now)
@@ -161,7 +161,7 @@ async fn run_job(
         patch.set("next_execution", next.clone());
     }
     let updated =
-        document_service::update(db.connection(), &registry, JOB_DOCTYPE, name, patch, &user).await;
+        document_service::update(ctx, db.connection(), &registry, JOB_DOCTYPE, name, patch, &user).await;
 
     cache::touch(ctx, JOB_DOCTYPE, name);
     match &updated {
@@ -261,7 +261,7 @@ pub async fn enqueue(
             .to_string(),
     );
     let created =
-        document_service::create(db.connection(), &registry, QUEUE_DOCTYPE, doc, &user).await?;
+        document_service::create(ctx, db.connection(), &registry, QUEUE_DOCTYPE, doc, &user).await?;
     let name = created.name().unwrap_or_default().to_string();
     cache::touch(ctx, QUEUE_DOCTYPE, &name);
     realtime::publish(
@@ -349,7 +349,7 @@ async fn process_job(ctx: &AppContext, name: &str) -> EngineResult<Json> {
 
     let mut started = Document::new();
     started.set("status", "started");
-    let _ = document_service::update(
+    let _ = document_service::update(ctx, 
         db.connection(),
         &registry,
         QUEUE_DOCTYPE,
@@ -390,7 +390,7 @@ async fn process_job(ctx: &AppContext, name: &str) -> EngineResult<Json> {
             }
         }
     };
-    let updated = document_service::update(
+    let updated = document_service::update(ctx, 
         db.connection(),
         &registry,
         QUEUE_DOCTYPE,

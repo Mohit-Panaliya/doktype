@@ -192,11 +192,11 @@ pub async fn apply(
 
     let mut patch = Document::new();
     patch.set(&state_field, json!(next_state));
-    document_service::update(db, registry, doctype, name, patch, user).await?;
+    document_service::update(ctx, db, registry, doctype, name, patch, user).await?;
     let updated = if target_status == 1 && current_status == 0 {
-        document_service::submit(db, registry, doctype, name, user).await?
+        document_service::submit(ctx, db, registry, doctype, name, user).await?
     } else if target_status == 2 && current_status == 1 {
-        document_service::cancel(db, registry, doctype, name, user).await?
+        document_service::cancel(ctx, db, registry, doctype, name, user).await?
     } else {
         document_service::get(db, registry, doctype, name, user).await?
     };

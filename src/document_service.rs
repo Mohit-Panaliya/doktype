@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime};
+use loco_rs::app::AppContext;
 use sea_orm::{
     ConnectionTrait, DbBackend, QueryResult, Statement, TransactionSession, TransactionTrait, Value,
 };
@@ -98,7 +99,43 @@ async fn backoff(attempt: usize) {
 // Write operations
 // ---------------------------------------------------------------------------
 
+/// Create with DocType Event hooks (`before_insert`/`before_save`, then
+/// `after_insert` + `on_update` after commit) — the engine-level entry point
+/// every caller (REST, `frappe.client.*`, MCP, imports, scheduler) shares,
+/// mirroring Frappe's hooks-inside-`Document` behavior. Naming still happens
+/// inside the transaction (after `before_save`), so hooks see client-supplied
+/// names only — aligning that timing is tracked in the audit checklist.
 pub async fn create(
+    ctx: &AppContext,
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    mut doc: Document,
+    user: &UserContext,
+) -> EngineResult<Document> {
+    let dt = meta(registry, doctype)?;
+    if dt.istable {
+        return Err(EngineError::Validation(format!(
+            "'{}' is a child table; save it through its parent document",
+            dt.name
+        )));
+    }
+    crate::scripts::before(ctx, &dt.name, "before_insert", &mut doc)?;
+    crate::scripts::before(ctx, &dt.name, "before_save", &mut doc)?;
+    let result = create_no_hooks(db, registry, doctype, doc, user).await?;
+    crate::scripts::after(ctx, &dt.name, "after_insert", &result);
+    crate::scripts::after(ctx, &dt.name, "on_update", &result);
+    if dt.name.eq_ignore_ascii_case("Server Script") {
+        if let Err(err) = crate::scripts::reload(ctx).await {
+            tracing::warn!(error = %err, "server script reload failed after create");
+        }
+    }
+    Ok(result)
+}
+
+/// Create without DocType Event hooks — for internal system writes (audit
+/// logs) that must not recursively trigger user scripts.
+pub async fn create_no_hooks(
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
@@ -231,16 +268,25 @@ async fn create_in_tx(
 }
 
 pub async fn update(
+    ctx: &AppContext,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
     name: &str,
-    patch: Document,
+    mut patch: Document,
     user: &UserContext,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
+    crate::scripts::before_update(ctx, db, registry, doctype, name, &mut patch, user).await?;
     if dt.issingle {
-        return save_single(db, registry, &dt, patch, user).await;
+        let saved = save_single(db, registry, &dt, patch, user).await?;
+        crate::scripts::after(ctx, &dt.name, "on_update", &saved);
+        if dt.name.eq_ignore_ascii_case("Server Script") {
+            if let Err(err) = crate::scripts::reload(ctx).await {
+                tracing::warn!(error = %err, "server script reload failed after single save");
+            }
+        }
+        return Ok(saved);
     }
     if dt.istable {
         return Err(EngineError::Validation(format!(
@@ -258,6 +304,12 @@ pub async fn update(
                 Ok(()) => {
                     let saved = get(db, registry, doctype, name, user).await?;
                     audit::record(db, registry, &user.email, "Update", &dt.name, name, "").await;
+                    crate::scripts::after(ctx, &dt.name, "on_update", &saved);
+                    if dt.name.eq_ignore_ascii_case("Server Script") {
+                        if let Err(err) = crate::scripts::reload(ctx).await {
+                            tracing::warn!(error = %err, "server script reload failed after update");
+                        }
+                    }
                     return Ok(saved);
                 }
                 Err(err) => {
@@ -540,6 +592,7 @@ async fn save_single_in_tx(
 }
 
 pub async fn delete(
+    ctx: &AppContext,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
@@ -552,6 +605,11 @@ pub async fn delete(
             "Single DocTypes cannot be deleted".into(),
         ));
     }
+    let full = fetch_full(db, &dt, name).await?.ok_or_else(|| {
+        EngineError::NotFound(format!("{} {} not found", dt.name, name))
+    })?;
+    let mut existing = Document::from_value(Json::Object(full));
+    crate::scripts::before(ctx, &dt.name, "on_trash", &mut existing)?;
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
@@ -561,6 +619,11 @@ pub async fn delete(
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
                     audit::record(db, registry, &user.email, "Delete", &dt.name, name, "").await;
+                    if dt.name.eq_ignore_ascii_case("Server Script") {
+                        if let Err(err) = crate::scripts::reload(ctx).await {
+                            tracing::warn!(error = %err, "server script reload failed after delete");
+                        }
+                    }
                     return Ok(());
                 }
                 Err(err) => {
@@ -638,23 +701,25 @@ async fn delete_in_tx(
 }
 
 pub async fn submit(
+    ctx: &AppContext,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
     name: &str,
     user: &UserContext,
 ) -> EngineResult<Document> {
-    set_docstatus(db, registry, doctype, name, &SUBMIT_STEP, user).await
+    set_docstatus(ctx, db, registry, doctype, name, &SUBMIT_STEP, user).await
 }
 
 pub async fn cancel(
+    ctx: &AppContext,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
     name: &str,
     user: &UserContext,
 ) -> EngineResult<Document> {
-    set_docstatus(db, registry, doctype, name, &CANCEL_STEP, user).await
+    set_docstatus(ctx, db, registry, doctype, name, &CANCEL_STEP, user).await
 }
 
 struct DocstatusStep {
@@ -675,6 +740,7 @@ const CANCEL_STEP: DocstatusStep = DocstatusStep {
 };
 
 async fn set_docstatus(
+    ctx: &AppContext,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
@@ -689,6 +755,16 @@ async fn set_docstatus(
             dt.name
         )));
     }
+    // DocType Event veto hooks (mutations to the fetched copy are not
+    // persisted by the docstatus transition itself, matching the previous
+    // controller-level behavior).
+    let mut existing = get(db, registry, doctype, name, user).await?;
+    let before_event = if step.target == 1 {
+        "before_submit"
+    } else {
+        "before_cancel"
+    };
+    crate::scripts::before(ctx, &dt.name, before_event, &mut existing)?;
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
@@ -701,6 +777,12 @@ async fn set_docstatus(
                     let saved = get(db, registry, doctype, name, user).await?;
                     let action = if step.target == 1 { "Submit" } else { "Cancel" };
                     audit::record(db, registry, &user.email, action, &dt.name, name, "").await;
+                    crate::scripts::after(
+                        ctx,
+                        &dt.name,
+                        if step.target == 1 { "on_submit" } else { "on_cancel" },
+                        &saved,
+                    );
                     return Ok(saved);
                 }
                 Err(err) => {
@@ -780,6 +862,7 @@ async fn set_docstatus_in_tx(
 }
 
 pub async fn amend(
+    ctx: &AppContext,
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
@@ -843,7 +926,7 @@ pub async fn amend(
     }
     data.insert("amended_from".to_string(), Json::String(name.to_string()));
 
-    create(db, registry, doctype, Document::from(data), user).await
+    create(ctx, db, registry, doctype, Document::from(data), user).await
 }
 
 pub async fn rename(

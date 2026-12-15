@@ -206,7 +206,7 @@ async fn call_tool(
                 .get("doc")
                 .cloned()
                 .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
-            let created = document_service::create(
+            let created = document_service::create(ctx, 
                 db.connection(),
                 &registry,
                 &doctype,
@@ -224,7 +224,7 @@ async fn call_tool(
                 .get("doc")
                 .cloned()
                 .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
-            let updated = document_service::update(
+            let updated = document_service::update(ctx, 
                 db.connection(),
                 &registry,
                 &doctype,
@@ -239,7 +239,7 @@ async fn call_tool(
         "delete_document" => {
             let doctype = arg_str(args, "doctype")?;
             let doc_name = arg_str(args, "name")?;
-            document_service::delete(db.connection(), &registry, &doctype, &doc_name, user)
+            document_service::delete(ctx, db.connection(), &registry, &doctype, &doc_name, user)
                 .await
                 .map_err(|err| err.to_string())?;
             Ok(json!({"deleted": doc_name, "doctype": doctype}))

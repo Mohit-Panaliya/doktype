@@ -73,7 +73,7 @@ pub async fn enqueue(
         doc.set("reference_name", name.to_string());
     }
     let created =
-        document_service::create(db.connection(), &registry, QUEUE_DOCTYPE, doc, &user).await?;
+        document_service::create(ctx, db.connection(), &registry, QUEUE_DOCTYPE, doc, &user).await?;
     let name = created.name().unwrap_or_default().to_string();
     cache::touch(ctx, QUEUE_DOCTYPE, &name);
     realtime::publish(
@@ -190,7 +190,7 @@ async fn send_one(ctx: &AppContext, name: &str) -> EngineResult<String> {
             ("Error".to_string(), err)
         }
     };
-    let updated = document_service::update(
+    let updated = document_service::update(ctx, 
         db.connection(),
         &registry,
         QUEUE_DOCTYPE,

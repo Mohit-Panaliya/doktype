@@ -203,6 +203,22 @@ fn execute(source: &str, globals: &[(&str, Json)]) -> Result<Json, String> {
     })
 }
 
+/// Hooks for one event: exact-doctype scripts first, then `"*"` wildcard
+/// scripts (mirrors Frappe's `doc_events` merge of doctype + `"*"` handlers).
+fn hooks_for<'a>(store: &'a ScriptStore, doctype: &str, event: &str) -> Vec<&'a Hook> {
+    let exact = store
+        .hooks
+        .get(&(doctype.to_string(), event.to_string()))
+        .into_iter()
+        .flatten();
+    let wildcard = store
+        .hooks
+        .get(&("*".to_string(), event.to_string()))
+        .into_iter()
+        .flatten();
+    exact.chain(wildcard).collect()
+}
+
 /// Run a document hook and replace `doc` with whatever the script left behind.
 pub fn before(
     ctx: &AppContext,
@@ -211,9 +227,10 @@ pub fn before(
     doc: &mut Document,
 ) -> Result<(), EngineError> {
     let store = store(ctx);
-    let Some(hooks) = store.hooks.get(&(doctype.to_string(), event.to_string())) else {
+    let hooks = hooks_for(&store, doctype, event);
+    if hooks.is_empty() {
         return Ok(());
-    };
+    }
     let mut value = doc.as_json();
     for hook in hooks {
         value = run_doc_hook(hook, value).map_err(|err| {
@@ -248,10 +265,7 @@ pub async fn before_update(
     user: &crate::permissions::UserContext,
 ) -> Result<(), EngineError> {
     let store = store(ctx);
-    if !store
-        .hooks
-        .contains_key(&(doctype.to_string(), "before_save".to_string()))
-    {
+    if hooks_for(&store, doctype, "before_save").is_empty() {
         return Ok(());
     }
     match crate::document_service::get(db, registry, doctype, name, user).await {
@@ -275,9 +289,10 @@ pub async fn before_update(
 /// Fire-and-forget hook; failures are logged because the write is committed.
 pub fn after(ctx: &AppContext, doctype: &str, event: &str, doc: &Document) {
     let store = store(ctx);
-    let Some(hooks) = store.hooks.get(&(doctype.to_string(), event.to_string())) else {
+    let hooks = hooks_for(&store, doctype, event);
+    if hooks.is_empty() {
         return;
-    };
+    }
     let value = doc.as_json();
     for hook in hooks {
         if let Err(err) = run_doc_hook(hook, value.clone()) {

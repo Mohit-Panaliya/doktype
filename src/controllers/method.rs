@@ -507,17 +507,11 @@ async fn call(
             crate::comments::prepare_create(db.connection(), &registry, &user, &doctype, &mut doc)
                 .await
                 .map_err(engine_error)?;
-            crate::scripts::before(&ctx, &doctype, "before_insert", &mut doc)
-                .map_err(engine_error)?;
-            crate::scripts::before(&ctx, &doctype, "before_save", &mut doc)
-                .map_err(engine_error)?;
             let source = doc.clone();
             let created =
-                document_service::create(db.connection(), &registry, &doctype, doc, &user)
+                document_service::create(&ctx, db.connection(), &registry, &doctype, doc, &user)
                     .await
                     .map_err(engine_error)?;
-            crate::scripts::after(&ctx, &doctype, "after_insert", &created);
-            crate::scripts::maybe_reload(&ctx, &doctype).await?;
             crate::cache::touch(&ctx, &doctype, created.get_str("name").unwrap_or_default());
             crate::realtime::publish(
                 &ctx,
@@ -538,7 +532,7 @@ async fn call(
 
         "frappe.client.update" | "frappe.client.save" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
-            let mut doc = args
+            let doc = args
                 .json("doc")
                 .and_then(as_document)
                 .ok_or_else(|| missing("doc"))?;
@@ -553,24 +547,11 @@ async fn call(
                 .or_else(|| args.str("name").map(str::to_string))
                 .ok_or_else(|| missing("name"))?;
             let is_user = doctype.eq_ignore_ascii_case("User");
-            crate::scripts::before_update(
-                &ctx,
-                db.connection(),
-                &registry,
-                &doctype,
-                &name,
-                &mut doc,
-                &user,
-            )
-            .await
-            .map_err(engine_error)?;
             let source = doc.clone();
             let updated =
-                document_service::update(db.connection(), &registry, &doctype, &name, doc, &user)
+                document_service::update(&ctx, db.connection(), &registry, &doctype, &name, doc, &user)
                     .await
                     .map_err(engine_error)?;
-            crate::scripts::after(&ctx, &doctype, "on_update", &updated);
-            crate::scripts::maybe_reload(&ctx, &doctype).await?;
             crate::cache::touch(&ctx, &doctype, &name);
             crate::realtime::publish(&ctx, "update", &doctype, &name, Some(&updated.as_json()));
             if is_user {
@@ -601,24 +582,11 @@ async fn call(
                 return Err(missing("fieldname"));
             }
             let is_user = doctype.eq_ignore_ascii_case("User");
-            crate::scripts::before_update(
-                &ctx,
-                db.connection(),
-                &registry,
-                doctype,
-                name,
-                &mut patch,
-                &user,
-            )
-            .await
-            .map_err(engine_error)?;
             let source = patch.clone();
             let updated =
-                document_service::update(db.connection(), &registry, doctype, name, patch, &user)
+                document_service::update(&ctx, db.connection(), &registry, doctype, name, patch, &user)
                     .await
                     .map_err(engine_error)?;
-            crate::scripts::after(&ctx, doctype, "on_update", &updated);
-            crate::scripts::maybe_reload(&ctx, doctype).await?;
             crate::cache::touch(&ctx, doctype, name);
             crate::realtime::publish(&ctx, "update", doctype, name, Some(&updated.as_json()));
             if is_user {
@@ -636,16 +604,9 @@ async fn call(
                 crate::users_sync::guard_delete(name, &user.email)?;
             }
             let blob = crate::controllers::files::blob_url(&ctx, doctype, name).await;
-            if let Ok(mut existing) =
-                document_service::get(db.connection(), &registry, doctype, name, &user).await
-            {
-                crate::scripts::before(&ctx, doctype, "on_trash", &mut existing)
-                    .map_err(engine_error)?;
-            }
-            document_service::delete(db.connection(), &registry, doctype, name, &user)
+            document_service::delete(&ctx, db.connection(), &registry, doctype, name, &user)
                 .await
                 .map_err(engine_error)?;
-            crate::scripts::maybe_reload(&ctx, doctype).await?;
             crate::cache::touch(&ctx, doctype, name);
             crate::realtime::publish(&ctx, "delete", doctype, name, None);
             if let Some(url) = blob {
@@ -664,7 +625,7 @@ async fn call(
                 .or_else(|| args.str("name"))
                 .ok_or_else(|| missing("file_name"))?;
             let blob = crate::controllers::files::blob_url(&ctx, "File", name).await;
-            document_service::delete(db.connection(), &registry, "File", name, &user)
+            document_service::delete(&ctx, db.connection(), &registry, "File", name, &user)
                 .await
                 .map_err(engine_error)?;
             if let Some(url) = blob {
@@ -678,29 +639,13 @@ async fn call(
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
             let name = args.str("name").ok_or_else(|| missing("name"))?;
             let submit = method.ends_with("submit");
-            let event = if submit {
-                "before_submit"
-            } else {
-                "before_cancel"
-            };
-            if let Ok(mut existing) =
-                document_service::get(db.connection(), &registry, doctype, name, &user).await
-            {
-                crate::scripts::before(&ctx, doctype, event, &mut existing)
-                    .map_err(engine_error)?;
-            }
+
             let doc = if submit {
-                document_service::submit(db.connection(), &registry, doctype, name, &user).await
+                document_service::submit(&ctx, db.connection(), &registry, doctype, name, &user).await
             } else {
-                document_service::cancel(db.connection(), &registry, doctype, name, &user).await
+                document_service::cancel(&ctx, db.connection(), &registry, doctype, name, &user).await
             }
             .map_err(engine_error)?;
-            crate::scripts::after(
-                &ctx,
-                doctype,
-                if submit { "on_submit" } else { "on_cancel" },
-                &doc,
-            );
             crate::cache::touch(&ctx, doctype, name);
             crate::realtime::publish(
                 &ctx,
@@ -1051,16 +996,11 @@ async fn call(
                 )
                 .await
                 .map_err(engine_error)?;
-                crate::scripts::before(&ctx, &doctype, "before_insert", &mut doc)
-                    .map_err(engine_error)?;
-                crate::scripts::before(&ctx, &doctype, "before_save", &mut doc)
-                    .map_err(engine_error)?;
                 let source = doc.clone();
                 let created =
-                    document_service::create(db.connection(), &registry, &doctype, doc, &user)
+                    document_service::create(&ctx, db.connection(), &registry, &doctype, doc, &user)
                         .await
                         .map_err(engine_error)?;
-                crate::scripts::after(&ctx, &doctype, "after_insert", &created);
                 if is_user {
                     let mut merged = created.clone();
                     if let Some(password) = source.get_str("new_password") {
@@ -1071,23 +1011,11 @@ async fn call(
                 created
             } else {
                 let name = original_name.clone().ok_or_else(|| missing("name"))?;
-                crate::scripts::before_update(
-                    &ctx,
-                    db.connection(),
-                    &registry,
-                    &doctype,
-                    &name,
-                    &mut doc,
-                    &user,
-                )
-                .await
-                .map_err(engine_error)?;
                 let source = doc.clone();
                 let updated =
-                    document_service::update(db.connection(), &registry, &doctype, &name, doc, &user)
+                    document_service::update(&ctx, db.connection(), &registry, &doctype, &name, doc, &user)
                         .await
                         .map_err(engine_error)?;
-                crate::scripts::after(&ctx, &doctype, "on_update", &updated);
                 if is_user {
                     crate::users_sync::finish_update(&ctx, &name, &source).await?;
                 }
@@ -1097,20 +1025,19 @@ async fn call(
             let final_doc = match action.as_str() {
                 "Submit" => {
                     let name = saved.name().unwrap_or_default().to_string();
-                    document_service::submit(db.connection(), &registry, &doctype, &name, &user)
+                    document_service::submit(&ctx, db.connection(), &registry, &doctype, &name, &user)
                         .await
                         .map_err(engine_error)?
                 }
                 "Cancel" => {
                     let name = saved.name().unwrap_or_default().to_string();
-                    document_service::cancel(db.connection(), &registry, &doctype, &name, &user)
+                    document_service::cancel(&ctx, db.connection(), &registry, &doctype, &name, &user)
                         .await
                         .map_err(engine_error)?
                 }
                 _ => saved,
             };
 
-            crate::scripts::maybe_reload(&ctx, &doctype).await?;
             let docname = final_doc.name().unwrap_or_default().to_string();
             crate::cache::touch(&ctx, &doctype, &docname);
             crate::realtime::publish(
@@ -1142,7 +1069,7 @@ async fn call(
             let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
             let name = args.str("name").ok_or_else(|| missing("name"))?;
             let cancelled =
-                document_service::cancel(db.connection(), &registry, doctype, name, &user)
+                document_service::cancel(&ctx, db.connection(), &registry, doctype, name, &user)
                     .await
                     .map_err(engine_error)?;
             let info = crate::comments::docinfo(db.connection(), &registry, &user, doctype, name)
@@ -1201,7 +1128,7 @@ async fn call(
                     "reference_name": name,
                 }));
                 let saved =
-                    document_service::create(db.connection(), &registry, "ToDo", todo, &user)
+                    document_service::create(&ctx, db.connection(), &registry, "ToDo", todo, &user)
                         .await
                         .map_err(engine_error)?;
                 if let Some(todo_name) = saved.name() {
@@ -1223,7 +1150,7 @@ async fn call(
                 .await
                 .map_err(engine_error)?;
                 let _ =
-                    document_service::create(db.connection(), &registry, "Comment", note, &user)
+                    document_service::create(&ctx, db.connection(), &registry, "Comment", note, &user)
                         .await;
                 let subject = format!("Assignment: {doctype} {name}");
                 crate::mail::notify(
@@ -1273,7 +1200,7 @@ async fn call(
                     continue;
                 }
                 if let Some(todo_name) = row.get("name").and_then(|v| v.as_str()) {
-                    document_service::delete(db.connection(), &registry, "ToDo", todo_name, &user)
+                    document_service::delete(&ctx, db.connection(), &registry, "ToDo", todo_name, &user)
                         .await
                         .map_err(engine_error)?;
                     removed.push(JsonValue::String(todo_name.to_string()));
@@ -1303,7 +1230,7 @@ async fn call(
                 "document_type": doctype,
                 "document_name": name,
             }));
-            document_service::create(db.connection(), &registry, "Tag Link", link, &user)
+            document_service::create(&ctx, db.connection(), &registry, "Tag Link", link, &user)
                 .await
                 .map_err(engine_error)?;
             let tags = crate::comments::docinfo(db.connection(), &registry, &user, &doctype, &name)
@@ -1341,7 +1268,7 @@ async fn call(
                     .map_err(engine_error)?;
             for row in rows {
                 if let Some(link_name) = row.get("name").and_then(|v| v.as_str()) {
-                    document_service::delete(
+                    document_service::delete(&ctx, 
                         db.connection(),
                         &registry,
                         "Tag Link",
@@ -1491,7 +1418,7 @@ async fn call(
                 "filters": filters.to_string(),
             }));
             let saved =
-                document_service::create(db.connection(), &registry, "List Filter", doc, &user)
+                document_service::create(&ctx, db.connection(), &registry, "List Filter", doc, &user)
                     .await
                     .map_err(engine_error)?;
             message(saved.as_json())
@@ -1507,7 +1434,7 @@ async fn call(
             document_service::get(db.connection(), &registry, "List Filter", &name, &user)
                 .await
                 .map_err(engine_error)?;
-            document_service::delete(db.connection(), &registry, "List Filter", &name, &user)
+            document_service::delete(&ctx, db.connection(), &registry, "List Filter", &name, &user)
                 .await
                 .map_err(engine_error)?;
             message(json!({"name": name, "deleted": true}))
@@ -1633,12 +1560,9 @@ async fn call(
                         &mut doc,
                     )
                     .await?;
-                    crate::scripts::before(&ctx, &doctype, "before_insert", &mut doc)?;
-                    crate::scripts::before(&ctx, &doctype, "before_save", &mut doc)?;
                     let created =
-                        document_service::create(db.connection(), &registry, &doctype, doc, &user)
+                        document_service::create(&ctx, db.connection(), &registry, &doctype, doc, &user)
                             .await?;
-                    crate::scripts::after(&ctx, &doctype, "after_insert", &created);
                     crate::cache::touch(
                         &ctx,
                         &doctype,
@@ -1725,7 +1649,7 @@ async fn call(
             for name in &names {
                 let mut patch = Document::new();
                 patch.set(&fieldname, value.clone());
-                match document_service::update(
+                match document_service::update(&ctx, 
                     db.connection(),
                     &registry,
                     &doctype,

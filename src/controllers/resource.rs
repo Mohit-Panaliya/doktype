@@ -86,14 +86,10 @@ async fn create_doc(
     crate::comments::prepare_create(db.connection(), &registry, &user, &doctype, &mut doc)
         .await
         .map_err(engine_error)?;
-    crate::scripts::before(&ctx, &doctype, "before_insert", &mut doc).map_err(engine_error)?;
-    crate::scripts::before(&ctx, &doctype, "before_save", &mut doc).map_err(engine_error)?;
     let source = doc.clone();
-    let doc = document_service::create(db.connection(), &registry, &doctype, doc, &user)
+    let doc = document_service::create(&ctx, db.connection(), &registry, &doctype, doc, &user)
         .await
         .map_err(engine_error)?;
-    crate::scripts::after(&ctx, &doctype, "after_insert", &doc);
-    crate::scripts::maybe_reload(&ctx, &doctype).await?;
     crate::cache::touch(&ctx, &doctype, doc.get_str("name").unwrap_or_default());
     crate::realtime::publish(
         &ctx,
@@ -119,28 +115,15 @@ async fn update_doc(
     State(ctx): State<AppContext>,
     auth: authz::Authenticated,
     Path((doctype, name)): Path<(String, String)>,
-    Json(mut doc): Json<Document>,
+    Json(doc): Json<Document>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
     let is_user = doctype.eq_ignore_ascii_case("User");
-    crate::scripts::before_update(
-        &ctx,
-        db.connection(),
-        &registry,
-        &doctype,
-        &name,
-        &mut doc,
-        &user,
-    )
-    .await
-    .map_err(engine_error)?;
     let source = doc.clone();
-    let doc = document_service::update(db.connection(), &registry, &doctype, &name, doc, &user)
+    let doc = document_service::update(&ctx, db.connection(), &registry, &doctype, &name, doc, &user)
         .await
         .map_err(engine_error)?;
-    crate::scripts::after(&ctx, &doctype, "on_update", &doc);
-    crate::scripts::maybe_reload(&ctx, &doctype).await?;
     crate::cache::touch(&ctx, &doctype, &name);
     crate::realtime::publish(&ctx, "update", &doctype, &name, Some(&doc.as_json()));
     if is_user {
@@ -161,15 +144,9 @@ async fn delete_doc(
         crate::users_sync::guard_delete(&name, &user.email)?;
     }
     let blob = crate::controllers::files::blob_url(&ctx, &doctype, &name).await;
-    if let Ok(mut existing) =
-        document_service::get(db.connection(), &registry, &doctype, &name, &user).await
-    {
-        crate::scripts::before(&ctx, &doctype, "on_trash", &mut existing).map_err(engine_error)?;
-    }
-    document_service::delete(db.connection(), &registry, &doctype, &name, &user)
+    document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user)
         .await
         .map_err(engine_error)?;
-    crate::scripts::maybe_reload(&ctx, &doctype).await?;
     crate::cache::touch(&ctx, &doctype, &name);
     crate::realtime::publish(&ctx, "delete", &doctype, &name, None);
     if let Some(url) = blob {
@@ -188,16 +165,9 @@ async fn submit_doc(
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
-    if let Ok(mut existing) =
-        document_service::get(db.connection(), &registry, &doctype, &name, &user).await
-    {
-        crate::scripts::before(&ctx, &doctype, "before_submit", &mut existing)
-            .map_err(engine_error)?;
-    }
-    let doc = document_service::submit(db.connection(), &registry, &doctype, &name, &user)
+    let doc = document_service::submit(&ctx, db.connection(), &registry, &doctype, &name, &user)
         .await
         .map_err(engine_error)?;
-    crate::scripts::after(&ctx, &doctype, "on_submit", &doc);
     crate::cache::touch(&ctx, &doctype, &name);
     crate::realtime::publish(&ctx, "submit", &doctype, &name, Some(&doc.as_json()));
     format::json(json!({ "data": doc }))
@@ -210,16 +180,9 @@ async fn cancel_doc(
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
-    if let Ok(mut existing) =
-        document_service::get(db.connection(), &registry, &doctype, &name, &user).await
-    {
-        crate::scripts::before(&ctx, &doctype, "before_cancel", &mut existing)
-            .map_err(engine_error)?;
-    }
-    let doc = document_service::cancel(db.connection(), &registry, &doctype, &name, &user)
+    let doc = document_service::cancel(&ctx, db.connection(), &registry, &doctype, &name, &user)
         .await
         .map_err(engine_error)?;
-    crate::scripts::after(&ctx, &doctype, "on_cancel", &doc);
     crate::cache::touch(&ctx, &doctype, &name);
     crate::realtime::publish(&ctx, "cancel", &doctype, &name, Some(&doc.as_json()));
     format::json(json!({ "data": doc }))
@@ -232,7 +195,7 @@ async fn amend_doc(
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
-    let doc = document_service::amend(db.connection(), &registry, &doctype, &name, &user)
+    let doc = document_service::amend(&ctx, db.connection(), &registry, &doctype, &name, &user)
         .await
         .map_err(engine_error)?;
     crate::cache::touch(&ctx, &doctype, doc.get_str("name").unwrap_or(&name));

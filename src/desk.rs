@@ -17,6 +17,8 @@ use loco_rs::prelude::*;
 use minijinja::value::{Kwargs, Value as JinjaValue};
 use serde_json::{json, Value as Json};
 
+use include_dir::{include_dir, Dir};
+
 use crate::doctype::DocType;
 use crate::{authz, shared};
 
@@ -36,6 +38,22 @@ const APP_INCLUDE_ICONS: &[&str] = &[
     "/assets/frappe/icons/desktop_icons/alphabets.svg",
     "/assets/frappe/icons/module-icons.svg",
 ];
+
+/// Built Desk bundles, embedded so the single binary serves `/desk` with no
+/// checkout on disk (the `DOKTYPE_DESK_ROOT` override below still wins when
+/// set, for live-editing the vendored tree without a rebuild).
+static DESK_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/desk/sites/assets");
+static DESK_INDEX: &str =
+    include_str!("../desk/apps/frappe/frappe/www/desk.html");
+static DESK_SPLASH: &str =
+    include_str!("../desk/apps/frappe/frappe/templates/includes/splash_screen.html");
+static DESK_GA: &str = include_str!(
+    "../desk/apps/frappe/frappe/templates/includes/app_analytics/google_analytics.html"
+);
+
+fn desk_root_overridden() -> bool {
+    std::env::var("DOKTYPE_DESK_ROOT").is_ok()
+}
 
 fn desk_root() -> PathBuf {
     std::env::var("DOKTYPE_DESK_ROOT")
@@ -58,9 +76,16 @@ fn assets_root() -> PathBuf {
 
 /// `assets.json` maps bundle keys (`desk.bundle.js`) to hashed URLs.
 fn assets_json() -> BTreeMap<String, String> {
-    std::fs::read_to_string(assets_root().join("assets.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
+    if desk_root_overridden() {
+        return std::fs::read_to_string(assets_root().join("assets.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+    }
+    DESK_ASSETS
+        .get_file("assets.json")
+        .and_then(|file| file.contents_utf8())
+        .and_then(|text| serde_json::from_str(text).ok())
         .unwrap_or_default()
 }
 
@@ -121,7 +146,20 @@ fn orjson_dumps(value: JinjaValue, _kwargs: Kwargs) -> Result<JinjaValue, miniji
 fn render_page(boot: Json, csrf: &str) -> Result<String> {
     let assets = assets_json();
     let mut env = minijinja::Environment::new();
-    env.set_loader(minijinja::path_loader(package_root()));
+    if desk_root_overridden() {
+        env.set_loader(minijinja::path_loader(package_root()));
+    } else {
+        env.set_loader(|name: &str| -> Result<Option<String>, minijinja::Error> {
+            Ok(match name {
+                "www/desk.html" => Some(DESK_INDEX.to_string()),
+                "templates/includes/splash_screen.html" => Some(DESK_SPLASH.to_string()),
+                "templates/includes/app_analytics/google_analytics.html" => {
+                    Some(DESK_GA.to_string())
+                }
+                _ => None,
+            })
+        });
+    }
     env.set_auto_escape_callback(|name| {
         if name.ends_with(".html") {
             minijinja::AutoEscape::Html
@@ -719,9 +757,17 @@ async fn asset(axum::extract::Path(path): axum::extract::Path<String>) -> Result
     if path.split('/').any(|part| part == ".." || part.is_empty()) {
         return Err(Error::NotFound);
     }
-    let file = assets_root().join(&path);
-    let bytes = tokio::fs::read(&file).await.map_err(|_| Error::NotFound)?;
-    let mime = mime_guess::from_path(&file).first_or_octet_stream();
+    let (bytes, mime_source) = if desk_root_overridden() {
+        let file = assets_root().join(&path);
+        let bytes = tokio::fs::read(&file).await.map_err(|_| Error::NotFound)?;
+        (bytes, file)
+    } else {
+        match DESK_ASSETS.get_file(&path) {
+            Some(file) => (file.contents().to_vec(), PathBuf::from(&path)),
+            None => return Err(Error::NotFound),
+        }
+    };
+    let mime = mime_guess::from_path(&mime_source).first_or_octet_stream();
     let cache = if path.starts_with("frappe/dist/") {
         "public, max-age=31536000, immutable"
     } else {

@@ -317,7 +317,7 @@ pub async fn import_bundle(
                         let existing_name = found_name.expect("update implies existing");
                         doc.insert("name".to_string(), json!(existing_name));
                         let document = Document::from_value(Json::Object(doc));
-                        document_service::update(
+                        document_service::update(ctx, 
                             db.connection(),
                             &registry,
                             "Server Script",
@@ -328,7 +328,7 @@ pub async fn import_bundle(
                         .await
                     } else {
                         let document = Document::from_value(Json::Object(doc));
-                        document_service::create(
+                        document_service::create(ctx, 
                             db.connection(),
                             &registry,
                             "Server Script",

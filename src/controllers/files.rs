@@ -302,7 +302,7 @@ async fn upload(
     }
 
     let created =
-        match document_service::create(db.connection(), &registry, "File", doc, &user).await {
+        match document_service::create(&ctx, db.connection(), &registry, "File", doc, &user).await {
             Ok(created) => created,
             Err(err) => {
                 let _ = tokio::fs::remove_file(&path).await;
@@ -345,7 +345,7 @@ pub async fn store_private_file(
             .first_or_octet_stream()
             .to_string()),
     );
-    if let Err(err) = document_service::create(db.connection(), &registry, "File", doc, user).await
+    if let Err(err) = document_service::create(&ctx, db.connection(), &registry, "File", doc, user).await
     {
         let _ = tokio::fs::remove_file(&path).await;
         return Err(engine_error(err));

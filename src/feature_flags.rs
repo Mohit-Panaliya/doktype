@@ -182,7 +182,7 @@ pub async fn set_flag(
             .unwrap_or_default()
             .to_string();
         doc["name"] = json!(existing_name);
-        document_service::update(
+        document_service::update(ctx, 
             db.connection(),
             &registry,
             "Feature Flag",
@@ -193,7 +193,7 @@ pub async fn set_flag(
         .await
         .map_err(|err| err.to_string())?;
     } else {
-        document_service::create(
+        document_service::create(ctx, 
             db.connection(),
             &registry,
             "Feature Flag",
