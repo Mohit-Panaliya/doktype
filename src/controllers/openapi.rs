@@ -2,7 +2,7 @@ use axum::body::Body;
 use axum::http::{header, StatusCode};
 use loco_rs::prelude::*;
 
-use crate::{authz, openapi, shared};
+use crate::{authz, openapi};
 
 /// `GET /openapi.json` — the OpenAPI 3.1 document generated live from the
 /// DocType registry. Authenticated like the rest of the API.
@@ -11,7 +11,7 @@ async fn spec(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let _user = authz::user_context(&ctx, &auth).await?;
-    let registry = shared::registry(&ctx)?;
+    let registry = crate::initializers::doctype::ensure_registry(&ctx).await?;
     format::json(openapi::build_spec(&registry))
 }
 
@@ -22,7 +22,7 @@ async fn ts_client(
     State(ctx): State<AppContext>,
 ) -> Result<Response> {
     let _user = authz::user_context(&ctx, &auth).await?;
-    let registry = shared::registry(&ctx)?;
+    let registry = crate::initializers::doctype::ensure_registry(&ctx).await?;
     let ts = openapi::generate_ts_client(&openapi::build_spec(&registry));
     Response::builder()
         .status(StatusCode::OK)

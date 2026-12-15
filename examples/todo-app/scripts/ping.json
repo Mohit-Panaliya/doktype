@@ -1,0 +1,8 @@
+{
+  "script_type": "API",
+  "reference_doctype": "",
+  "doctype_event": "",
+  "method_name": "todo.ping",
+  "script": "function run(args) { return { pong: true, args: args || {} }; }",
+  "disabled": 0
+}

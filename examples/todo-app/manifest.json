@@ -1,0 +1,9 @@
+{
+  "format": "doktype-bundle",
+  "version": 1,
+  "manifest": {
+    "name": "todo-app",
+    "version": "1.0.0",
+    "description": "Minimal example app: the ToDo DocType plus a ping Server Script. Import with: cargo run task app:import from:examples/todo-app conflict:overwrite — or watch it with: cargo run task app:watch dir:examples/todo-app"
+  }
+}

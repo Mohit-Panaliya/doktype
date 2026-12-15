@@ -4,5 +4,6 @@ pub mod doctype;
 pub mod files;
 pub mod health;
 pub mod method;
+pub mod app_bundle;
 pub mod openapi;
 pub mod resource;

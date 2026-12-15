@@ -1,6 +1,6 @@
 use loco_rs::prelude::*;
 
-use crate::{openapi, shared};
+use crate::openapi;
 
 /// `openapi:export`: write the generated OpenAPI spec (and optionally the
 /// TypeScript client) to files. Run against a booted app context, e.g.
@@ -17,7 +17,7 @@ impl Task for OpenApiExport {
     }
 
     async fn run(&self, app_context: &AppContext, vars: &task::Vars) -> Result<()> {
-        let registry = shared::registry(app_context)?;
+        let registry = crate::initializers::doctype::ensure_registry(app_context).await?;
         let spec = openapi::build_spec(&registry);
 
         let to = vars

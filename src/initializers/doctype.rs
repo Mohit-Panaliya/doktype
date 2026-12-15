@@ -41,49 +41,7 @@ impl Initializer for DocTypeInitializer {
     }
 
     async fn before_run(&self, ctx: &AppContext) -> Result<()> {
-        let turso = shared::turso_db(ctx)?;
-        let conn = turso.connection();
-
-        for statement in BOOTSTRAP_SQL {
-            conn.execute_unprepared(statement)
-                .await
-                .map_err(|err| Error::Message(format!("bootstrap schema: {err}")))?;
-        }
-
-        let mut defs = DocType::load_all(conn)
-            .await
-            .map_err(|err| Error::Message(format!("load DocType metadata: {err}")))?;
-        if defs.is_empty() {
-            defs = seed_doctypes();
-        } else {
-            // Upgrades add built-in DocTypes (User, Role, ...) without
-            // touching any that already exist.
-            for builtin in seed_doctypes() {
-                if !defs.iter().any(|dt| dt.name == builtin.name) {
-                    defs.push(builtin);
-                }
-            }
-        }
-
-        // Register everything first so link/child validation sees the full set.
-        let registry = Arc::new(DocTypeRegistry::new());
-        for dt in &defs {
-            registry.insert(dt.clone());
-        }
-        for dt in &defs {
-            dt.validate()
-                .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
-            dt.validate_refs(&registry)
-                .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
-            dt.ensure_table(&turso)
-                .await
-                .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
-            dt.save_meta(conn)
-                .await
-                .map_err(|err| Error::Message(format!("save DocType {}: {err}", dt.name)))?;
-        }
-        tracing::info!(count = defs.len(), "DocTypes loaded");
-        ctx.shared_store.insert(registry as SharedRegistry);
+        ensure_registry(ctx).await?;
 
         // Resume any column conversion interrupted by a restart.
         crate::schema_migrations::spawn(ctx.clone());
@@ -97,6 +55,61 @@ impl Initializer for DocTypeInitializer {
         crate::scheduler::spawn(ctx.clone());
         Ok(())
     }
+}
+
+/// Load (or seed) every DocType, sync its table, and publish the registry in
+/// the shared store. Idempotent: a no-op returning the existing registry when
+/// one is already published (server boot). Loco *tasks* do not run
+/// initializers, so task code that needs DocType metadata (app bundles,
+/// OpenAPI export, watch mode) calls this first.
+pub async fn ensure_registry(ctx: &AppContext) -> Result<SharedRegistry> {
+    if let Ok(existing) = shared::registry(ctx) {
+        return Ok(existing);
+    }
+    let turso = shared::turso_db(ctx)?;
+    let conn = turso.connection();
+
+    for statement in BOOTSTRAP_SQL {
+        conn.execute_unprepared(statement)
+            .await
+            .map_err(|err| Error::Message(format!("bootstrap schema: {err}")))?;
+    }
+
+    let mut defs = DocType::load_all(conn)
+        .await
+        .map_err(|err| Error::Message(format!("load DocType metadata: {err}")))?;
+    if defs.is_empty() {
+        defs = seed_doctypes();
+    } else {
+        // Upgrades add built-in DocTypes (User, Role, ...) without
+        // touching any that already exist.
+        for builtin in seed_doctypes() {
+            if !defs.iter().any(|dt| dt.name == builtin.name) {
+                defs.push(builtin);
+            }
+        }
+    }
+
+    // Register everything first so link/child validation sees the full set.
+    let registry = Arc::new(DocTypeRegistry::new());
+    for dt in &defs {
+        registry.insert(dt.clone());
+    }
+    for dt in &defs {
+        dt.validate()
+            .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
+        dt.validate_refs(&registry)
+            .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
+        dt.ensure_table(&turso)
+            .await
+            .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
+        dt.save_meta(conn)
+            .await
+            .map_err(|err| Error::Message(format!("save DocType {}: {err}", dt.name)))?;
+    }
+    tracing::info!(count = defs.len(), "DocTypes loaded");
+    ctx.shared_store.insert(registry.clone() as SharedRegistry);
+    Ok(registry)
 }
 
 /// Bootstraps a working administrator on first run. Override the credentials
