@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 18 ✅ · 42 🟡** · **DocField properties 24 ✅ · 32 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 18 ✅ · 42 🟡** · **DocField properties 27 ✅ · 29 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -36,7 +36,7 @@ the last row.
 | `module` (Link) | ✅ | Typed + validated: must name an existing Module Def record (built-in modules seeded at boot; bundle installs auto-create theirs) |
 | `is_submittable` | ✅ | docstatus lifecycle enforced |
 | `istable` | ✅ | Child tables via parent documents |
-| `issingle` | ✅ | `tabSingles` save/get (Desk page is the gap, see compat map) |
+| `issingle` | ✅ | `tabSingles` save/get; Desk list route redirects to the single's form |
 | `editable_grid` | 🟡 | Typed; grid-editing behavior is Desk-side and partial |
 | `quick_entry` | 🟡 | Typed; quick-entry dialog behavior partial |
 | `track_changes` | ✅ | `tabVersion` history + Desk tab |
@@ -119,9 +119,9 @@ the last row.
 | `default` | ✅ | Applied on create |
 | `fetch_from` | ✅ | Applied on save via the source Link field (overwrite unless `fetch_if_empty`); `validate_link_and_fetch` API shipped |
 | `fetch_if_empty` | ✅ | Typed; gates fetch_from overwrite vs fill-if-empty |
-| `depends_on` | 🟡 | Typed; Desk conditional rendering partial, no server enforcement |
-| `mandatory_depends_on` | 🟡 | Typed; parsed only |
-| `read_only_depends_on` | 🟡 | Extra-preserved |
+| `depends_on` | ✅ | Typed; evaluated in the Desk with a safe expression parser (doc/parent refs, comparisons, `&&`/`||`/`!`/`eval:`; `fn:`/function calls unsupported → visible). Server does not enforce — Frappe parity (client-side only) |
+| `mandatory_depends_on` | ✅ | Typed; Desk form treats the field as mandatory when the expression is true and blocks save. Server stays reqd-only — Frappe parity (`_get_missing_mandatory_fields` checks `reqd == 1` only) |
+| `read_only_depends_on` | ✅ | Extra-preserved + Desk-evaluated: field renders read-only in the form while the expression is true |
 | `hidden` | ✅ | Typed; excluded from API/Desk rendering |
 | `read_only` | ✅ | Write-rejected on update |
 | `unique` | ✅ | DB unique enforcement on create/update |
