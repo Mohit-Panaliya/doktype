@@ -34,14 +34,19 @@ const filterValue = ref('')
 const activeFilters = ref<string[][]>([])
 const savedFilters = ref<SavedFilter[]>([])
 const savingFilter = ref(false)
-const viewMode = ref<'list' | 'kanban' | 'calendar'>(
-  route.query.view === 'kanban' ? 'kanban' : route.query.view === 'calendar' ? 'calendar' : 'list',
+const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt'>(
+  route.query.view === 'kanban' || route.query.view === 'calendar' || route.query.view === 'gantt'
+    ? (route.query.view as 'kanban' | 'calendar' | 'gantt')
+    : 'list',
 )
 const kanbanField = ref('')
 const dragName = ref<string | null>(null)
 const dragOverCol = ref('')
 const calField = ref('')
 const calCursor = ref(new Date())
+const ganttCursor = ref(new Date())
+const ganttStartField = ref('')
+const ganttEndField = ref('')
 
 const doctypeParam = computed(() => props.doctype)
 
@@ -220,6 +225,107 @@ watch([calCursor, calField], () => {
   }
 })
 
+const ganttStart = computed(() => {
+  const valid = calFieldOptions.value.map((o) => o.value)
+  if (ganttStartField.value && valid.includes(ganttStartField.value)) return ganttStartField.value
+  const dates = (docType.value?.fields ?? []).filter(
+    (f) => f.fieldtype === 'Date' || f.fieldtype === 'Datetime',
+  )
+  const preferred =
+    dates.find((f) => /start|from|begin/i.test(f.fieldname)) ??
+    dates.find((f) => /date|due/i.test(f.fieldname)) ??
+    dates[0]
+  return preferred?.fieldname ?? 'creation'
+})
+
+const ganttEndOptions = computed(() => {
+  const dates = (docType.value?.fields ?? [])
+    .filter((f) => f.fieldtype === 'Date' || f.fieldtype === 'Datetime')
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname }))
+  return [...dates, { label: '(point)', value: '__none' }]
+})
+
+const ganttEnd = computed(() => {
+  if (ganttEndField.value === '__none') return ''
+  const valid = ganttEndOptions.value.map((o) => o.value)
+  if (ganttEndField.value && valid.includes(ganttEndField.value) && ganttEndField.value !== ganttStart.value) {
+    return ganttEndField.value
+  }
+  const dates = (docType.value?.fields ?? []).filter(
+    (f) =>
+      (f.fieldtype === 'Date' || f.fieldtype === 'Datetime') && f.fieldname !== ganttStart.value,
+  )
+  const preferred = dates.find((f) => /end|until/i.test(f.fieldname) || /(^|_)to($|_)/.test(f.fieldname))
+  return preferred?.fieldname ?? ''
+})
+
+function parseDay(v: unknown): number | null {
+  const s = v == null ? '' : String(v).slice(0, 10)
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return null
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+}
+
+const ganttWindow = computed(() => {
+  const y = ganttCursor.value.getFullYear()
+  const m = ganttCursor.value.getMonth()
+  const winStart = Date.UTC(y, m, 1)
+  const winEnd = Date.UTC(y, m + 1, 0)
+  const totalDays = Math.round((winEnd - winStart) / 86400000) + 1
+  return { winStart, winEnd, totalDays }
+})
+
+const ganttTitle = computed(() =>
+  ganttCursor.value.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+)
+
+const ganttBars = computed(() => {
+  const { winStart, winEnd, totalDays } = ganttWindow.value
+  const bars: { row: Doc; label: string; leftPct: number; widthPct: number; start: number }[] = []
+  for (const row of rows.value) {
+    const s = parseDay(row[ganttStart.value])
+    if (s == null) continue
+    let e = ganttEnd.value ? parseDay(row[ganttEnd.value]) : null
+    if (e == null || e < s) e = s
+    if (e < winStart || s > winEnd) continue
+    const visStart = Math.max(s, winStart)
+    const visEnd = Math.min(e, winEnd)
+    bars.push({
+      row,
+      label: cellText(row, titleField.value),
+      leftPct: ((visStart - winStart) / 86400000 / totalDays) * 100,
+      widthPct: (((visEnd - visStart) / 86400000 + 1) / totalDays) * 100,
+      start: s,
+    })
+  }
+  bars.sort((a, b) => a.start - b.start || a.label.localeCompare(b.label))
+  return bars
+})
+
+function ganttNav(months: number) {
+  const d = new Date(ganttCursor.value)
+  d.setMonth(d.getMonth() + months)
+  ganttCursor.value = d
+}
+
+function ganttGoToday() {
+  ganttCursor.value = new Date()
+}
+
+watch(ganttCursor, () => {
+  if (viewMode.value === 'gantt') {
+    page.value = 0
+    void load()
+  }
+})
+
+watch(ganttStartField, () => {
+  if (viewMode.value === 'gantt') {
+    page.value = 0
+    void load()
+  }
+})
+
 void headerLabel
 
 const hasDocstatusColumn = computed(() => displayColumns.value.some((c) => c.fieldname === 'docstatus'))
@@ -332,6 +438,21 @@ async function load() {
     void loadSavedFilters()
     const wide = viewMode.value !== 'list'
     let listFilters = filtersFor(query.value.trim())
+    let orderBy = 'modified desc'
+    if (viewMode.value === 'gantt') {
+      const gf = ganttStart.value
+      const f = (docType.value?.fields ?? []).find((x) => x.fieldname === gf)
+      const y = ganttCursor.value.getFullYear()
+      const m = ganttCursor.value.getMonth()
+      const winEndDate = new Date(y, m + 1, 0)
+      const endBound =
+        f?.fieldtype === 'Datetime' || gf === 'creation'
+          ? `${calKey(winEndDate)} 23:59:59`
+          : calKey(winEndDate)
+      const base = Array.isArray(listFilters) ? listFilters : []
+      listFilters = [...base, [gf, '<=', endBound]]
+      orderBy = `${gf} desc`
+    }
     if (viewMode.value === 'calendar') {
       const cells = calCells.value
       const gf = calGroupField.value
@@ -344,7 +465,7 @@ async function load() {
     const data = await listDocs(name, {
       limit_start: wide ? 0 : page.value * PAGE_SIZE,
       limit_page_length: wide ? 500 : PAGE_SIZE,
-      order_by: 'modified desc',
+      order_by: orderBy,
       filters: listFilters,
     })
     rows.value = data
@@ -561,6 +682,7 @@ onMounted(load)
         <Button theme="gray" :variant="viewMode === 'list' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list" label="List" @click="viewMode = 'list'" />
         <Button theme="gray" :variant="viewMode === 'kanban' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-layout-grid" label="Kanban" @click="viewMode = 'kanban'" />
         <Button theme="gray" :variant="viewMode === 'calendar' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-calendar" label="Calendar" @click="viewMode = 'calendar'" />
+        <Button theme="gray" :variant="viewMode === 'gantt' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-chart-gantt" label="Gantt" @click="viewMode = 'gantt'" />
         <Button
           theme="gray"
           variant="subtle"
@@ -768,6 +890,61 @@ onMounted(load)
                 @click="openRow(row)"
               >{{ cellText(row, titleField) }}</button>
             </div>
+          </div>
+        </div>
+
+        <div v-else-if="viewMode === 'gantt'">
+          <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
+            <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" label="Previous" @click="ganttNav(-1)" />
+            <Button theme="gray" variant="subtle" size="sm" label="Today" @click="ganttGoToday" />
+            <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" label="Next" @click="ganttNav(1)" />
+            <span class="text-sm font-semibold text-ink-gray-8">{{ ganttTitle }}</span>
+            <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
+            <span class="text-sm font-medium text-ink-gray-5">Start</span>
+            <div class="min-w-[140px]">
+              <Select v-model="ganttStartField" size="sm" :options="calFieldOptions" :placeholder="ganttStart === 'creation' ? 'Creation' : (labelFor(ganttStart) || ganttStart)" />
+            </div>
+            <span class="text-sm font-medium text-ink-gray-5">End</span>
+            <div class="min-w-[130px]">
+              <Select v-model="ganttEndField" size="sm" :options="ganttEndOptions" :placeholder="ganttEnd ? (labelFor(ganttEnd) || ganttEnd) : '(point)'" />
+            </div>
+          </div>
+          <div class="flex items-center gap-2 px-3 pt-2 text-[10px] tabular-nums text-ink-gray-5">
+            <span class="w-40 shrink-0">&nbsp;</span>
+            <span class="relative flex-1">
+              <span
+                v-for="d in ganttWindow.totalDays"
+                :key="d"
+                class="absolute -translate-x-1/2"
+                :style="{ left: `${(((d - 1) + 0.5) / ganttWindow.totalDays) * 100}%` }"
+              >{{ d }}</span>
+              <span class="invisible">{{ ganttWindow.totalDays }}</span>
+            </span>
+          </div>
+          <div class="px-3 pb-3 pt-1">
+            <div
+              v-for="bar in ganttBars"
+              :key="String(bar.row.name)"
+              class="flex items-center gap-2 py-0.5"
+            >
+              <button
+                type="button"
+                class="w-40 shrink-0 truncate text-left text-xs font-medium text-ink-gray-8 hover:underline"
+                @click="openRow(bar.row)"
+              >{{ bar.label }}</button>
+              <div class="relative h-5 flex-1">
+                <button
+                  type="button"
+                  class="absolute top-0 flex h-5 items-center truncate rounded-4 bg-ink-gray-7 px-1.5 text-[10px] font-medium text-white hover:bg-ink-gray-8"
+                  :style="{ left: `${bar.leftPct}%`, width: `${Math.max(bar.widthPct, 1.5)}%` }"
+                  :title="`${bar.label} · ${String(bar.row[ganttStart] ?? '').slice(0, 10)}${ganttEnd && bar.row[ganttEnd] ? ' → ' + String(bar.row[ganttEnd]).slice(0, 10) : ''}`"
+                  @click="openRow(bar.row)"
+                >{{ bar.label }}</button>
+              </div>
+            </div>
+            <p v-if="ganttBars.length === 0" class="py-8 text-center text-sm text-ink-gray-5">
+              No records with a {{ ganttStart === 'creation' ? 'creation date' : 'start date' }} in {{ ganttTitle }}.
+            </p>
           </div>
         </div>
 
