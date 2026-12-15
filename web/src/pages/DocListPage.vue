@@ -34,10 +34,14 @@ const filterValue = ref('')
 const activeFilters = ref<string[][]>([])
 const savedFilters = ref<SavedFilter[]>([])
 const savingFilter = ref(false)
-const viewMode = ref<'list' | 'kanban'>(route.query.view === 'kanban' ? 'kanban' : 'list')
+const viewMode = ref<'list' | 'kanban' | 'calendar'>(
+  route.query.view === 'kanban' ? 'kanban' : route.query.view === 'calendar' ? 'calendar' : 'list',
+)
 const kanbanField = ref('')
 const dragName = ref<string | null>(null)
 const dragOverCol = ref('')
+const calField = ref('')
+const calCursor = ref(new Date())
 
 const doctypeParam = computed(() => props.doctype)
 
@@ -146,6 +150,74 @@ async function onColumnDrop(colValue: string) {
 watch(viewMode, () => {
   page.value = 0
   void load()
+})
+
+const calFieldOptions = computed(() => {
+  const dates = (docType.value?.fields ?? [])
+    .filter((f) => f.fieldtype === 'Date' || f.fieldtype === 'Datetime')
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname }))
+  return [...dates, { label: 'Creation', value: 'creation' }]
+})
+
+const calGroupField = computed(() => {
+  const valid = calFieldOptions.value.map((o) => o.value)
+  if (calField.value && valid.includes(calField.value)) return calField.value
+  const dates = (docType.value?.fields ?? []).filter(
+    (f) => f.fieldtype === 'Date' || f.fieldtype === 'Datetime',
+  )
+  const preferred =
+    dates.find((f) => /date|due|event|start|posting|schedule/i.test(f.fieldname)) ?? dates[0]
+  return preferred?.fieldname ?? 'creation'
+})
+
+function calKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function rowDateKey(r: Doc): string {
+  const v = r[calGroupField.value]
+  return v == null ? '' : String(v).slice(0, 10)
+}
+
+const calCells = computed(() => {
+  const y = calCursor.value.getFullYear()
+  const m = calCursor.value.getMonth()
+  const first = new Date(y, m, 1)
+  const offset = (first.getDay() + 6) % 7 // Monday-start weeks
+  const start = new Date(y, m, 1 - offset)
+  const today = calKey(new Date())
+  return Array.from({ length: 42 }, (_, i) => {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+    const key = calKey(d)
+    return {
+      key,
+      day: d.getDate(),
+      inMonth: d.getMonth() === m,
+      isToday: key === today,
+      docs: rows.value.filter((r) => rowDateKey(r) === key),
+    }
+  })
+})
+
+const calTitle = computed(() =>
+  calCursor.value.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+)
+
+function calNav(months: number) {
+  const d = new Date(calCursor.value)
+  d.setMonth(d.getMonth() + months)
+  calCursor.value = d
+}
+
+function calGoToday() {
+  calCursor.value = new Date()
+}
+
+watch([calCursor, calField], () => {
+  if (viewMode.value === 'calendar') {
+    page.value = 0
+    void load()
+  }
 })
 
 void headerLabel
@@ -258,12 +330,22 @@ async function load() {
       docType.value = await ensureLoaded(name)
     }
     void loadSavedFilters()
-    const kanban = viewMode.value === 'kanban'
+    const wide = viewMode.value !== 'list'
+    let listFilters = filtersFor(query.value.trim())
+    if (viewMode.value === 'calendar') {
+      const cells = calCells.value
+      const gf = calGroupField.value
+      const f = (docType.value?.fields ?? []).find((x) => x.fieldname === gf)
+      const endBound =
+        f?.fieldtype === 'Datetime' || gf === 'creation' ? `${cells[41].key} 23:59:59` : cells[41].key
+      const base = Array.isArray(listFilters) ? listFilters : []
+      listFilters = [...base, [gf, '>=', cells[0].key], [gf, '<=', endBound]]
+    }
     const data = await listDocs(name, {
-      limit_start: kanban ? 0 : page.value * PAGE_SIZE,
-      limit_page_length: kanban ? 500 : PAGE_SIZE,
+      limit_start: wide ? 0 : page.value * PAGE_SIZE,
+      limit_page_length: wide ? 500 : PAGE_SIZE,
       order_by: 'modified desc',
-      filters: filtersFor(query.value.trim()),
+      filters: listFilters,
     })
     rows.value = data
     selected.value = {}
@@ -478,6 +560,7 @@ onMounted(load)
         </div>
         <Button theme="gray" :variant="viewMode === 'list' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list" label="List" @click="viewMode = 'list'" />
         <Button theme="gray" :variant="viewMode === 'kanban' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-layout-grid" label="Kanban" @click="viewMode = 'kanban'" />
+        <Button theme="gray" :variant="viewMode === 'calendar' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-calendar" label="Calendar" @click="viewMode = 'calendar'" />
         <Button
           theme="gray"
           variant="subtle"
@@ -644,6 +727,46 @@ onMounted(load)
                 </button>
                 <p v-if="col.docs.length === 0" class="px-1 py-2 text-center text-xs text-ink-gray-5">No records</p>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="viewMode === 'calendar'">
+          <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
+            <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" label="Previous" @click="calNav(-1)" />
+            <Button theme="gray" variant="subtle" size="sm" label="Today" @click="calGoToday" />
+            <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" label="Next" @click="calNav(1)" />
+            <span class="text-sm font-semibold text-ink-gray-8">{{ calTitle }}</span>
+            <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
+            <span class="text-sm font-medium text-ink-gray-5">Date field</span>
+            <div class="min-w-[160px]">
+              <Select v-model="calField" size="sm" :options="calFieldOptions" :placeholder="calGroupField === 'creation' ? 'Creation' : (labelFor(calGroupField) || calGroupField)" />
+            </div>
+          </div>
+          <div class="grid grid-cols-7 border-b border-outline-gray-1 bg-surface-gray-1 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-gray-6">
+            <div v-for="d in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']" :key="d" class="py-1.5">{{ d }}</div>
+          </div>
+          <div class="grid grid-cols-7">
+            <div
+              v-for="cell in calCells"
+              :key="cell.key"
+              class="min-h-[92px] border-b border-r border-outline-gray-1 p-1.5 last:border-r-0"
+              :class="cell.inMonth ? 'bg-surface-base' : 'bg-surface-gray-1'"
+            >
+              <div class="flex items-center justify-between">
+                <span
+                  class="inline-flex size-5 items-center justify-center rounded-full text-[11px] font-medium"
+                  :class="cell.isToday ? 'bg-ink-gray-9 text-white' : cell.inMonth ? 'text-ink-gray-8' : 'text-ink-gray-4'"
+                >{{ cell.day }}</span>
+                <span v-if="cell.docs.length > 3" class="text-[10px] text-ink-gray-5">+{{ cell.docs.length - 3 }}</span>
+              </div>
+              <button
+                v-for="row in cell.docs.slice(0, 3)"
+                :key="row.name"
+                type="button"
+                class="mt-1 block w-full truncate rounded-4 bg-surface-gray-2 px-1.5 py-0.5 text-left text-[11px] font-medium text-ink-gray-8 hover:bg-surface-gray-3"
+                @click="openRow(row)"
+              >{{ cellText(row, titleField) }}</button>
             </div>
           </div>
         </div>
