@@ -5,7 +5,7 @@ import { Button, Select, TextInput } from '../ui'
 import { paths } from '../router'
 import PageHeader from '../components/PageHeader.vue'
 import StatusPill from '../components/StatusPill.vue'
-import { ApiError, bulkUpdate, deleteFilter, exportCsv, getSavedFilters, importCsv, listDocs, saveFilter, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
+import { ApiError, bulkUpdate, deleteFilter, exportCsv, getSavedFilters, importCsv, listDocs, saveFilter, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
 import { ensureLoaded, flag } from '../store'
 import { docstatusLabel, formatDateTime, formatNumber, isLayoutField, isTableField, NUMERIC_FIELD_TYPES, toText } from '../utils'
 import { toast } from '../toast'
@@ -34,6 +34,10 @@ const filterValue = ref('')
 const activeFilters = ref<string[][]>([])
 const savedFilters = ref<SavedFilter[]>([])
 const savingFilter = ref(false)
+const viewMode = ref<'list' | 'kanban'>(route.query.view === 'kanban' ? 'kanban' : 'list')
+const kanbanField = ref('')
+const dragName = ref<string | null>(null)
+const dragOverCol = ref('')
 
 const doctypeParam = computed(() => props.doctype)
 
@@ -67,6 +71,81 @@ const displayColumns = computed(() => {
     cols.push({ fieldname: f.fieldname, label: f.label || f.fieldname })
   }
   return cols
+})
+
+const kanbanFieldOptions = computed(() => {
+  const opts = (docType.value?.fields ?? [])
+    .filter((f) => f.fieldtype === 'Select')
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname }))
+  return [...opts, { label: 'Docstatus', value: '__docstatus' }]
+})
+
+const kanbanGroupField = computed(() => {
+  const valid = kanbanFieldOptions.value.map((o) => o.value)
+  if (kanbanField.value && valid.includes(kanbanField.value)) return kanbanField.value
+  const selects = (docType.value?.fields ?? []).filter((f) => f.fieldtype === 'Select')
+  const preferred = selects.find((f) => /status|state/i.test(f.fieldname)) ?? selects[0]
+  return preferred?.fieldname ?? '__docstatus'
+})
+
+function kanbanValue(r: Doc): string {
+  const gf = kanbanGroupField.value
+  return gf === '__docstatus' ? String(Number(r.docstatus ?? 0)) : String(r[gf] ?? '')
+}
+
+const kanbanColumns = computed(() => {
+  const gf = kanbanGroupField.value
+  let defs: { value: string; label: string }[] = []
+  if (gf === '__docstatus') {
+    defs = [
+      { value: '0', label: 'Draft' },
+      { value: '1', label: 'Submitted' },
+      { value: '2', label: 'Cancelled' },
+    ]
+  } else {
+    const f = (docType.value?.fields ?? []).find((x) => x.fieldname === gf)
+    defs = (f?.options ?? '').split('\n').map((s) => s.trim()).filter(Boolean)
+      .map((s) => ({ value: s, label: s }))
+  }
+  const cols = defs.map((d) => ({ ...d, docs: rows.value.filter((r) => kanbanValue(r) === d.value) }))
+  const known = new Set(defs.map((d) => d.value))
+  const extra = rows.value.filter((r) => !known.has(kanbanValue(r)))
+  if (extra.length) cols.push({ value: '', label: '(no value)', docs: extra })
+  return cols
+})
+
+function cardLines(r: Doc): { label: string; value: string }[] {
+  return listColumns.value
+    .filter((f) => f.fieldname !== titleField.value && f.fieldname !== kanbanGroupField.value)
+    .slice(0, 2)
+    .map((f) => ({ label: f.label || f.fieldname, value: cellText(r, f.fieldname) }))
+    .filter((l) => l.value && l.value !== '—')
+}
+
+function onCardDragStart(r: Doc) {
+  dragName.value = r.name ? String(r.name) : null
+}
+
+async function onColumnDrop(colValue: string) {
+  const gf = kanbanGroupField.value
+  const name = dragName.value
+  dragName.value = null
+  dragOverCol.value = ''
+  if (!name || gf === '__docstatus') return
+  const row = rows.value.find((r) => String(r.name) === name)
+  if (!row || String(row[gf] ?? '') === colValue) return
+  try {
+    await updateDoc(doctypeParam.value, name, { [gf]: colValue })
+    toast.success(`${name} moved to ${colValue || '(no value)'}`)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not move card')
+  }
+  await load()
+}
+
+watch(viewMode, () => {
+  page.value = 0
+  void load()
 })
 
 void headerLabel
@@ -179,9 +258,10 @@ async function load() {
       docType.value = await ensureLoaded(name)
     }
     void loadSavedFilters()
+    const kanban = viewMode.value === 'kanban'
     const data = await listDocs(name, {
-      limit_start: page.value * PAGE_SIZE,
-      limit_page_length: PAGE_SIZE,
+      limit_start: kanban ? 0 : page.value * PAGE_SIZE,
+      limit_page_length: kanban ? 500 : PAGE_SIZE,
       order_by: 'modified desc',
       filters: filtersFor(query.value.trim()),
     })
@@ -396,6 +476,8 @@ onMounted(load)
             </template>
           </TextInput>
         </div>
+        <Button theme="gray" :variant="viewMode === 'list' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list" label="List" @click="viewMode = 'list'" />
+        <Button theme="gray" :variant="viewMode === 'kanban' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-layout-grid" label="Kanban" @click="viewMode = 'kanban'" />
         <Button
           theme="gray"
           variant="subtle"
@@ -524,6 +606,48 @@ onMounted(load)
           <Button v-if="!query" theme="gray" variant="solid" size="sm" icon-left="lucide-plus" :label="`Add ${doctypeParam}`" class="mt-1" @click="newDoc" />
         </div>
 
+        <div v-else-if="viewMode === 'kanban'">
+          <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
+            <span class="text-sm font-medium text-ink-gray-5">Group by</span>
+            <div class="min-w-[180px]">
+              <Select v-model="kanbanField" size="sm" :options="kanbanFieldOptions" :placeholder="kanbanGroupField === '__docstatus' ? 'Docstatus' : (labelFor(kanbanGroupField) || kanbanGroupField)" />
+            </div>
+            <span class="text-xs text-ink-gray-5">Drag cards to change {{ kanbanGroupField === '__docstatus' ? 'column' : (labelFor(kanbanGroupField) || kanbanGroupField) }} · click a card to open</span>
+          </div>
+          <div class="flex items-start gap-3 overflow-x-auto p-3">
+            <div
+              v-for="col in kanbanColumns"
+              :key="col.value || '__none'"
+              class="min-w-[230px] flex-1 rounded-8 border border-outline-gray-1 bg-surface-gray-1"
+              :class="dragOverCol === col.value && col.value ? 'ring-2 ring-ink-gray-9' : ''"
+              @dragover.prevent="dragOverCol = col.value"
+              @dragleave="dragOverCol = ''"
+              @drop.prevent="onColumnDrop(col.value)"
+            >
+              <div class="flex items-center justify-between px-3 py-2">
+                <span class="text-xs font-semibold uppercase tracking-wide text-ink-gray-7">{{ col.label }}</span>
+                <span class="rounded-full bg-surface-gray-2 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-gray-7">{{ col.docs.length }}</span>
+              </div>
+              <div class="space-y-2 px-2 pb-2">
+                <button
+                  v-for="row in col.docs"
+                  :key="row.name"
+                  type="button"
+                  class="block w-full rounded-6 border border-outline-gray-1 bg-surface-base px-3 py-2 text-left shadow-sm hover:border-outline-gray-3"
+                  :draggable="kanbanGroupField !== '__docstatus'"
+                  @dragstart="onCardDragStart(row)"
+                  @click="openRow(row)"
+                >
+                  <span class="block truncate text-sm font-medium text-ink-gray-9">{{ cellText(row, titleField) }}</span>
+                  <span v-for="(line, li) in cardLines(row)" :key="li" class="mt-0.5 block truncate text-xs text-ink-gray-6">{{ line.label }}: {{ line.value }}</span>
+                  <span class="mt-1 block truncate text-[11px] text-ink-gray-5">{{ row.name }} · {{ formatDateTime(row.modified) }}</span>
+                </button>
+                <p v-if="col.docs.length === 0" class="px-1 py-2 text-center text-xs text-ink-gray-5">No records</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <table v-else class="w-full border-collapse text-sm">
           <thead>
             <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-left text-xs text-ink-gray-5">
@@ -578,7 +702,7 @@ onMounted(load)
         </table>
       </div>
 
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <div v-if="viewMode === 'list'" class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-ink-gray-5">
           <template v-if="rows.length">Showing <span class="font-medium tabular-nums text-ink-gray-7">{{ rangeStart }}–{{ rangeEnd }}</span></template>
           <template v-else>No records</template>
