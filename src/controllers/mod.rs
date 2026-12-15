@@ -3,6 +3,7 @@ pub mod auth;
 pub mod doctype;
 pub mod files;
 pub mod health;
+pub mod mcp;
 pub mod method;
 pub mod app_bundle;
 pub mod openapi;
