@@ -241,6 +241,10 @@ pub async fn import_bundle(
             continue;
         }
         let name = dt.name.clone();
+        // Install semantics: a bundle brings its own modules with it.
+        if registry.contains("Module Def") {
+            crate::initializers::doctype::ensure_module_def(db.connection(), &dt.module).await;
+        }
         if let Err(err) = dt.ensure_table(&db).await {
             failed.push(json!({"item": name, "kind": "doctype", "error": err.to_string()}));
             continue;
@@ -271,6 +275,8 @@ pub async fn import_bundle(
     }
     if !imported.is_empty() || !overwritten.is_empty() {
         schema_migrations::spawn(ctx.clone());
+        // Re-merge overlays over the imported definitions.
+        let _ = crate::initializers::doctype::reload_registry(ctx).await;
     }
 
     // Server Scripts: identity-matched (script_type + reference + event /

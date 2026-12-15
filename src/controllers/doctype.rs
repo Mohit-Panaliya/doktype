@@ -60,6 +60,11 @@ async fn save(
     if let Err(message) = dt.validate_refs(&registry) {
         return bad_request(message);
     }
+    if registry.contains("Module Def")
+        && !crate::initializers::doctype::module_def_exists(db.connection(), &dt.module).await
+    {
+        return bad_request(format!("Module Def {} does not exist", dt.module));
+    }
 
     dt.ensure_table(&db)
         .await

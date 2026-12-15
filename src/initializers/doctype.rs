@@ -3,7 +3,7 @@ use loco_rs::{
     app::{AppContext, Initializer},
     Error, Result,
 };
-use sea_orm::{ConnectionTrait, DbBackend, IntoActiveModel, Statement};
+use sea_orm::{ConnectionTrait, DbBackend, IntoActiveModel, Statement, Value as SqlValue};
 use serde_json::{Map as JsonMap, Value as Json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -92,6 +92,44 @@ pub async fn reload_registry(ctx: &AppContext) -> Result<SharedRegistry> {
     Ok(registry)
 }
 
+/// Whether a Module Def row exists for `module` (Frappe validates
+/// `DocType.module` as a Link to Module Def on save).
+pub async fn module_def_exists(conn: &sea_orm_turso::TursoConnection, module: &str) -> bool {
+    match conn
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT \"name\" FROM \"tabModule Def\" WHERE \"module_name\" = ? LIMIT 1",
+            [SqlValue::String(Some(module.to_string()))],
+        ))
+        .await
+    {
+        Ok(rows) => !rows.is_empty(),
+        Err(_) => false,
+    }
+}
+
+/// Insert the Module Def record for `module` if missing (boot seeding
+/// for built-in modules; bundle installs bring their own modules).
+pub async fn ensure_module_def(conn: &sea_orm_turso::TursoConnection, module: &str) {
+    let module = module.trim();
+    if module.is_empty() {
+        return;
+    }
+    let now = crate::naming::now_str();
+    let _ = conn
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT OR IGNORE INTO \"tabModule Def\" (\"name\", \"module_name\", \"app_name\", \"custom\", \"restrict_to_domain\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES (?, ?, '', 0, '', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+            [
+                SqlValue::String(Some(module.to_string())),
+                SqlValue::String(Some(module.to_string())),
+                SqlValue::String(Some(now.clone())),
+                SqlValue::String(Some(now.clone())),
+            ],
+        ))
+        .await;
+}
+
 async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     let turso = shared::turso_db(ctx)?;
     let conn = turso.connection();
@@ -170,6 +208,19 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         dt.ensure_table(&turso)
             .await
             .map_err(|err| Error::Message(format!("sync merged table for {}: {err}", dt.name)))?;
+    }
+    // Seed Module Def records for every module in use.
+    if merged.iter().any(|d| d.name == "Module Def") {
+        let mut modules: Vec<String> = Vec::new();
+        for dt in &merged {
+            let m = dt.module.trim();
+            if !m.is_empty() && !modules.iter().any(|x| x == m) {
+                modules.push(m.to_string());
+            }
+        }
+        for m in modules {
+            ensure_module_def(conn, &m).await;
+        }
     }
     Ok(merged)
 }

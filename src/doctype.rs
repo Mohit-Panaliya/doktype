@@ -808,6 +808,9 @@ impl DocType {
         if !matches!(self.sort_order.as_str(), "" | "asc" | "desc") {
             return Err("sort_order must be 'asc' or 'desc'".into());
         }
+        if self.module.trim().is_empty() {
+            return Err("DocType module is required".into());
+        }
 
         let mut seen = HashMap::new();
         for field in &self.fields {
@@ -1865,6 +1868,22 @@ pub fn seed_doctypes() -> Vec<DocType> {
     property_setter.permissions = vec![full_perm("System Manager")];
 
 
+
+    let mut module_def = DocType::new("Module Def", "Core");
+    module_def.autoname = "field:module_name".into();
+    module_def.fields = vec![
+        field("module_name", "Data", "Module Name"),
+        field("app_name", "Data", "App Name"),
+        field("custom", "Check", "Custom"),
+        field("restrict_to_domain", "Data", "Restrict To Domain"),
+    ];
+    module_def.fields[0].reqd = true;
+    module_def.fields[0].unique = true;
+    module_def.fields[0].in_list_view = true;
+    module_def.fields[1].in_list_view = true;
+    module_def.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -1900,5 +1919,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
         print_settings,
         custom_field,
         property_setter,
+        module_def,
     ]
 }
