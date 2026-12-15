@@ -1754,7 +1754,7 @@ async fn call(
             }))
         }
 
-        "rweb.scheduler.run_job" => {
+        "doktype.scheduler.run_job" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             if !user.is_admin() {
                 return Err(forbidden("Only administrators can run scheduled jobs"));
@@ -1769,7 +1769,7 @@ async fn call(
             message(result)
         }
 
-        "rweb.queue.enqueue" => {
+        "doktype.queue.enqueue" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             if !user.is_admin() {
                 return Err(forbidden("Only administrators can enqueue jobs"));
@@ -1790,7 +1790,7 @@ async fn call(
             message(job)
         }
 
-        "rweb.queue.run_job" => {
+        "doktype.queue.run_job" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             if !user.is_admin() {
                 return Err(forbidden("Only administrators can run jobs"));
@@ -1805,7 +1805,7 @@ async fn call(
             message(result)
         }
 
-        "rweb.email.enqueue" => {
+        "doktype.email.enqueue" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             if !user.is_admin() {
                 return Err(forbidden("Only administrators can queue email"));
@@ -1832,7 +1832,7 @@ async fn call(
             message(queued)
         }
 
-        "rweb.email.send" => {
+        "doktype.email.send" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             if !user.is_admin() {
                 return Err(forbidden("Only administrators can send email"));

@@ -1,5 +1,5 @@
 //! Hosts Frappe's own Desk frontend (vendored from frappe/frappe, built with
-//! its esbuild pipeline) on top of the rweb backend.
+//! its esbuild pipeline) on top of the doktype backend.
 //!
 //! `/desk` renders frappe/www/desk.html through minijinja with a `frappe.boot`
 //! payload assembled from the live registry; `/assets/*` serves the built
@@ -38,7 +38,7 @@ const APP_INCLUDE_ICONS: &[&str] = &[
 ];
 
 fn desk_root() -> PathBuf {
-    std::env::var("RWEB_DESK_ROOT")
+    std::env::var("DOKTYPE_DESK_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("desk"))
 }
@@ -162,7 +162,7 @@ fn render_page(boot: Json, csrf: &str) -> Result<String> {
     env.add_global("frappe", frappe_ns);
 
     let context = minijinja::context! {
-        app_name => "rweb",
+        app_name => "doktype",
         desk_theme => JinjaValue::from_object(DeskTheme("Light".into())),
         layout_direction => "ltr",
         lang => "en",
@@ -419,7 +419,7 @@ fn page_meta_doc() -> Json {
     })
 }
 
-/// v16 shells: every desk route resolves to one shell. rweb exposes a single
+/// v16 shells: every desk route resolves to one shell. doktype exposes a single
 /// shell, "Home", listing every readable DocType.
 struct Shell {
     workspace: Json,
@@ -592,7 +592,7 @@ async fn build_boot(ctx: &AppContext, user: &crate::permissions::UserContext) ->
             "time_zone": "Asia/Kolkata",
         },
         "setup_complete": 1,
-        "sitename": "rweb",
+        "sitename": "doktype",
         "server_date": chrono::Utc::now().format("%Y-%m-%d").to_string(),
         "lang": "en",
         "layout_direction": "ltr",

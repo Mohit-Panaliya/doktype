@@ -7,7 +7,7 @@ import urllib.error
 import uuid
 from urllib.parse import quote
 
-BASE = os.environ.get("RWEB_BASE", "http://localhost:8455")
+BASE = os.environ.get("DOKTYPE_BASE", "http://localhost:8455")
 results = []
 
 
@@ -62,7 +62,7 @@ def call_h(method, path, body=None, headers=None):
 
 def upload(token, filename, data, private=False, doctype=None, docname=None):
     """POSTs a multipart form to /api/method/upload_file like Frappe's uploader."""
-    boundary = "----rweb" + uuid.uuid4().hex
+    boundary = "----doktype" + uuid.uuid4().hex
     parts = []
 
     def field(name, value):
@@ -618,7 +618,7 @@ st, r = call("GET", "/api/resource/Note/" + shared_name, token=perm_tok)
 check("removed share hides Note", st == 403, (st, str(r)[:200]))
 
 # ---------------- Files & attachments ----------------
-payload = b"hello rweb attachments\n"
+payload = b"hello doktype attachments\n"
 st, r = upload(token, "hello.txt", payload)
 file_msg = (r or {}).get("message") or {}
 public_url = file_msg.get("file_url", "")
@@ -1263,7 +1263,7 @@ check("create scheduled job type", st == 200, (st, str(r)[:250]))
 st, r = call("GET", "/api/resource/" + quote("Scheduled Job Type") + "?limit=1", token=low)
 check("scheduled jobs are admin-only", st == 403, (st, str(r)[:150]))
 
-st, r = call("POST", "/api/method/rweb.scheduler.run_job",
+st, r = call("POST", "/api/method/doktype.scheduler.run_job",
              {"scheduled_job_type": sched_method}, token=token)
 run_msg = r.get("message", {}) if isinstance(r, dict) else {}
 check("run_job succeeds",
@@ -1278,16 +1278,16 @@ check("job log recorded",
       st == 200 and len(logs) >= 1 and logs[0].get("status") == "Success",
       (st, str(r)[:250]))
 
-st, r = call("POST", "/api/method/rweb.scheduler.run_job",
+st, r = call("POST", "/api/method/doktype.scheduler.run_job",
              {"scheduled_job_type": sched_method}, token=low)
 check("run_job requires admin", st == 403, (st, str(r)[:150]))
 
-bad_method = "rweb.unknown_" + sched_tag
+bad_method = "doktype.unknown_" + sched_tag
 call("DELETE", "/api/resource/" + quote("Scheduled Job Type") + "/" + quote(bad_method), token=token)
 st, _ = call("POST", "/api/resource/" + quote("Scheduled Job Type"), {
     "method": bad_method, "cron_format": "0 0 1 1 *", "stopped": 0,
 }, token=token)
-st, r = call("POST", "/api/method/rweb.scheduler.run_job",
+st, r = call("POST", "/api/method/doktype.scheduler.run_job",
              {"scheduled_job_type": bad_method}, token=token)
 check("unsupported job method is logged as error",
       st == 200 and r.get("message", {}).get("status") == "Error", (st, str(r)[:250]))
@@ -1309,7 +1309,7 @@ st, r = call("POST", "/api/resource/" + quote("Server Script"), {
     "script": "function run(args) { return { echo: args.ping || null }; }",
     "disabled": 0,
 }, token=token)
-st, r = call("POST", "/api/method/rweb.queue.enqueue", {
+st, r = call("POST", "/api/method/doktype.queue.enqueue", {
     "method": "script." + qscript, "args": {"ping": "pong"}, "max_retries": 2, "delay": 3600,
 }, token=token)
 qjob = r.get("message", {}).get("name") if isinstance(r, dict) else None
@@ -1320,25 +1320,25 @@ check("enqueue creates a queued job",
 st, r = call("GET", "/api/resource/" + quote("RQ Job") + "?limit=1", token=low)
 check("queue jobs are admin-only", st == 403, (st, str(r)[:150]))
 
-st, r = call("POST", "/api/method/rweb.queue.run_job", {"job": qjob}, token=token)
+st, r = call("POST", "/api/method/doktype.queue.run_job", {"job": qjob}, token=token)
 qmsg = r.get("message", {}) if isinstance(r, dict) else {}
 check("queue job runs with args",
       st == 200 and qmsg.get("status") == "finished"
       and (qmsg.get("result") or {}).get("echo") == "pong", (st, str(r)[:300]))
 
-st, r = call("POST", "/api/method/rweb.queue.run_job", {"job": qjob}, token=low)
+st, r = call("POST", "/api/method/doktype.queue.run_job", {"job": qjob}, token=low)
 check("run queue job requires admin", st == 403, (st, str(r)[:150]))
 
-st, r = call("POST", "/api/method/rweb.queue.enqueue", {
-    "method": "rweb.nope_" + queue_tag, "max_retries": 2, "delay": 3600,
+st, r = call("POST", "/api/method/doktype.queue.enqueue", {
+    "method": "doktype.nope_" + queue_tag, "max_retries": 2, "delay": 3600,
 }, token=token)
 qbad = r.get("message", {}).get("name") if isinstance(r, dict) else None
-st, r = call("POST", "/api/method/rweb.queue.run_job", {"job": qbad}, token=token)
+st, r = call("POST", "/api/method/doktype.queue.run_job", {"job": qbad}, token=token)
 first = r.get("message", {}) if isinstance(r, dict) else {}
 check("failed queue job schedules a retry",
       st == 200 and first.get("status") == "queued" and first.get("retry_count") == 1
       and bool(first.get("next_run")), (st, str(r)[:300]))
-st, r = call("POST", "/api/method/rweb.queue.run_job", {"job": qbad}, token=token)
+st, r = call("POST", "/api/method/doktype.queue.run_job", {"job": qbad}, token=token)
 second = r.get("message", {}) if isinstance(r, dict) else {}
 check("queue job fails after max retries",
       st == 200 and second.get("status") == "failed" and second.get("retry_count") == 2,
@@ -1358,7 +1358,7 @@ for row in r.get("data", []) if st == 200 else []:
 
 # ---------------- Email queue ----------------
 email_tag = uuid.uuid4().hex[:6]
-st, r = call("POST", "/api/method/rweb.email.enqueue", {
+st, r = call("POST", "/api/method/doktype.email.enqueue", {
     "recipients": "ops@example.com",
     "subject": "Parity " + email_tag,
     "message": "Hello " + email_tag,
@@ -1372,16 +1372,16 @@ check("email enqueue creates a queued email",
 st, r = call("GET", "/api/resource/" + quote("Email Queue") + "?limit=1", token=low)
 check("email queue is admin-only", st == 403, (st, str(r)[:150]))
 
-st, r = call("POST", "/api/method/rweb.email.send", {"name": mail}, token=token)
+st, r = call("POST", "/api/method/doktype.email.send", {"name": mail}, token=token)
 check("email send marks it Sent",
       st == 200 and r.get("message", {}).get("status") == "Sent", (st, str(r)[:250]))
 
-eml = os.path.join(os.environ.get("RWEB_MAIL_DIR", "mail-outbox"), f"{mail}.eml")
+eml = os.path.join(os.environ.get("DOKTYPE_MAIL_DIR", "mail-outbox"), f"{mail}.eml")
 note = open(eml, encoding="utf-8").read() if os.path.isfile(eml) else ""
 check("email written to the outbox",
       "Parity " + email_tag in note and "To: ops@example.com" in note, eml)
 
-st, r = call("POST", "/api/method/rweb.email.enqueue", {
+st, r = call("POST", "/api/method/doktype.email.enqueue", {
     "recipients": "batch@example.com",
     "subject": "Batch " + email_tag,
     "message": "Due now " + email_tag,

@@ -3,7 +3,7 @@
 //! be started and stopped without a terminal.
 //!
 //! Restricted to Administrator / System Manager. Spawning shell commands is
-//! powerful by design; set `RWEB_PROCESS_CONTROL=0` to disable the endpoints
+//! powerful by design; set `DOKTYPE_PROCESS_CONTROL=0` to disable the endpoints
 //! entirely on a deployment that should not allow it.
 
 use std::{
@@ -32,7 +32,7 @@ fn is_admin(user: &UserContext) -> bool {
 }
 
 fn control_enabled() -> bool {
-    std::env::var("RWEB_PROCESS_CONTROL")
+    std::env::var("DOKTYPE_PROCESS_CONTROL")
         .map(|v| {
             !matches!(
                 v.trim().to_ascii_lowercase().as_str(),
@@ -279,7 +279,7 @@ fn manager(ctx: &AppContext) -> Result<ProcessManager> {
 fn gate(user: &UserContext) -> Result<()> {
     if !control_enabled() {
         return Err(forbidden(
-            "Process control is disabled (RWEB_PROCESS_CONTROL=0)",
+            "Process control is disabled (DOKTYPE_PROCESS_CONTROL=0)",
         ));
     }
     if !is_admin(user) {
@@ -306,7 +306,7 @@ async fn start_process(
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     gate(&user)?;
-    let prefix = std::env::var("RWEB_WORKDIR")
+    let prefix = std::env::var("DOKTYPE_WORKDIR")
         .ok()
         .filter(|p| !p.trim().is_empty())
         .unwrap_or_else(|| {

@@ -1,7 +1,7 @@
-//! rweb-web: a tiny, dependency-light static host for sites built with the
-//! rweb stack. Ships as a single binary under 1 MB (see the `tiny` profile in
+//! doktype-web: a tiny, dependency-light static host for sites built with the
+//! doktype stack. Ships as a single binary under 1 MB (see the `tiny` profile in
 //! the workspace manifest). No async runtime, no database, no config files:
-//! point `RWEB_WEB_ROOT` at the built site directory and run it.
+//! point `DOKTYPE_WEB_ROOT` at the built site directory and run it.
 
 use std::{
     env, fs, io,
@@ -22,32 +22,32 @@ fn main() {
         .and_then(|p| p.trim().parse::<u16>().ok())
         .unwrap_or(8080);
     let host = env::var("BINDING").unwrap_or_else(|_| "0.0.0.0".to_string());
-    let root = env::var("RWEB_WEB_ROOT").unwrap_or_else(|_| "sites".to_string());
-    let spa = truthy(env::var("RWEB_WEB_SPA").ok().as_deref());
+    let root = env::var("DOKTYPE_WEB_ROOT").unwrap_or_else(|_| "sites".to_string());
+    let spa = truthy(env::var("DOKTYPE_WEB_SPA").ok().as_deref());
 
     let root = PathBuf::from(root);
     let root = root.canonicalize().unwrap_or_else(|_| {
         eprintln!(
-            "rweb-web: site root '{}' not found; serving the built-in placeholder. \
-             Set RWEB_WEB_ROOT to your built site directory.",
+            "doktype-web: site root '{}' not found; serving the built-in placeholder. \
+             Set DOKTYPE_WEB_ROOT to your built site directory.",
             root.display()
         );
         root
     });
     if !root.exists() {
-        eprintln!("rweb-web: warning: '{}' does not exist yet", root.display());
+        eprintln!("doktype-web: warning: '{}' does not exist yet", root.display());
     }
 
     let addr = format!("{host}:{port}");
     let server = match Server::http(&addr) {
         Ok(server) => Arc::new(server),
         Err(err) => {
-            eprintln!("rweb-web: cannot listen on {addr}: {err}");
+            eprintln!("doktype-web: cannot listen on {addr}: {err}");
             process::exit(1);
         }
     };
     eprintln!(
-        "rweb-web listening on http://{addr}/ (root: {})",
+        "doktype-web listening on http://{addr}/ (root: {})",
         root.display()
     );
 
@@ -176,8 +176,8 @@ fn send_not_found(request: tiny_http::Request, root: &Path, spa: bool) {
         "<!doctype html><meta charset=\"utf-8\"><title>Not found</title>\
          <body style=\"font:16px/1.5 system-ui;margin:3rem auto;max-width:40rem\">\
          <h1>404</h1><p><code>{}</code> was not found.</p>\
-         <p>This site is served by <strong>rweb-web</strong> from <code>{}</code>. \
-         Set <code>RWEB_WEB_ROOT</code> to the directory holding your built site.</p>",
+         <p>This site is served by <strong>doktype-web</strong> from <code>{}</code>. \
+         Set <code>DOKTYPE_WEB_ROOT</code> to the directory holding your built site.</p>",
         html_escape(request.url()),
         html_escape(&root.display().to_string())
     )

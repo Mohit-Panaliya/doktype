@@ -1,13 +1,13 @@
 use loco_rs::cli;
 use migration::Migrator;
-use rweb::app::App;
+use doktype::app::App;
 
 fn main() -> loco_rs::Result<()> {
     // Debug builds produce very large axum router futures; the Windows
     // main-thread stack (1 MiB) overflows while assembling routes. Run the
     // runtime on a thread with a production-sized stack instead.
     let handle = std::thread::Builder::new()
-        .name("rweb-main".into())
+        .name("doktype-main".into())
         .stack_size(32 * 1024 * 1024)
         .spawn(|| {
             tokio::runtime::Builder::new_multi_thread()

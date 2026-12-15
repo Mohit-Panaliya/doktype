@@ -38,9 +38,9 @@ jobs:
       - name: Frappe parity sweep
         run: |
           mkdir -p target/e2e
-          RWEB_DB=target/e2e/rweb.db \
+          DOKTYPE_DB=target/e2e/doktype.db \
           DATABASE_URL="sqlite://target/e2e/app.sqlite?mode=rwc" \
-          PORT=8455 LOG_LEVEL=warn ./target/debug/rweb-cli start > target/e2e/server.log 2>&1 &
+          PORT=8455 LOG_LEVEL=warn ./target/debug/doktype-cli start > target/e2e/server.log 2>&1 &
           for _ in $(seq 1 120); do
             curl -sf http://localhost:8455/api/health >/dev/null && break
             sleep 0.5
@@ -57,15 +57,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build lite
         run: |
-          cargo build --locked --no-default-features --features lite --bin rweb-cli
+          cargo build --locked --no-default-features --features lite --bin doktype-cli
           mkdir -p target/variants
-          cp target/debug/rweb-cli target/variants/rweb-lite
+          cp target/debug/doktype-cli target/variants/doktype-lite
       - name: Build full
         run: |
-          cargo build --locked --bin rweb-cli
-          cp target/debug/rweb-cli target/variants/rweb-full
+          cargo build --locked --bin doktype-cli
+          cp target/debug/doktype-cli target/variants/doktype-full
       - name: Build static host
-        run: cargo build --locked -p rweb-web --profile tiny
+        run: cargo build --locked -p doktype-web --profile tiny
       - run: bash scripts/variants.sh
       - run: bash scripts/memory.sh
       - run: bash scripts/sizes.sh

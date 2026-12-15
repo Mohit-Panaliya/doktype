@@ -17,8 +17,8 @@ const error = ref<string | null>(null)
 onMounted(() => {
   // If a token is already present, skip the form.
   if (hasToken()) router.replace({ name: 'doctype-list' })
-  else if (typeof window !== 'undefined' && window.localStorage.getItem('rweb_last_email')) {
-    email.value = window.localStorage.getItem('rweb_last_email') || ''
+  else if (typeof window !== 'undefined' && window.localStorage.getItem('doktype_last_email')) {
+    email.value = window.localStorage.getItem('doktype_last_email') || ''
   }
 })
 
@@ -33,7 +33,7 @@ async function onSubmit() {
     const res = await login(email.value.trim(), password.value)
     setToken(res.token)
     try {
-      window.localStorage.setItem('rweb_last_email', email.value.trim())
+      window.localStorage.setItem('doktype_last_email', email.value.trim())
     } catch {
       /* ignore */
     }
@@ -61,7 +61,7 @@ async function onSubmit() {
         <span class="mb-3 flex h-11 w-11 items-center justify-center rounded-8 bg-surface-gray-9 text-xl font-bold text-white">
           r
         </span>
-        <h1 class="text-2xl font-semibold tracking-tight text-ink-gray-9">rweb</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-ink-gray-9">doktype</h1>
         <p class="mt-0.5 text-sm text-ink-gray-5">Frappe-compatible low-code on Rust</p>
       </div>
 
@@ -111,7 +111,7 @@ async function onSubmit() {
       </form>
 
       <p class="mt-5 text-center text-xs text-ink-gray-5">
-        rweb Desk · Frappe-compatible low-code platform on Rust
+        doktype Desk · Frappe-compatible low-code platform on Rust
       </p>
     </div>
   </div>

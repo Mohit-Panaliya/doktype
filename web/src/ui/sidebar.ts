@@ -5,7 +5,7 @@ export interface SidebarContext {
   toggle: () => void
 }
 
-export const sidebarKey: InjectionKey<SidebarContext> = Symbol('rweb-sidebar')
+export const sidebarKey: InjectionKey<SidebarContext> = Symbol('doktype-sidebar')
 
 const fallback: SidebarContext = {
   collapsed: computed(() => false),

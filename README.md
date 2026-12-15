@@ -34,10 +34,10 @@ files to write**.
 ## Quick start
 
 ```bash
-git clone https://github.com/Mohit-Panaliya/rweb.git && cd rweb
+git clone https://github.com/Mohit-Panaliya/doktype.git && cd doktype
 (cd web && npm install && npm run build)    # Desk SPA -> web/dist (embedded in the binary)
 cargo build                                  # full edition
-RWEB_DB=data/rweb.db ./target/debug/rweb-cli start
+DOKTYPE_DB=data/doktype.db ./target/debug/doktype-cli start
 ```
 
 Open http://localhost:5150/admin and sign in with `admin@example.com` / `admin`.
@@ -53,7 +53,7 @@ never needs a recompile.
 | --- | --- | --- |
 | **full** (default) | `cargo build` | Everything: engine, API, Desk, scheduler/queue, dev process supervisor (`/api/dev/processes`) |
 | **lite** | `cargo build --no-default-features --features lite` | CRUD + Desk + API; no background workers, no supervisor |
-| **web** | `cargo build -p rweb-web --profile tiny` | Standalone static host (`RWEB_WEB_ROOT`, ETag/304, SPA fallback); no DB, no tokio |
+| **web** | `cargo build -p doktype-web --profile tiny` | Standalone static host (`DOKTYPE_WEB_ROOT`, ETag/304, SPA fallback); no DB, no tokio |
 
 `cargo xtask build-lite` / `cargo xtask build-web` build and stage them under
 `target/variants/`; `scripts/variants.sh` verifies all three serve the Desk.
@@ -92,7 +92,7 @@ sizing guidance, before the database. doktype is one process and one file:
 | --- | --- | --- | --- |
 | doktype full | 1 | 42 MB | 0.3 s warm / 1.6 s cold |
 | doktype lite | 1 | 31 MB | 0.3 s warm |
-| rweb-web (tiny) | 1 | 4.3 MB | < 50 ms |
+| doktype-web (tiny) | 1 | 4.3 MB | < 50 ms |
 | Node 24 plain http (hello world) | 1 | 41 MB | 0.2 s |
 | Express 5 (hello world) | 1 | 47 MB | 1.7 s |
 | Frappe bench (min workers) | 6–7 | ~400 MB + MariaDB | tens of seconds |
@@ -109,13 +109,13 @@ lives in [docs/frappe-compat.md](docs/frappe-compat.md).
 ```bash
 cargo run                       # default full variant
 # or
-./target/debug/rweb-cli start
+./target/debug/doktype-cli start
 # Desk (Frappe's own frontend): http://localhost:5150/desk
 # doktype Desk (Reka UI):            http://localhost:5150/admin
 ```
 
 First boot seeds `admin@example.com` / `admin` (override with
-`RWEB_ADMIN_EMAIL` / `RWEB_ADMIN_PASSWORD`; a warning is printed for the default).
+`DOKTYPE_ADMIN_EMAIL` / `DOKTYPE_ADMIN_PASSWORD`; a warning is printed for the default).
 
 Windows note: debug builds need a large stack for the router futures; the binary
 already spawns a 32 MB thread with 8 MB tokio worker stacks, so just run it.
@@ -187,7 +187,7 @@ frappe.client.delete            {"doctype","name"}
 ```
 
 ### Dev processes — `/api/dev` (full variant only)
-Gated to Administrator / System Manager; disable with `RWEB_PROCESS_CONTROL=off`.
+Gated to Administrator / System Manager; disable with `DOKTYPE_PROCESS_CONTROL=off`.
 ```
 GET    /processes              list (pid, status, exit_code, started_at, log tail)
 POST   /processes              {id, command, cwd?} start a child process
@@ -203,18 +203,18 @@ start a command, watch streamed logs, stop the process tree, remove the entry.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `RWEB_DB` | `data/rweb.db` | Turso database file |
-| `RWEB_DB_POOL` | `4` | Turso connection pool size (each connection carries its own page cache) |
-| `RWEB_CACHE_ENTRIES` | `4096` | `frappe.cache` entry cap before LRU-ish eviction |
-| `RWEB_ADMIN_EMAIL` / `RWEB_ADMIN_PASSWORD` | `admin@example.com` / `admin` | Seed admin |
-| `RWEB_WORKDIR` | cwd | Base directory for dev processes |
-| `RWEB_PROCESS_CONTROL` | on | Set `off` to disable the process supervisor |
-| `RWEB_SCHEDULER` | on | Set `off` to disable the cron/queue tick |
-| `RWEB_MAIL_DIR` | — | File outbox for `Email Queue` sends |
-| `RWEB_RATE_LIMIT` / `RWEB_RATE_LIMIT_WINDOW` | off | Requests per sliding window per client |
-| `RWEB_WEB_ROOT` | — | `rweb-web` only: directory to serve |
-| `RWEB_WEB_SPA` | off | `rweb-web` only: SPA fallback to `index.html` |
-| `RWEB_WEB_BINDING` / `PORT` | `0.0.0.0` / `8080` | `rweb-web` only |
+| `DOKTYPE_DB` | `data/doktype.db` | Turso database file |
+| `DOKTYPE_DB_POOL` | `4` | Turso connection pool size (each connection carries its own page cache) |
+| `DOKTYPE_CACHE_ENTRIES` | `4096` | `frappe.cache` entry cap before LRU-ish eviction |
+| `DOKTYPE_ADMIN_EMAIL` / `DOKTYPE_ADMIN_PASSWORD` | `admin@example.com` / `admin` | Seed admin |
+| `DOKTYPE_WORKDIR` | cwd | Base directory for dev processes |
+| `DOKTYPE_PROCESS_CONTROL` | on | Set `off` to disable the process supervisor |
+| `DOKTYPE_SCHEDULER` | on | Set `off` to disable the cron/queue tick |
+| `DOKTYPE_MAIL_DIR` | — | File outbox for `Email Queue` sends |
+| `DOKTYPE_RATE_LIMIT` / `DOKTYPE_RATE_LIMIT_WINDOW` | off | Requests per sliding window per client |
+| `DOKTYPE_WEB_ROOT` | — | `doktype-web` only: directory to serve |
+| `DOKTYPE_WEB_SPA` | off | `doktype-web` only: SPA fallback to `index.html` |
+| `DOKTYPE_WEB_BINDING` / `PORT` | `0.0.0.0` / `8080` | `doktype-web` only |
 
 Loco config (`config/*.yaml`) holds framework/auth DB settings; set `PORT`,
 `LOG_LEVEL`, `LOCO_CONFIG` as usual.
@@ -226,15 +226,15 @@ operations, run offline (stop the server first):
 
 ```bash
 # flush dirty pages, copy the db (+ -wal/-log sidecars) to a snapshot
-./target/debug/rweb-cli task db:backup to:backups/2026-12-01.db
+./target/debug/doktype-cli task db:backup to:backups/2026-12-01.db
 # restore = point the server at the snapshot
-RWEB_DB=backups/2026-12-01.db ./target/debug/rweb-cli start
+DOKTYPE_DB=backups/2026-12-01.db ./target/debug/doktype-cli start
 
 # flush pages, report journal mode, try to truncate the WAL
-./target/debug/rweb-cli task db:checkpoint
+./target/debug/doktype-cli task db:checkpoint
 
 # rebuild the file and drop free pages (Turso gates VACUUM as experimental)
-RWEB_DB_EXPERIMENTAL_VACUUM=1 ./target/debug/rweb-cli task db:vacuum
+DOKTYPE_DB_EXPERIMENTAL_VACUUM=1 ./target/debug/doktype-cli task db:vacuum
 ```
 
 `db:backup` refuses to overwrite an existing file. Restart the server after
@@ -264,7 +264,7 @@ src/
 
 crates/
 ├── sea-orm-turso/       SeaORM adapter for Turso: MVCC, pool, transactions, retry hint
-└── rweb-web/            tiny static site host (tiny_http, std only)
+└── doktype-web/            tiny static site host (tiny_http, std only)
 
 desk/                    vendored frappe/frappe frontend (pinned SHA) + esbuild bundles;
                          sites/assets is served at /assets, desk.html at /desk
@@ -284,8 +284,8 @@ Every run is checked end to end; the harness is plain bash + Python stdlib:
 python scripts/parity.py    # 296-check Frappe parity sweep (running server on :8455)
 bash scripts/smoke.sh       # boot, auth, /api/method matrix, concurrency
 bash scripts/cli.sh         # db:console/backup/restore/checkpoint, config, logs
-bash scripts/ratelimit.sh   # 429 envelope + Retry-After under RWEB_RATE_LIMIT
-bash scripts/variants.sh    # lite / full / rweb-web all serve the Desk
+bash scripts/ratelimit.sh   # 429 envelope + Retry-After under DOKTYPE_RATE_LIMIT
+bash scripts/variants.sh    # lite / full / doktype-web all serve the Desk
 bash scripts/memory.sh      # idle/warm RSS budgets
 bash scripts/sizes.sh       # Desk bundle and binary size budgets
 bash scripts/bench.sh       # boot, schema create, insert throughput, list latency

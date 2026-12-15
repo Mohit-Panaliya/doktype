@@ -16,7 +16,7 @@ export interface CurrentUser {
   features?: EditionFeatures
 }
 
-const TOKEN_KEY = 'rweb_token'
+const TOKEN_KEY = 'doktype_token'
 
 export function getToken(): string | null {
   try {

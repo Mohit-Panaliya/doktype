@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rate-limit checks: boots a throwaway server with RWEB_RATE_LIMIT=3 and
+# Rate-limit checks: boots a throwaway server with DOKTYPE_RATE_LIMIT=3 and
 # verifies the 429 envelope, retry-after header and the health exemption.
 #
 #   bash scripts/ratelimit.sh
@@ -9,14 +9,14 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-8460}"
 PY=${PYTHON:-$(command -v python3 || command -v python)}
 BASE="http://localhost:${PORT}"
-BIN="${RWEB_BIN:-}"
+BIN="${DOKTYPE_BIN:-}"
 if [ -z "$BIN" ]; then
-  for candidate in ./target/debug/rweb-cli.exe ./target/debug/rweb-cli ./target/release/rweb-cli.exe ./target/release/rweb-cli; do
+  for candidate in ./target/debug/doktype-cli.exe ./target/debug/doktype-cli ./target/release/doktype-cli.exe ./target/release/doktype-cli; do
     if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
   done
 fi
 if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
-  echo "ratelimit: rweb binary not found; build it or set RWEB_BIN" >&2
+  echo "ratelimit: doktype binary not found; build it or set DOKTYPE_BIN" >&2
   exit 1
 fi
 
@@ -35,10 +35,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-RWEB_DB="$WORK/rl.db" \
+DOKTYPE_DB="$WORK/rl.db" \
 DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
 PORT="$PORT" LOG_LEVEL=warn \
-RWEB_RATE_LIMIT=3 RWEB_RATE_LIMIT_WINDOW=60 \
+DOKTYPE_RATE_LIMIT=3 DOKTYPE_RATE_LIMIT_WINDOW=60 \
 "$BIN" start >"$WORK/server.log" 2>&1 &
 PID=$!
 

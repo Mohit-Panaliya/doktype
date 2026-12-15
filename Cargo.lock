@@ -1738,6 +1738,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "doktype"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "dashmap",
+ "include_dir",
+ "insta",
+ "loco-rs",
+ "migration",
+ "mime_guess",
+ "minijinja",
+ "regex",
+ "rquickjs",
+ "rstest",
+ "sea-orm",
+ "sea-orm-turso",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "serial_test",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-subscriber",
+ "ts-rs",
+ "typst",
+ "typst-as-lib",
+ "typst-pdf",
+ "uuid",
+ "validator",
+]
+
+[[package]]
+name = "doktype-web"
+version = "0.1.0"
+dependencies = [
+ "tiny_http",
+]
+
+[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5166,48 +5208,6 @@ dependencies = [
  "unicode-ccc",
  "unicode-properties",
  "unicode-script",
-]
-
-[[package]]
-name = "rweb"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "dashmap",
- "include_dir",
- "insta",
- "loco-rs",
- "migration",
- "mime_guess",
- "minijinja",
- "regex",
- "rquickjs",
- "rstest",
- "sea-orm",
- "sea-orm-turso",
- "serde",
- "serde_json",
- "serde_yaml",
- "serial_test",
- "tokio",
- "tokio-stream",
- "tracing",
- "tracing-subscriber",
- "ts-rs",
- "typst",
- "typst-as-lib",
- "typst-pdf",
- "uuid",
- "validator",
-]
-
-[[package]]
-name = "rweb-web"
-version = "0.1.0"
-dependencies = [
- "tiny_http",
 ]
 
 [[package]]

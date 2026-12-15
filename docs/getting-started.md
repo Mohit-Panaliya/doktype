@@ -19,8 +19,8 @@ Native libraries: none. No PostgreSQL/MariaDB/Redis/Python at runtime.
 ## 2. Clone and build
 
 ```bash
-git clone https://github.com/Mohit-Panaliya/rweb.git
-cd rweb
+git clone https://github.com/Mohit-Panaliya/doktype.git
+cd doktype
 
 # 1) build the Desk SPA (type-checks, then bundles into web/dist)
 cd web
@@ -29,17 +29,17 @@ npm run build          # or `npm run build:fast` to skip vue-tsc
 cd ..
 
 # 2) build the server — the binary embeds web/dist via include_dir!
-cargo build            # full edition, target/debug/rweb-cli(.exe)
+cargo build            # full edition, target/debug/doktype-cli(.exe)
 ```
 
 Order matters: `web/dist` is compiled into the binary, so re-run `npm run build`
 and then `cargo build` after any UI change. A plain `cargo build` without
 building the UI still works (the committed `web/dist` is used).
 
-On Windows, a running `rweb-cli.exe` locks the output binary; stop it first:
+On Windows, a running `doktype-cli.exe` locks the output binary; stop it first:
 
 ```bash
-taskkill //IM rweb-cli.exe //F
+taskkill //IM doktype-cli.exe //F
 ```
 
 `.cargo/config.toml` already selects `rust-lld` for faster links; `profile.dev`
@@ -48,9 +48,9 @@ uses line tables for this crate and no debug info for dependencies.
 ## 3. Run it
 
 ```bash
-# dev database lives at data/rweb.db (gitignored); PORT defaults to 5150
-RWEB_DB=data/rweb.db ./target/debug/rweb-cli.exe start     # Windows
-RWEB_DB=data/rweb.db ./target/debug/rweb-cli start         # Linux / macOS
+# dev database lives at data/doktype.db (gitignored); PORT defaults to 5150
+DOKTYPE_DB=data/doktype.db ./target/debug/doktype-cli.exe start     # Windows
+DOKTYPE_DB=data/doktype.db ./target/debug/doktype-cli start         # Linux / macOS
 ```
 
 | URL | What |
@@ -61,17 +61,17 @@ RWEB_DB=data/rweb.db ./target/debug/rweb-cli start         # Linux / macOS
 | http://localhost:5150/api/health | health probe (no auth) |
 
 First boot seeds an administrator: **`admin@example.com` / `admin`**. Override
-with `RWEB_ADMIN_EMAIL` / `RWEB_ADMIN_PASSWORD`; the default prints a warning.
+with `DOKTYPE_ADMIN_EMAIL` / `DOKTYPE_ADMIN_PASSWORD`; the default prints a warning.
 Change the password from **Settings** after the first login.
 
-Any `PORT` / `RWEB_DB` works:
+Any `PORT` / `DOKTYPE_DB` works:
 
 ```bash
-PORT=8470 RWEB_DB=target/ui-test/rweb.db ./target/debug/rweb-cli.exe start
+PORT=8470 DOKTYPE_DB=target/ui-test/doktype.db ./target/debug/doktype-cli.exe start
 ```
 
 The full edition also starts the background tick (scheduler/queue) and the dev
-process supervisor. Disable with `RWEB_SCHEDULER=off` / `RWEB_PROCESS_CONTROL=off`.
+process supervisor. Disable with `DOKTYPE_SCHEDULER=off` / `DOKTYPE_PROCESS_CONTROL=off`.
 
 ## 4. Create your first DocType
 
@@ -88,12 +88,12 @@ The same flow through the API:
 
 ```bash
 # login → token + csrf_token (also set as sid / csrf_token cookies)
-curl -s -c /tmp/rweb.cookies -H 'Content-Type: application/json' \
+curl -s -c /tmp/doktype.cookies -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","password":"admin"}' \
   http://localhost:5150/api/auth/login
 
 # mutations on session cookies need X-Frappe-CSRF-Token
-curl -s -b /tmp/rweb.cookies \
+curl -s -b /tmp/doktype.cookies \
   -H 'X-Frappe-CSRF-Token: <csrf_token from the login body>' \
   -H 'Content-Type: application/json' \
   -d '{"title":"hello"}' \
@@ -101,7 +101,7 @@ curl -s -b /tmp/rweb.cookies \
 ```
 
 JWT (`Authorization: Bearer <token>`) is accepted without the CSRF header.
-Full endpoint list: [README.md](https://github.com/Mohit-Panaliya/rweb/blob/main/README.md#http-api).
+Full endpoint list: [README.md](https://github.com/Mohit-Panaliya/doktype/blob/main/README.md#http-api).
 
 ## 5. Editions (one codebase)
 
@@ -112,7 +112,7 @@ switching editions never needs a recompile.
 | --- | --- | --- |
 | **full** (default) | `cargo build` | everything: engine, API, Desk, scheduler/queue, dev process supervisor |
 | **lite** | `cargo build --no-default-features --features lite` | CRUD + Desk + API, no background workers/supervisor |
-| **web** | `cargo build -p rweb-web --profile tiny` | standalone static host (`RWEB_WEB_ROOT`), no DB/tokio |
+| **web** | `cargo build -p doktype-web --profile tiny` | standalone static host (`DOKTYPE_WEB_ROOT`), no DB/tokio |
 
 `cargo xtask build-lite` / `cargo xtask build-web` and
 `scripts/variants.sh` build/verify all editions.
@@ -127,7 +127,7 @@ cargo test
 bash scripts/smoke.sh
 
 # 3) Frappe parity: needs a running server (default http://localhost:8455)
-PORT=8455 RWEB_DB=target/e2e/rweb.db ./target/debug/rweb-cli.exe start &
+PORT=8455 DOKTYPE_DB=target/e2e/doktype.db ./target/debug/doktype-cli.exe start &
 python scripts/parity.py
 
 # 4) the rest of the harness
@@ -143,7 +143,7 @@ UI smoke (manual): login, list a DocType, create + save a record, open a dialog,
 use a Select, trigger a success toast — no console errors.
 
 > Known issue: the scaffold `cargo test` suite is currently red — tests share
-> `rweb_test.sqlite` (seeding trips `UNIQUE users.id`) and auth insta snapshots
+> `doktype_test.sqlite` (seeding trips `UNIQUE users.id`) and auth insta snapshots
 > predate `csrf_token`. Treat `smoke.sh` + `parity.py` as the green gates until
 > it is fixed (tracked in [roadmap.md](roadmap.md)).
 
@@ -151,7 +151,7 @@ use a Select, trigger a success toast — no console errors.
 
 ```bash
 # terminal 1 — API + embedded Desk
-cargo run                       # or ./target/debug/rweb-cli start
+cargo run                       # or ./target/debug/doktype-cli start
 
 # terminal 2 — Desk with HMR (proxies /api -> :5150, base /admin/)
 cd web && npm run dev           # http://localhost:5173/admin/
@@ -162,28 +162,28 @@ bundle matches the source.
 
 ## 8. Database, backup, restore
 
-The database is one Turso file plus MVCC sidecars (`data/rweb.db` by default).
+The database is one Turso file plus MVCC sidecars (`data/doktype.db` by default).
 
 ```bash
-./target/debug/rweb-cli task db:backup to:backups/2026-12-03.db   # refuses overwrite
-RWEB_DB=backups/2026-12-03.db ./target/debug/rweb-cli start        # restore = point at it
-./target/debug/rweb-cli task db:checkpoint
-RWEB_DB_EXPERIMENTAL_VACUUM=1 ./target/debug/rweb-cli task db:vacuum
+./target/debug/doktype-cli task db:backup to:backups/2026-12-03.db   # refuses overwrite
+DOKTYPE_DB=backups/2026-12-03.db ./target/debug/doktype-cli start        # restore = point at it
+./target/debug/doktype-cli task db:checkpoint
+DOKTYPE_DB_EXPERIMENTAL_VACUUM=1 ./target/debug/doktype-cli task db:vacuum
 ```
 
 Stop the server before backup/vacuum. Full environment table:
-[README.md](https://github.com/Mohit-Panaliya/rweb/blob/main/README.md#environment).
+[README.md](https://github.com/Mohit-Panaliya/doktype/blob/main/README.md#environment).
 
 ## 9. Troubleshooting
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `Access is denied (os error 5)` on build | running `rweb-cli.exe`; `taskkill //IM rweb-cli.exe //F` |
+| `Access is denied (os error 5)` on build | running `doktype-cli.exe`; `taskkill //IM doktype-cli.exe //F` |
 | UI changes not visible in the binary | rebuild `web/` then `cargo build` (embedded `web/dist`) |
 | Login loops back | clear cookies for the host; session/CSRF cookies are per-port |
 | `sort_order must be 'asc' or 'desc'` | stored form is lowercase; UI sends lowercase, server normalizes |
 | Dialog has no footer buttons | action slot is `#actions` on `web/src/ui/Dialog.vue` |
-| Process won't die on 5150 | `PORT=...` another port, or kill the stale `rweb-cli` / `rweb-web` |
+| Process won't die on 5150 | `PORT=...` another port, or kill the stale `doktype-cli` / `doktype-web` |
 | `cargo test` fails on `users.id` | known scaffold isolation issue, not your change |
 
 Next: [handoff.md](handoff.md) for the session state and

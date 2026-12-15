@@ -35,7 +35,7 @@ fn not_found(reason: impl Into<String>) -> Error {
     )
 }
 
-/// Blob root derived from RWEB_DB so `data/rweb.db` maps to `data/files` and
+/// Blob root derived from DOKTYPE_DB so `data/doktype.db` maps to `data/files` and
 /// `data/private/files`, matching Frappe's sites/<site>/public/files layout.
 fn data_root(ctx: &AppContext) -> PathBuf {
     let db = shared::turso_db(ctx)

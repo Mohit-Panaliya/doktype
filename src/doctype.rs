@@ -993,7 +993,7 @@ impl DocType {
         let now = crate::naming::now_str();
         db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "INSERT INTO \"__rweb_doctype\" (\"name\", \"definition\", \"modified\") VALUES (?, ?, ?) \
+            "INSERT INTO \"__doktype_doctype\" (\"name\", \"definition\", \"modified\") VALUES (?, ?, ?) \
              ON CONFLICT(\"name\") DO UPDATE SET \"definition\" = excluded.\"definition\", \"modified\" = excluded.\"modified\"",
             [
                 Value::String(Some(self.name.clone())),
@@ -1010,7 +1010,7 @@ impl DocType {
         let rows = db
             .query_all_raw(Statement::from_string(
                 DbBackend::Sqlite,
-                "SELECT \"definition\" FROM \"__rweb_doctype\" ORDER BY \"name\"",
+                "SELECT \"definition\" FROM \"__doktype_doctype\" ORDER BY \"name\"",
             ))
             .await
             .map_err(EngineError::from)?;
@@ -1028,7 +1028,7 @@ impl DocType {
     pub async fn delete_meta(db: &TursoConnection, name: &str) -> Result<(), EngineError> {
         db.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "DELETE FROM \"__rweb_doctype\" WHERE \"name\" = ?",
+            "DELETE FROM \"__doktype_doctype\" WHERE \"name\" = ?",
             [Value::String(Some(name.to_string()))],
         ))
         .await

@@ -11,7 +11,7 @@ fn now() -> String {
 }
 
 /// Returns the user's API key/secret, creating the row on first use. Frappe
-/// pairs `api_key` with `api_secret`; rweb keeps both in the Turso store so
+/// pairs `api_key` with `api_secret`; doktype keeps both in the Turso store so
 /// the auth schema stays migration-free.
 pub async fn ensure(ctx: &AppContext, email: &str, api_key: &str) -> Result<(String, String)> {
     let db = shared::turso_db(ctx)?;
@@ -19,7 +19,7 @@ pub async fn ensure(ctx: &AppContext, email: &str, api_key: &str) -> Result<(Str
         .connection()
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT \"secret\" FROM \"__rweb_api_key\" WHERE \"email\" = ? ORDER BY \"created\" DESC LIMIT 1",
+            "SELECT \"secret\" FROM \"__doktype_api_key\" WHERE \"email\" = ? ORDER BY \"created\" DESC LIMIT 1",
             [Value::String(Some(email.to_string()))],
         ))
         .await
@@ -34,7 +34,7 @@ pub async fn ensure(ctx: &AppContext, email: &str, api_key: &str) -> Result<(Str
     db.connection()
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "INSERT INTO \"__rweb_api_key\" (\"api_key\", \"email\", \"secret\", \"created\") VALUES (?, ?, ?, ?)",
+            "INSERT INTO \"__doktype_api_key\" (\"api_key\", \"email\", \"secret\", \"created\") VALUES (?, ?, ?, ?)",
             [
                 Value::String(Some(api_key.to_string())),
                 Value::String(Some(email.to_string())),
@@ -54,7 +54,7 @@ pub async fn verify(ctx: &AppContext, api_key: &str, secret: &str) -> Result<Opt
         .connection()
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT \"email\", \"secret\" FROM \"__rweb_api_key\" WHERE \"api_key\" = ?",
+            "SELECT \"email\", \"secret\" FROM \"__doktype_api_key\" WHERE \"api_key\" = ?",
             [Value::String(Some(api_key.to_string()))],
         ))
         .await

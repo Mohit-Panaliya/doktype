@@ -14,7 +14,7 @@ hero:
       link: /getting-started
     - theme: alt
       text: GitHub
-      link: https://github.com/Mohit-Panaliya/rweb
+      link: https://github.com/Mohit-Panaliya/doktype
 
 features:
   - title: DocTypes are data

@@ -1,7 +1,7 @@
 //! Email Queue: enqueue, flush and a file-based outbox transport.
 //!
 //! The queue row is the source of truth (status Not Sent / Sent / Error).
-//! Messages are written as `.eml` files under `RWEB_MAIL_DIR` (default
+//! Messages are written as `.eml` files under `DOKTYPE_MAIL_DIR` (default
 //! `mail-outbox`), which keeps sending deterministic and testable offline.
 
 use chrono::{NaiveDateTime, Utc};
@@ -28,7 +28,7 @@ fn system_user() -> UserContext {
 }
 
 fn outbox_dir() -> PathBuf {
-    PathBuf::from(std::env::var("RWEB_MAIL_DIR").unwrap_or_else(|_| "mail-outbox".to_string()))
+    PathBuf::from(std::env::var("DOKTYPE_MAIL_DIR").unwrap_or_else(|_| "mail-outbox".to_string()))
 }
 
 fn due_at(value: Option<&str>, fallback: NaiveDateTime) -> NaiveDateTime {
@@ -217,7 +217,7 @@ fn write_eml(
             }
         })
         .collect();
-    let from = std::env::var("RWEB_MAIL_FROM").unwrap_or_else(|_| "rweb@localhost".to_string());
+    let from = std::env::var("DOKTYPE_MAIL_FROM").unwrap_or_else(|_| "doktype@localhost".to_string());
     let date = now.and_utc().to_rfc2822();
     let body = format!(
         "Date: {date}\r\nFrom: {from}\r\nTo: {recipients}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{message}"

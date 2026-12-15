@@ -133,19 +133,19 @@ async fn rewrite_role_children(ctx: &AppContext, email: &str, roles: &[String]) 
     Ok(())
 }
 
-/// Rewrites `__rweb_user_roles` from the User document's `roles` child table.
+/// Rewrites `__doktype_user_roles` from the User document's `roles` child table.
 async fn sync_roles(ctx: &AppContext, email: &str) -> Result<()> {
     let roles = roles_from_children(ctx, email).await?;
     execute(
         ctx,
-        "DELETE FROM \"__rweb_user_roles\" WHERE \"user_email\" = ?",
+        "DELETE FROM \"__doktype_user_roles\" WHERE \"user_email\" = ?",
         vec![Value::String(Some(email.to_string()))],
     )
     .await?;
     for role in roles {
         execute(
             ctx,
-            "INSERT OR IGNORE INTO \"__rweb_user_roles\" (\"user_email\", \"role\") VALUES (?, ?)",
+            "INSERT OR IGNORE INTO \"__doktype_user_roles\" (\"user_email\", \"role\") VALUES (?, ?)",
             vec![
                 Value::String(Some(email.to_string())),
                 Value::String(Some(role)),
@@ -350,9 +350,9 @@ pub async fn finish_delete(ctx: &AppContext, name: &str) -> Result<()> {
     }
     let email = Value::String(Some(name.to_string()));
     for sql in [
-        "DELETE FROM \"__rweb_session\" WHERE \"email\" = ?",
-        "DELETE FROM \"__rweb_api_key\" WHERE \"email\" = ?",
-        "DELETE FROM \"__rweb_user_roles\" WHERE \"user_email\" = ?",
+        "DELETE FROM \"__doktype_session\" WHERE \"email\" = ?",
+        "DELETE FROM \"__doktype_api_key\" WHERE \"email\" = ?",
+        "DELETE FROM \"__doktype_user_roles\" WHERE \"user_email\" = ?",
     ] {
         let _ = execute(ctx, sql, vec![email.clone()]).await;
     }

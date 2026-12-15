@@ -30,7 +30,7 @@ pub async fn grant_for<C: ConnectionTrait>(
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT \"user_email\", \"role\", \"everyone\", \"read\", \"write\", \"share\" \
-             FROM \"__rweb_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ?",
+             FROM \"__doktype_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ?",
             [
                 Value::String(Some(doctype.to_string())),
                 Value::String(Some(doc_name.to_string())),
@@ -87,7 +87,7 @@ pub async fn can_share<C: ConnectionTrait>(
 /// Sub-select used by list queries so shares widen owner-scoped lists.
 pub fn list_clause(doctype: &str, user: &UserContext) -> (String, Vec<Value>) {
     let mut sql = String::from(
-        "\"name\" IN (SELECT \"doc_name\" FROM \"__rweb_doc_share\" WHERE \"share_doctype\" = ? \
+        "\"name\" IN (SELECT \"doc_name\" FROM \"__doktype_doc_share\" WHERE \"share_doctype\" = ? \
          AND (\"everyone\" = 1 OR \"user_email\" = ?",
     );
     let mut values = vec![
@@ -140,7 +140,7 @@ pub async fn add(
     }
     execute(
         ctx,
-        "DELETE FROM \"__rweb_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ? \
+        "DELETE FROM \"__doktype_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ? \
          AND \"user_email\" = ? AND \"role\" = ? AND \"everyone\" = ?",
         vec![
             Value::String(Some(doctype.to_string())),
@@ -153,7 +153,7 @@ pub async fn add(
     .await?;
     execute(
         ctx,
-        "INSERT INTO \"__rweb_doc_share\" \
+        "INSERT INTO \"__doktype_doc_share\" \
          (\"name\", \"share_doctype\", \"doc_name\", \"user_email\", \"role\", \"everyone\", \"read\", \"write\", \"share\", \"creation\") \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         vec![
@@ -175,7 +175,7 @@ pub async fn add(
 pub async fn remove(ctx: &AppContext, doctype: &str, doc_name: &str, who: &str) -> Result<()> {
     execute(
         ctx,
-        "DELETE FROM \"__rweb_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ? \
+        "DELETE FROM \"__doktype_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ? \
          AND (\"user_email\" = ? OR \"role\" = ?)",
         vec![
             Value::String(Some(doctype.to_string())),
@@ -194,7 +194,7 @@ pub async fn list_for_doc(ctx: &AppContext, doctype: &str, doc_name: &str) -> Re
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT \"user_email\", \"role\", \"everyone\", \"read\", \"write\", \"share\", \"creation\" \
-             FROM \"__rweb_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ? ORDER BY \"creation\"",
+             FROM \"__doktype_doc_share\" WHERE \"share_doctype\" = ? AND \"doc_name\" = ? ORDER BY \"creation\"",
             [
                 Value::String(Some(doctype.to_string())),
                 Value::String(Some(doc_name.to_string())),

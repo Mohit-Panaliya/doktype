@@ -13,7 +13,7 @@ Working set (the number Task Manager calls memory).
 | --- | --- | --- | --- | --- |
 | **doktype full** (release, default) | 1 | **42.0 MB** | 44.7 MB | 1.6 s cold (first boot seeds schema), 0.3 s warm |
 | **doktype lite** (release) | 1 | **31.1 MB** | 32.8 MB | 1.4 s cold, 0.3 s warm |
-| **rweb-web** (tiny profile) | 1 | **4.3 MB** | — | < 50 ms, 0.27 MB binary |
+| **doktype-web** (tiny profile) | 1 | **4.3 MB** | — | < 50 ms, 0.27 MB binary |
 | Node 24 `http` hello world | 1 | 40.9 MB | — | 215 ms |
 | Express 5 hello world | 1 | 46.5 MB | — | 1.7 s |
 | Next.js standalone (community reports) | 1 | ~100–250 MB | — | 1–3 s |
@@ -25,7 +25,7 @@ Node rows are hello-world servers with no database. That is the point: a
 Frappe-equivalent doktype costs about the same as an Express hello world, because
 the database, cache and queue are inside the same process.
 
-Reproduce ours with [`scripts/measure.sh`](https://github.com/Mohit-Panaliya/rweb/blob/main/scripts/measure.sh); Node numbers
+Reproduce ours with [`scripts/measure.sh`](https://github.com/Mohit-Panaliya/doktype/blob/main/scripts/measure.sh); Node numbers
 come from a plain `node server.js` in `bench/node` (not shipped).
 
 ## What a Frappe bench adds on top
@@ -47,7 +47,7 @@ doktype replaces that list one-for-one:
 | Redis cache | LRU cache layer with Turso persistence | plan #33 |
 | Redis queue | `tabQueue Job` rows in the same DB | plan #34 |
 | MariaDB | Turso file (+ `-wal`/`-log` sidecars) | ✅ |
-| nginx-ish static | embedded asset server / `rweb-web` variant | ✅ |
+| nginx-ish static | embedded asset server / `doktype-web` variant | ✅ |
 | bench CLI | Loco tasks + process supervisor (`db:console`, `db:backup`/`db:restore`, `config:get`/`config:set`, `logs`) | ✅ (#41) |
 
 Memory-wise the trade is simple: **one 30–45 MB process instead of 400 MB+ of
@@ -70,7 +70,7 @@ hosts a marketing site on the smallest instance you can rent.
 
 ## Why the numbers look this way
 
-`rweb-web` is a `std`-only `tiny_http` loop with no async runtime: 4 MB is
+`doktype-web` is a `std`-only `tiny_http` loop with no async runtime: 4 MB is
 mostly the static file buffers. `doktype lite` adds tokio, Loco, SeaORM and the
 Turso client — that is the 31 MB floor, dominated by the tokio worker pool and
 Turso page caches. `doktype full` adds the process supervisor and worker queue

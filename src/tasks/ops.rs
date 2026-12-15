@@ -7,7 +7,7 @@ fn file_arg(vars: &task::Vars, default: &str) -> String {
 }
 
 fn default_config() -> String {
-    std::env::var("RWEB_CONFIG_FILE").unwrap_or_else(|_| "config/development.yaml".to_string())
+    std::env::var("DOKTYPE_CONFIG_FILE").unwrap_or_else(|_| "config/development.yaml".to_string())
 }
 
 fn lookup<'a>(root: &'a serde_yaml::Value, key: &str) -> Option<&'a serde_yaml::Value> {
@@ -52,7 +52,7 @@ impl Task for ConfigSet {
     fn task(&self) -> TaskInfo {
         TaskInfo {
             name: "config:set".to_string(),
-            detail: "Set a dotted key in a YAML config file (default config/development.yaml; override with file: or RWEB_CONFIG_FILE). Values are parsed as YAML, so 5 is a number and true is a boolean.\nUsage:\ncargo run task config:set key:logger.level value:debug".to_string(),
+            detail: "Set a dotted key in a YAML config file (default config/development.yaml; override with file: or DOKTYPE_CONFIG_FILE). Values are parsed as YAML, so 5 is a number and true is a boolean.\nUsage:\ncargo run task config:set key:logger.level value:debug".to_string(),
         }
     }
 
@@ -119,13 +119,13 @@ impl Task for Logs {
     fn task(&self) -> TaskInfo {
         TaskInfo {
             name: "logs".to_string(),
-            detail: "Tail the server log (default logs/rweb.log, or RWEB_LOG_FILE; file: overrides). lines: limits output, grep: keeps only matching lines.\nUsage:\ncargo run task logs lines:50 grep:ERROR".to_string(),
+            detail: "Tail the server log (default logs/doktype.log, or DOKTYPE_LOG_FILE; file: overrides). lines: limits output, grep: keeps only matching lines.\nUsage:\ncargo run task logs lines:50 grep:ERROR".to_string(),
         }
     }
 
     async fn run(&self, _app_context: &AppContext, vars: &task::Vars) -> Result<()> {
         let default =
-            std::env::var("RWEB_LOG_FILE").unwrap_or_else(|_| "logs/rweb.log".to_string());
+            std::env::var("DOKTYPE_LOG_FILE").unwrap_or_else(|_| "logs/doktype.log".to_string());
         let file = file_arg(vars, &default);
         let lines: usize = vars
             .cli_arg("lines")

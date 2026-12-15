@@ -7,7 +7,7 @@ const route = useRoute()
 watch(
   () => route.fullPath,
   () => {
-    const base = 'rweb · Desk'
+    const base = 'doktype · Desk'
     document.title = route.name === 'login' ? `Sign in · ${base}` : base
   },
   { immediate: true },

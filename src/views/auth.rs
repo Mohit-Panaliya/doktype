@@ -60,7 +60,7 @@ impl Features {
 }
 
 fn edition() -> &'static str {
-    // `lite` is the baseline; the separate `rweb-web` crate is the web host.
+    // `lite` is the baseline; the separate `doktype-web` crate is the web host.
     if cfg!(feature = "full") {
         "full"
     } else {

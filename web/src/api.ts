@@ -860,7 +860,7 @@ export interface ScheduledJobRun {
 
 export async function runScheduledJob(name: string): Promise<ScheduledJobRun> {
   const res = await request<{ message?: ScheduledJobRun }>(
-    '/api/method/rweb.scheduler.run_job',
+    '/api/method/doktype.scheduler.run_job',
     { method: 'POST', body: { scheduled_job_type: name } },
   )
   if (!res?.message) throw new ApiError('Scheduled job did not return a result', 200)
@@ -879,7 +879,7 @@ export interface QueueJobRun {
 
 export async function runQueueJob(name: string): Promise<QueueJobRun> {
   const res = await request<{ message?: QueueJobRun }>(
-    '/api/method/rweb.queue.run_job',
+    '/api/method/doktype.queue.run_job',
     { method: 'POST', body: { job: name } },
   )
   if (!res?.message) throw new ApiError('Queue job did not return a result', 200)
@@ -896,7 +896,7 @@ export interface EmailSendResult {
 
 export async function sendEmail(name: string): Promise<EmailSendResult> {
   const res = await request<{ message?: EmailSendResult }>(
-    '/api/method/rweb.email.send',
+    '/api/method/doktype.email.send',
     { method: 'POST', body: { name } },
   )
   if (!res?.message) throw new ApiError('Email did not return a result', 200)

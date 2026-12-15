@@ -80,7 +80,7 @@ impl Task for DbBackup {
             println!("backup: {} ({})", too.display(), human(size));
         }
         println!(
-            "backup: done, {} in total. Point RWEB_DB at '{}' to restore.",
+            "backup: done, {} in total. Point DOKTYPE_DB at '{}' to restore.",
             human(total),
             dest.display()
         );
@@ -133,9 +133,9 @@ impl Task for DbVacuum {
     }
 
     async fn run(&self, app_context: &AppContext, _vars: &task::Vars) -> Result<()> {
-        if std::env::var("RWEB_DB_EXPERIMENTAL_VACUUM").as_deref() != Ok("1") {
+        if std::env::var("DOKTYPE_DB_EXPERIMENTAL_VACUUM").as_deref() != Ok("1") {
             return Err(Error::string(
-                "VACUUM is an experimental Turso feature; rerun with RWEB_DB_EXPERIMENTAL_VACUUM=1",
+                "VACUUM is an experimental Turso feature; rerun with DOKTYPE_DB_EXPERIMENTAL_VACUUM=1",
             ));
         }
         let db = db(app_context)?;
@@ -300,7 +300,7 @@ impl Task for DbRestore {
     fn task(&self) -> TaskInfo {
         TaskInfo {
             name: "db:restore".to_string(),
-            detail: "Restore a db:backup snapshot. Copies the snapshot and its sidecar files to the target path, replacing it when force:1. Stop the server before restoring over RWEB_DB.\nUsage:\ncargo run task db:restore from:backups/2026-12-01.db to:target/rweb.db force:1".to_string(),
+            detail: "Restore a db:backup snapshot. Copies the snapshot and its sidecar files to the target path, replacing it when force:1. Stop the server before restoring over DOKTYPE_DB.\nUsage:\ncargo run task db:restore from:backups/2026-12-01.db to:target/doktype.db force:1".to_string(),
         }
     }
 
@@ -366,7 +366,7 @@ impl Task for DbRestore {
             );
         } else {
             println!(
-                "restore: done, {} in total. Point RWEB_DB at '{}' to use it.",
+                "restore: done, {} in total. Point DOKTYPE_DB at '{}' to use it.",
                 human(total),
                 to_path.display()
             );

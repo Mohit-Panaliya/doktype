@@ -168,7 +168,7 @@ pub async fn roles_for(ctx: &AppContext, email: &str) -> Result<Vec<String>> {
         .connection()
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT \"role\" FROM \"__rweb_user_roles\" WHERE \"user_email\" = ? ORDER BY \"role\"",
+            "SELECT \"role\" FROM \"__doktype_user_roles\" WHERE \"user_email\" = ? ORDER BY \"role\"",
             [Value::String(Some(email.to_string()))],
         ))
         .await
@@ -188,7 +188,7 @@ pub async fn grant_role(ctx: &AppContext, email: &str, role: &str) -> Result<()>
     db.connection()
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "INSERT OR IGNORE INTO \"__rweb_user_roles\" (\"user_email\", \"role\") VALUES (?, ?)",
+            "INSERT OR IGNORE INTO \"__doktype_user_roles\" (\"user_email\", \"role\") VALUES (?, ?)",
             [
                 Value::String(Some(email.to_string())),
                 Value::String(Some(role.to_string())),

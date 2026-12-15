@@ -155,8 +155,8 @@ impl TursoConnection {
     pub async fn connect_with_pool(path: &str, pool_size: usize) -> Result<Self, TursoError> {
         let mut builder = Builder::new_local(path);
         // VACUUM is experimental in Turso 0.7; only enable it on demand
-        // (the rweb `db:vacuum` task sets this).
-        if std::env::var("RWEB_DB_EXPERIMENTAL_VACUUM").as_deref() == Ok("1") {
+        // (the doktype `db:vacuum` task sets this).
+        if std::env::var("DOKTYPE_DB_EXPERIMENTAL_VACUUM").as_deref() == Ok("1") {
             builder = builder.experimental_vacuum(true);
         }
         let db = builder
@@ -419,7 +419,7 @@ impl TursoTransaction {
         conn: Arc<PooledConn>,
     ) -> Result<Self, DbErr> {
         let name = format!(
-            "rweb_sp_{}",
+            "doktype_sp_{}",
             SAVEPOINT_COUNTER.fetch_add(1, Ordering::Relaxed)
         );
         {

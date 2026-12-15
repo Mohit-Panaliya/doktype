@@ -92,7 +92,7 @@ const permlevels = Array.from({ length: 10 }, (_, i) => String(i))
             <td class="px-3 py-1.5">
               <input
                 v-model="p.role"
-                list="rweb-roles"
+                list="doktype-roles"
                 :class="[INPUT_CLASS, 'h-7 text-xs']"
                 placeholder="Role name"
                 @change="update(idx, { role: ($event.target as HTMLInputElement).value })"
@@ -143,7 +143,7 @@ const permlevels = Array.from({ length: 10 }, (_, i) => String(i))
       </div>
     </div>
 
-    <datalist id="rweb-roles">
+    <datalist id="doktype-roles">
       <option v-for="r in ROLES" :key="r" :value="r" />
     </datalist>
 

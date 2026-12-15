@@ -6,12 +6,16 @@
 > and [docs/stack-comparison.md](docs/stack-comparison.md) (cost model).
 
 **Status in one paragraph:** the *published documentation* (README + VitePress
-site) was rebranded from `rweb` to `doktype` in commit `fcd029d`, and this
-`doktype` repository is the new canonical home. The *code* still uses the old
-identifiers (`rweb` crate, `rweb-cli` binary, `RWEB_*` env vars,
-`crates/rweb-web`) — renaming those, the in-tree clone/Pages URLs, and the
-Pages base is the immediate next commit (see §7). Nothing external depended on
-the old name at rebrand time: 0 stars, 0 forks, no releases, `publish = false`.
+site) was rebranded from `rweb` to `doktype` in commit `fcd029d`, this
+`doktype` repository became canonical in `fcd78e6`, and the rename commit
+renamed the code itself (crate, `doktype-cli` binary, `DOKTYPE_*` env vars,
+`crates/doktype-web`, default DB paths, scripts/xtask/CI/config/tests,
+`web/src` + rebuilt `web/dist`, repo/Pages URLs, Pages base `/doktype/`) — a
+clean pre-release break with no legacy `RWEB_*` env fallback (no releases or
+external users existed: 0 stars, `publish = false`). Remaining `rweb` strings
+in this tree are only: (a) this file's naming history and external projects
+(e.g. `kdy1/rweb`), (b) upstream vendored `desk/` substrings (`__crWeb`,
+`priorWebsocketSuccess` — not our name), and (c) git history.
 
 ---
 
@@ -130,7 +134,7 @@ for tiny) first answered, load = Python asyncio client, 200 connections ×
 
 | Edition | Binary | Boot | Idle RSS | Peak RSS (load) | Retained | Threads |
 |---|---|---|---|---|---|---|
-| **tiny** (`rweb-web`) | 466 KB | 4 ms | **2.1 MiB** | **7.3 MiB** | 7.3 MiB | 10 → 206* |
+| **tiny** (`doktype-web`) | 466 KB | 4 ms | **2.1 MiB** | **7.3 MiB** | 7.3 MiB | 10 → 206* |
 | **lite** | 105.4 MiB | 3.3 s cold | **58.1 MiB** | **80.1 MiB** | 78.2 MiB | 17 |
 | **full** | 105.5 MiB | 3.1 s cold | **57.4 MiB** | **79.1 MiB** | 76.9 MiB | 17 |
 
@@ -155,12 +159,12 @@ Existing harness: `scripts/measure.sh` (idle + burst, Linux-aware via
 
 ## 5. Editions — tiny / lite / full (code truth)
 
-| | **tiny** (`rweb-web`) | **lite** | **full** (default) |
+| | **tiny** (`doktype-web`) | **lite** | **full** (default) |
 |---|---|---|---|
-| Build | `cargo build -p rweb-web --profile tiny` | `cargo build --no-default-features --features lite` | `cargo build` |
+| Build | `cargo build -p doktype-web --profile tiny` | `cargo build --no-default-features --features lite` | `cargo build` |
 | Cargo shape | Separate crate; `opt-level=z`, LTO, `panic=abort`, strip | `features.lite = []`, `full = ["lite"]` in root `Cargo.toml` | `default = ["full"]` |
 | Deps | `tiny_http` only — std threads, **no tokio, no DB** | Everything (Loco, SeaORM, Turso, Typst, QuickJS) | Everything lite has |
-| Serves | Static files from `RWEB_WEB_ROOT` (ETag/304, SPA fallback), `PORT`/`BINDING` | DocType engine + REST + Desk (`/admin`, `/desk`) | Lite + **full-only**: `devtools` process supervisor (`/api/dev/*`, Dev page), `workers::DownloadWorker`, `processes` field in `/api/health`, `dev: true` feature flag for the Desk |
+| Serves | Static files from `DOKTYPE_WEB_ROOT` (ETag/304, SPA fallback), `PORT`/`BINDING` | DocType engine + REST + Desk (`/admin`, `/desk`) | Lite + **full-only**: `devtools` process supervisor (`/api/dev/*`, Dev page), `workers::DownloadWorker`, `processes` field in `/api/health`, `dev: true` feature flag for the Desk |
 | Measured (Linux) | 466 KB binary, 2.1 MiB idle / 7.3 MiB peak | 105.4 MiB, 58.1 / 80.1 MiB | 105.5 MiB, 57.4 / 79.1 MiB |
 
 Nuances found in code (docs simplified these):
@@ -175,7 +179,7 @@ Nuances found in code (docs simplified these):
 - **Edition switching needs no recompile of user content** because DocTypes
   and scripts are runtime data; only the binary build differs.
 - Tiny is a different program, not a feature flag: no `start` subcommand,
-  configured purely by env (`src/../crates/rweb-web/src/main.rs`).
+  configured purely by env (`crates/doktype-web/src/main.rs`).
 
 ## 6. Three "borrow next" suggestions — done vs. left
 
@@ -231,28 +235,30 @@ permission scoping, plus tests. (TrailBase pattern; it advertises MCP.)
 
 ## 7. Immediate next steps (in order)
 
-1. **Code rename `rweb` → `doktype`** in one commit: root crate + binary
+1. ✅ **Code rename `rweb` → `doktype`** (done): root crate + binary
    (`doktype-cli`), `crates/rweb-web` → `crates/doktype-web`, env prefix
-   `RWEB_*` → `DOKTYPE_*` (decide on a legacy-env fallback), default DB path
-   `data/doktype.db`, scripts/xtask/CI/config/tests/snapshots, `web/src`
-   strings + rebuild `web/dist`. Mostly mechanical; verify with
-   `cargo build --release` (both editions) + `scripts/smoke.sh`.
-2. **Repo/Pages URLs:** replace `github.com/Mohit-Panaliya/rweb` →
-   `.../doktype` and Pages `base` `/rweb/` → `/doktype/` in
-   `docs/.vitepress/config.mts` once Pages runs from this repo; restore
-   `cd doktype` in clone instructions.
+   `RWEB_*` → `DOKTYPE_*` with **no legacy fallback** (clean pre-release
+   break), default DB path `data/doktype.db`, scripts/xtask/CI/config/tests,
+   `web/src` strings + rebuilt `web/dist`. Verified by rebuilding all three
+   editions and a runtime smoke (health/login/CRUD/tiny static serving).
+2. ✅ **Repo/Pages URLs** (done): `github.com/Mohit-Panaliya/doktype`
+   everywhere, Pages `base` `/doktype/`, `cd doktype` in clone instructions.
+   (Enabling GitHub Pages on the `doktype` repo itself is a settings toggle,
+   not code.)
 3. **Add a LICENSE file** (docs already claim MIT) — and check the vendored
    Frappe Desk's GPL obligations before distributing binaries that embed it.
 4. **Grab `doktype.dev`** (appeared unregistered at check time) and run a
    trademark search (TYPO3's `doktype` is a generic field name; Doktype
    s.r.o. exists in the EU).
 5. **Fix the red `cargo test` suite** (per-test DB isolation; refresh auth
-   insta snapshots) — prerequisite for trusting the rename in step 1.
+   insta snapshots) — still outstanding; the rename was verified by builds
+   + runtime smoke instead.
 6. **RSS trimming (#44):** strip/LTO release profile for full/lite, cap
    tokio worker threads, size the Turso page cache, reconcile the
    ≤60 MB `sizes.sh` budget with the measured 110 MB Linux binary.
-7. **Then the top-3:** OpenAPI per DocType → bundle export/import +
-   watcher → MCP endpoint (§6).
+7. **Top-3 features** (§6): OpenAPI per DocType → bundle export/import +
+   watcher → MCP endpoint — implemented in the commits following the rename;
+   §6 is updated there to record what shipped.
 
 ## 8. Sources
 

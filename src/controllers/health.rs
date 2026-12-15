@@ -43,7 +43,7 @@ async fn health(State(ctx): State<AppContext>) -> Result<Response> {
         }
         None => (String::new(), "unavailable".to_string(), 0),
     };
-    let pool = std::env::var("RWEB_DB_POOL")
+    let pool = std::env::var("DOKTYPE_DB_POOL")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(8);
@@ -54,7 +54,7 @@ async fn health(State(ctx): State<AppContext>) -> Result<Response> {
     #[allow(unused_mut)]
     let mut body = json!({
         "status": "ok",
-        "framework": "rweb",
+        "framework": "doktype",
         "version": version(),
         "pid": std::process::id(),
         "uptime_seconds": uptime,

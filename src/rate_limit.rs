@@ -15,8 +15,8 @@ use loco_rs::{app::AppContext, controller::middleware::MiddlewareLayer, Result};
 use serde_json::Value;
 
 /// Sliding-window limiter for API requests.
-///   RWEB_RATE_LIMIT         requests allowed per window (0 / unset = off)
-///   RWEB_RATE_LIMIT_WINDOW  window in seconds (default 60)
+///   DOKTYPE_RATE_LIMIT         requests allowed per window (0 / unset = off)
+///   DOKTYPE_RATE_LIMIT_WINDOW  window in seconds (default 60)
 pub struct RateLimit(pub AppContext);
 
 impl MiddlewareLayer for RateLimit {
@@ -45,7 +45,7 @@ fn is_exempt(path: &str) -> bool {
 }
 
 async fn guard(State(_ctx): State<AppContext>, request: Request, next: Next) -> Response {
-    let limit = env_usize("RWEB_RATE_LIMIT", 0);
+    let limit = env_usize("DOKTYPE_RATE_LIMIT", 0);
     if limit == 0 {
         return next.run(request).await;
     }
@@ -76,7 +76,7 @@ async fn guard(State(_ctx): State<AppContext>, request: Request, next: Next) -> 
         })
         .unwrap_or_else(|| "ip:unknown".to_string());
 
-    let window = Duration::from_secs(env_usize("RWEB_RATE_LIMIT_WINDOW", 60) as u64);
+    let window = Duration::from_secs(env_usize("DOKTYPE_RATE_LIMIT_WINDOW", 60) as u64);
     let now = Instant::now();
     let overflow = {
         let hits = HITS.get_or_init(|| Mutex::new(HashMap::new()));

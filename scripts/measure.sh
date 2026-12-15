@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idle-memory and boot-time probe for a running rweb binary.
+# Idle-memory and boot-time probe for a running doktype binary.
 # Usage: scripts/measure.sh <binary> <port> [extra env assignments...]
 # Prints: time-to-health, RSS (working set) idle and after a burst, handler errors.
 set -u
@@ -13,7 +13,7 @@ rm -rf "$WORK"
 mkdir -p "$WORK"
 
 env "$@" \
-  RWEB_DB="$WORK/rweb.db" \
+  DOKTYPE_DB="$WORK/doktype.db" \
   DATABASE_URL="sqlite://$WORK/app.db?mode=rwc" \
   PORT="$PORT" LOG_LEVEL=warn \
   "$BIN" start >"$WORK/server.log" 2>&1 &
@@ -24,7 +24,7 @@ cleanup() {
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //PID "$PID" //T //F >/dev/null 2>&1 || true ;; esac
   # MSYS pids can be stubs; if the port still answers, fall back to image name.
   if curl -sf -m 1 -o /dev/null "http://localhost:$PORT/api/health"; then
-    taskkill //IM rweb-cli.exe //F >/dev/null 2>&1 || true
+    taskkill //IM doktype-cli.exe //F >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -38,9 +38,9 @@ BOOT=$(( $(date +%s%3N) - START ))
 
 ws() {
   # In Git Bash the script's $! is an MSYS stub pid, so look the native
-  # process up by image name instead. Run with no other rweb-cli instances.
+  # process up by image name instead. Run with no other doktype-cli instances.
   if command -v powershell >/dev/null 2>&1; then
-    powershell -NoProfile -Command "(Get-Process rweb-cli -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1).WorkingSet64" 2>/dev/null | tr -d '\r'
+    powershell -NoProfile -Command "(Get-Process doktype-cli -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | Select-Object -First 1).WorkingSet64" 2>/dev/null | tr -d '\r'
   else
     awk '/VmRSS/{print $2*1024}' "/proc/$PID/status" 2>/dev/null
   fi

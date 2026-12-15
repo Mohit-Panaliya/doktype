@@ -186,7 +186,7 @@ onMounted(async () => {
     <!-- Sidebar -->
     <div class="sticky top-0 hidden h-screen shrink-0 md:block">
       <Sidebar v-model:collapsed="collapsed" width="15rem" collapsed-width="3rem">
-        <SidebarHeader title="rweb" :subtitle="`${editionLabel} build`">
+        <SidebarHeader title="doktype" :subtitle="`${editionLabel} build`">
           <template #prefix>
             <span class="flex h-full w-full items-center justify-center bg-surface-gray-9 text-sm font-bold text-white">r</span>
           </template>

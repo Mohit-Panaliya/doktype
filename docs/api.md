@@ -34,7 +34,7 @@ duplicates return `409 DuplicateEntryError`.
 | POST | `/users/{email}/password` | administrator sets a user password |
 
 First boot seeds `admin@example.com` / `admin`; override with
-`RWEB_ADMIN_EMAIL` / `RWEB_ADMIN_PASSWORD`.
+`DOKTYPE_ADMIN_EMAIL` / `DOKTYPE_ADMIN_PASSWORD`.
 
 ## Health — `/api/health`
 
@@ -110,7 +110,7 @@ Trailing-slash variants are registered explicitly because the Desk appends `/`.
 
 ## Dev processes — `/api/dev` (full edition)
 
-Gated to Administrator / System Manager; disable with `RWEB_PROCESS_CONTROL=off`.
+Gated to Administrator / System Manager; disable with `DOKTYPE_PROCESS_CONTROL=off`.
 
 | Method | Path | Notes |
 | --- | --- | --- |

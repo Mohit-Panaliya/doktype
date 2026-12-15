@@ -10,18 +10,18 @@ WORK="target/cli"
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-BIN="${RWEB_BIN:-}"
+BIN="${DOKTYPE_BIN:-}"
 if [ -z "$BIN" ]; then
-  for candidate in ./target/debug/rweb-cli.exe ./target/debug/rweb-cli ./target/release/rweb-cli.exe ./target/release/rweb-cli; do
+  for candidate in ./target/debug/doktype-cli.exe ./target/debug/doktype-cli ./target/release/doktype-cli.exe ./target/release/doktype-cli; do
     if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
   done
 fi
 if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
-  echo "cli: rweb binary not found; build it or set RWEB_BIN" >&2
+  echo "cli: doktype binary not found; build it or set DOKTYPE_BIN" >&2
   exit 1
 fi
 
-export RWEB_DB="$WORK/cli.db"
+export DOKTYPE_DB="$WORK/cli.db"
 export DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc"
 export LOG_LEVEL=warn
 

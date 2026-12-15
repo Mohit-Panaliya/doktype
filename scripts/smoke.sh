@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# End-to-end smoke test: boots rweb on a throwaway DB and exercises the
+# End-to-end smoke test: boots doktype on a throwaway DB and exercises the
 # Frappe-compatible API surface. Exits non-zero on the first failed check.
 #
-#   RWEB_BIN=./target/debug/rweb-cli.exe scripts/smoke.sh
+#   DOKTYPE_BIN=./target/debug/doktype-cli.exe scripts/smoke.sh
 set -u
 
 cd "$(dirname "$0")/.."
@@ -10,14 +10,14 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-8399}"
 PY=${PYTHON:-$(command -v python3 || command -v python)}
 BASE="http://localhost:${PORT}"
-BIN="${RWEB_BIN:-}"
+BIN="${DOKTYPE_BIN:-}"
 if [ -z "$BIN" ]; then
-  for candidate in ./target/debug/rweb-cli.exe ./target/debug/rweb-cli ./target/release/rweb-cli.exe ./target/release/rweb-cli; do
+  for candidate in ./target/debug/doktype-cli.exe ./target/debug/doktype-cli ./target/release/doktype-cli.exe ./target/release/doktype-cli; do
     if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
   done
 fi
 if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
-  echo "smoke: rweb binary not found; build it or set RWEB_BIN" >&2
+  echo "smoke: doktype binary not found; build it or set DOKTYPE_BIN" >&2
   exit 1
 fi
 
@@ -54,7 +54,7 @@ assert() {
 
 json() { "$PY" -c "import sys,json;d=json.load(sys.stdin);print(eval(sys.argv[1],{'d':d}))" "$1"; }
 
-RWEB_DB="$TURSO_DB" \
+DOKTYPE_DB="$TURSO_DB" \
 DATABASE_URL="sqlite://$APP_DB?mode=rwc" \
 PORT="$PORT" LOG_LEVEL=warn \
 "$BIN" start >"$LOG" 2>&1 &

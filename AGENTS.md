@@ -41,8 +41,8 @@ Decisions in force:
   primitives are Reka UI; tokens are `surface-base` (not `surface-white`),
   `ink-*` for text/fill, `outline-*` for borders only.
 - DocType changes never require a rebuild — do not break that property.
-- Windows: a running `rweb-cli.exe` locks the binary — `taskkill //IM
-  rweb-cli.exe //F` before `cargo build`.
+- Windows: a running `doktype-cli.exe` locks the binary — `taskkill //IM
+  doktype-cli.exe //F` before `cargo build`.
 - After any `vite build`, rebuild the binary so `include_dir!` picks up
   `web/dist`.
 
@@ -51,7 +51,7 @@ Verification gates (run before calling anything done): `scripts/smoke.sh`
 `:8455`), `scripts/variants.sh` (lite/full/web editions, Desk loads in each),
 `scripts/sizes.sh`, plus a browser pass over `/admin` (login, list, form save,
 dialog, select, toasts). Known pre-existing failure: the scaffold `cargo test`
-suite seeds a shared `rweb_test.sqlite` (`UNIQUE users.id`) and has stale auth
+suite seeds a shared `doktype_test.sqlite` (`UNIQUE users.id`) and has stale auth
 insta snapshots — see ROADMAP "Where we are".
 
 ## Where things live

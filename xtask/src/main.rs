@@ -51,7 +51,7 @@ fn main() {
     let status = match task.as_str() {
         "dev" => run(
             &win_exe("cargo"),
-            &["run", "--bin", "rweb-cli", "--", "start"],
+            &["run", "--bin", "doktype-cli", "--", "start"],
             None,
         ),
         "build" => run("cargo", &["build"], None),
@@ -64,15 +64,15 @@ fn main() {
                     "--features",
                     "lite",
                     "--bin",
-                    "rweb-cli",
+                    "doktype-cli",
                 ],
                 None,
             );
             if s.success() {
                 std::fs::create_dir_all("target/variants").ok();
                 std::fs::copy(
-                    format!("target/debug/{}", win_exe("rweb-cli")),
-                    format!("target/variants/{}", win_exe("rweb-lite")),
+                    format!("target/debug/{}", win_exe("doktype-cli")),
+                    format!("target/variants/{}", win_exe("doktype-lite")),
                 )
                 .ok();
             }
@@ -80,7 +80,7 @@ fn main() {
         }
         "build-web" => run(
             "cargo",
-            &["build", "-p", "rweb-web", "--profile", "tiny"],
+            &["build", "-p", "doktype-web", "--profile", "tiny"],
             None,
         ),
         "desk" => run("npm", &["run", "build"], Some("web")),

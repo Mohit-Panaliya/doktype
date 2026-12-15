@@ -16,7 +16,7 @@ const router = useRouter()
           <span class="lucide-server size-5" />
         </div>
         <p class="text-base font-medium text-ink-gray-9">{{ title }} is coming soon</p>
-        <p class="max-w-sm text-sm text-ink-gray-5">This area of rweb Desk is not built yet. Check back later.</p>
+        <p class="max-w-sm text-sm text-ink-gray-5">This area of doktype Desk is not built yet. Check back later.</p>
         <Button theme="gray" variant="subtle" size="sm" label="Go to DocTypes" class="mt-1" @click="router.push('/doctypes')" />
       </div>
     </div>

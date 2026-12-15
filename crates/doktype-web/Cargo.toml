@@ -1,12 +1,12 @@
 [package]
-name = "rweb-web"
+name = "doktype-web"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Sub-1MB static website host for sites built with the rweb stack"
+description = "Sub-1MB static website host for sites built with the doktype stack"
 
 [[bin]]
-name = "rweb-web"
+name = "doktype-web"
 path = "src/main.rs"
 
 [dependencies]

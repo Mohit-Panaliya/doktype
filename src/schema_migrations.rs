@@ -33,19 +33,19 @@ pub struct ColumnTypeChange {
 
 pub async fn ensure_meta(db: &TursoDb) -> Result<()> {
     for statement in [
-        "CREATE TABLE IF NOT EXISTS \"__rweb_schema_type\" (\
+        "CREATE TABLE IF NOT EXISTS \"__doktype_schema_type\" (\
            \"doctype\" TEXT NOT NULL, \"fieldname\" TEXT NOT NULL, \
            \"sql_type\" TEXT NOT NULL, \"declared_type\" TEXT NOT NULL DEFAULT '', \
            \"updated\" TEXT NOT NULL, PRIMARY KEY (\"doctype\", \"fieldname\"))",
-        "CREATE TABLE IF NOT EXISTS \"__rweb_schema_migration\" (\
+        "CREATE TABLE IF NOT EXISTS \"__doktype_schema_migration\" (\
            \"id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"doctype\" TEXT NOT NULL, \
            \"table_name\" TEXT NOT NULL, \"fieldname\" TEXT NOT NULL, \
            \"from_type\" TEXT NOT NULL, \"to_type\" TEXT NOT NULL, \
            \"status\" TEXT NOT NULL DEFAULT 'pending', \
            \"rows_total\" INTEGER NOT NULL DEFAULT 0, \"rows_done\" INTEGER NOT NULL DEFAULT 0, \
            \"error\" TEXT, \"created\" TEXT NOT NULL, \"updated\" TEXT NOT NULL)",
-        "CREATE INDEX IF NOT EXISTS \"__rweb_schema_migration_status\" \
-           ON \"__rweb_schema_migration\" (\"status\")",
+        "CREATE INDEX IF NOT EXISTS \"__doktype_schema_migration_status\" \
+           ON \"__doktype_schema_migration\" (\"status\")",
     ] {
         db.connection()
             .execute_unprepared(statement)
@@ -73,7 +73,7 @@ pub async fn sync_types(
     let rows = conn
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT \"fieldname\", \"sql_type\" FROM \"__rweb_schema_type\" WHERE \"doctype\" = ?",
+            "SELECT \"fieldname\", \"sql_type\" FROM \"__doktype_schema_type\" WHERE \"doctype\" = ?",
             [Value::String(Some(doctype.to_string()))],
         ))
         .await
@@ -98,7 +98,7 @@ pub async fn sync_types(
             None => {
                 conn.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
-                    "INSERT INTO \"__rweb_schema_type\" (\"doctype\", \"fieldname\", \"sql_type\", \"declared_type\", \"updated\") \
+                    "INSERT INTO \"__doktype_schema_type\" (\"doctype\", \"fieldname\", \"sql_type\", \"declared_type\", \"updated\") \
                      VALUES (?, ?, ?, ?, ?)",
                     [
                         Value::String(Some(doctype.to_string())),
@@ -114,7 +114,7 @@ pub async fn sync_types(
             Some(previous) if &previous != sql_type => {
                 conn.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
-                    "INSERT INTO \"__rweb_schema_migration\" \
+                    "INSERT INTO \"__doktype_schema_migration\" \
                        (\"doctype\", \"table_name\", \"fieldname\", \"from_type\", \"to_type\", \
                         \"status\", \"rows_total\", \"rows_done\", \"error\", \"created\", \"updated\") \
                      VALUES (?, ?, ?, ?, ?, 'pending', 0, 0, NULL, ?, ?)",
@@ -132,7 +132,7 @@ pub async fn sync_types(
                 .map_err(sea)?;
                 conn.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
-                    "UPDATE \"__rweb_schema_type\" SET \"sql_type\" = ?, \"declared_type\" = ?, \"updated\" = ? \
+                    "UPDATE \"__doktype_schema_type\" SET \"sql_type\" = ?, \"declared_type\" = ?, \"updated\" = ? \
                      WHERE \"doctype\" = ? AND \"fieldname\" = ?",
                     [
                         Value::String(Some(sql_type.clone())),
@@ -154,7 +154,7 @@ pub async fn sync_types(
                 // Same desired type; keep recorded declared type fresh.
                 conn.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
-                    "UPDATE \"__rweb_schema_type\" SET \"declared_type\" = ?, \"updated\" = ? \
+                    "UPDATE \"__doktype_schema_type\" SET \"declared_type\" = ?, \"updated\" = ? \
                      WHERE \"doctype\" = ? AND \"fieldname\" = ?",
                     [
                         Value::String(Some(declared_type)),
@@ -172,7 +172,7 @@ pub async fn sync_types(
     for stale in stored.keys() {
         conn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "DELETE FROM \"__rweb_schema_type\" WHERE \"doctype\" = ? AND \"fieldname\" = ?",
+            "DELETE FROM \"__doktype_schema_type\" WHERE \"doctype\" = ? AND \"fieldname\" = ?",
             [
                 Value::String(Some(doctype.to_string())),
                 Value::String(Some(stale.clone())),
@@ -203,7 +203,7 @@ async fn next_open(db: &TursoDb) -> Result<Option<MigrationRow>> {
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT \"id\", \"doctype\", \"table_name\", \"fieldname\", \"to_type\" \
-             FROM \"__rweb_schema_migration\" \
+             FROM \"__doktype_schema_migration\" \
              WHERE \"status\" IN ('pending', 'running') ORDER BY \"id\" LIMIT 1",
             [],
         ))
@@ -256,7 +256,7 @@ async fn run_one(db: &TursoDb, row: &MigrationRow) -> Result<()> {
     let stamp = now();
     conn.execute_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
-        "UPDATE \"__rweb_schema_migration\" SET \"status\" = 'running', \"error\" = NULL, \"updated\" = ? WHERE \"id\" = ?",
+        "UPDATE \"__doktype_schema_migration\" SET \"status\" = 'running', \"error\" = NULL, \"updated\" = ? WHERE \"id\" = ?",
         [
             Value::String(Some(stamp.clone())),
             Value::BigInt(Some(row.id)),
@@ -278,7 +278,7 @@ async fn run_one(db: &TursoDb, row: &MigrationRow) -> Result<()> {
         Ok(total) => {
             conn.execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
-                "UPDATE \"__rweb_schema_migration\" SET \"rows_total\" = ?, \"rows_done\" = ?, \"updated\" = ? WHERE \"id\" = ?",
+                "UPDATE \"__doktype_schema_migration\" SET \"rows_total\" = ?, \"rows_done\" = ?, \"updated\" = ? WHERE \"id\" = ?",
                 [
                     Value::BigInt(Some(total)),
                     Value::BigInt(Some(total)),
@@ -312,7 +312,7 @@ async fn finish(db: &TursoDb, id: i64, status: &str, error: Option<String>) -> R
     db.connection()
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "UPDATE \"__rweb_schema_migration\" SET \"status\" = ?, \"error\" = ?, \"updated\" = ? WHERE \"id\" = ?",
+            "UPDATE \"__doktype_schema_migration\" SET \"status\" = ?, \"error\" = ?, \"updated\" = ? WHERE \"id\" = ?",
             [
                 Value::String(Some(status.to_string())),
                 Value::String(error),
@@ -404,7 +404,7 @@ async fn backfill(
         done += ids.len() as i64;
         conn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "UPDATE \"__rweb_schema_migration\" SET \"rows_total\" = ?, \"rows_done\" = ?, \"updated\" = ? \
+            "UPDATE \"__doktype_schema_migration\" SET \"rows_total\" = ?, \"rows_done\" = ?, \"updated\" = ? \
              WHERE \"id\" = ?",
             [
                 Value::BigInt(Some(total)),
@@ -429,7 +429,7 @@ pub async fn status(db: &TursoDb) -> Result<Json> {
             DbBackend::Sqlite,
             "SELECT \"id\", \"doctype\", \"table_name\", \"fieldname\", \"from_type\", \"to_type\", \
                     \"status\", \"rows_total\", \"rows_done\", \"error\", \"created\", \"updated\" \
-             FROM \"__rweb_schema_migration\" ORDER BY \"id\" DESC LIMIT 100",
+             FROM \"__doktype_schema_migration\" ORDER BY \"id\" DESC LIMIT 100",
         ))
         .await
         .map_err(|err| Error::Message(format!("schema migration status: {err}")))?;

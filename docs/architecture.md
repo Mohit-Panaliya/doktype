@@ -7,7 +7,7 @@ provided by the engine, so application work is metadata plus optional hooks.
 ## The big picture
 
 ```
-browser ──HTTP──▶ rweb-cli (one process)
+browser ──HTTP──▶ doktype-cli (one process)
                     ├─ /admin   doktype Desk SPA (embedded web/dist)
                     ├─ /desk    vendored Frappe frontend (reference)
                     ├─ /api     auth · doctype · resource · method · files · events
@@ -28,7 +28,7 @@ browser ──HTTP──▶ rweb-cli (one process)
   sessions. Migrations live in `migration/`.
 - **Turso** holds user data. DocType tables are created and altered at runtime
   by raw SQL; SeaORM is not in the hot path. The adapter
-  ([`crates/sea-orm-turso`](https://github.com/Mohit-Panaliya/rweb/blob/main/crates/sea-orm-turso))
+  ([`crates/sea-orm-turso`](https://github.com/Mohit-Panaliya/doktype/blob/main/crates/sea-orm-turso))
   adds MVCC (`PRAGMA journal_mode='mvcc'`, `BEGIN CONCURRENT`), a connection
   pool, and an `is_retryable` hint used to retry write conflicts.
 
@@ -36,16 +36,16 @@ browser ──HTTP──▶ rweb-cli (one process)
 
 1. `POST /api/doctype` validates the DocType JSON (fields, permissions,
    naming, `istable`, `sort_order`, …) in
-   [`src/doctype.rs`](https://github.com/Mohit-Panaliya/rweb/blob/main/src/doctype.rs).
+   [`src/doctype.rs`](https://github.com/Mohit-Panaliya/doktype/blob/main/src/doctype.rs).
 2. The engine creates or alters `tab<DocType>` with the standard columns
    (`name`, `owner`, `creation`, `modified`, `modified_by`, `docstatus`, `idx`)
    and busts the metadata cache — no restart.
 3. Reads and writes go through
-   [`src/document_service.rs`](https://github.com/Mohit-Panaliya/rweb/blob/main/src/document_service.rs):
+   [`src/document_service.rs`](https://github.com/Mohit-Panaliya/doktype/blob/main/src/document_service.rs):
    coercion and validation, autoname/naming series, lifecycle transitions
    (submit/cancel/amend), version rows, and hook dispatch.
 4. Type drift is migrated online by
-   [`src/schema_migrations.rs`](https://github.com/Mohit-Panaliya/rweb/blob/main/src/schema_migrations.rs):
+   [`src/schema_migrations.rs`](https://github.com/Mohit-Panaliya/doktype/blob/main/src/schema_migrations.rs):
    batched background backfill with progress and crash resume; the physical
    table is never rebuilt.
 
@@ -53,7 +53,7 @@ browser ──HTTP──▶ rweb-cli (one process)
 
 Every controller starts with `use loco_rs::prelude::*;` and receives
 `AppContext` (`ctx.db`, `ctx.cache`, `ctx.queue_provider`, …). Routes are
-registered in [`src/app.rs`](https://github.com/Mohit-Panaliya/rweb/blob/main/src/app.rs).
+registered in [`src/app.rs`](https://github.com/Mohit-Panaliya/doktype/blob/main/src/app.rs).
 REST v2 trailing-slash variants are added in `Hooks::after_routes` because the
 vendored Desk's `db.js` appends `/` and plain duplicate routes panic inside
 axum.
@@ -85,7 +85,7 @@ base, pages for DocType list/builder, record list/form, reports, settings and
 dev processes, and a headless component kit in `web/src/ui/` built on Reka UI
 2.12 plus vue-sonner toasts and the Espresso token set from the frappe-ui
 Tailwind preset. `npm run build` emits `web/dist`, which
-[`src/admin.rs`](https://github.com/Mohit-Panaliya/rweb/blob/main/src/admin.rs)
+[`src/admin.rs`](https://github.com/Mohit-Panaliya/doktype/blob/main/src/admin.rs)
 embeds in the binary — so a UI change needs `vite build` **and** a cargo
 rebuild.
 
@@ -99,7 +99,7 @@ the migration target.
 | --- | --- | --- |
 | full | `cargo build` | engine, API, Desk, scheduler/queue, dev process supervisor |
 | lite | `cargo build --no-default-features --features lite` | CRUD + Desk + API; no background services |
-| web | `cargo build -p rweb-web --profile tiny` | static host with SPA fallback; no DB, no tokio |
+| web | `cargo build -p doktype-web --profile tiny` | static host with SPA fallback; no DB, no tokio |
 
 DocTypes and data are runtime state, so switching editions never requires a
 rebuild of user content.

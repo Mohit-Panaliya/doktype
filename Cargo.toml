@@ -1,18 +1,18 @@
 [workspace]
-members = ["migration", "crates/sea-orm-turso", "crates/rweb-web", "xtask"]
+members = ["migration", "crates/sea-orm-turso", "crates/doktype-web", "xtask"]
 
 [package]
-name = "rweb"
+name = "doktype"
 version = "0.1.0"
 edition = "2021"
 publish = false
-default-run = "rweb-cli"
+default-run = "doktype-cli"
 
 # Build variants. All are the same source tree; user content (DocTypes,
 # scripts, sites) is data, so switching behaviour never needs a recompile.
 #   lite  - DocType engine + REST + Desk UI, no background services
 #   full  - lite + auth extras + workers + cache controls + process manager
-#   web   - separate crate `rweb-web` (cargo build -p rweb-web)
+#   web   - separate crate `doktype-web` (cargo build -p doktype-web)
 [features]
 default = ["full"]
 lite = []
@@ -80,7 +80,7 @@ rquickjs = "0.9"
 minijinja = { version = "2", features = ["loader", "json", "builtins"] }
 
 [[bin]]
-name = "rweb-cli"
+name = "doktype-cli"
 path = "src/bin/main.rs"
 required-features = []
 

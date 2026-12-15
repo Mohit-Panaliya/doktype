@@ -25,11 +25,11 @@ const QUEUE_DOCTYPE: &str = "RQ Job";
 /// Spawns the periodic tick: queue every 5 seconds, cron jobs on minute
 /// boundaries (the tick checks both; only the queue benefits from the pace).
 pub fn spawn(ctx: AppContext) {
-    if std::env::var("RWEB_SCHEDULER")
+    if std::env::var("DOKTYPE_SCHEDULER")
         .map(|v| v.eq_ignore_ascii_case("off"))
         .unwrap_or(false)
     {
-        tracing::info!("scheduler disabled by RWEB_SCHEDULER=off");
+        tracing::info!("scheduler disabled by DOKTYPE_SCHEDULER=off");
         return;
     }
     tokio::spawn(async move {
@@ -183,11 +183,11 @@ async fn execute(ctx: &AppContext, method: &str, args: Json) -> Result<Json, Str
         return scripts::run_method(ctx, name, args).map_err(|err| err.to_string());
     }
     match method {
-        "rweb.cache.clear" => {
+        "doktype.cache.clear" => {
             let cleared = cache::clear(ctx);
             Ok(json!({ "cleared": cleared }))
         }
-        "rweb.db.checkpoint" => {
+        "doktype.db.checkpoint" => {
             let db = shared::turso_db(ctx).map_err(|err| err.to_string())?;
             db.cacheflush()
                 .await
@@ -196,7 +196,7 @@ async fn execute(ctx: &AppContext, method: &str, args: Json) -> Result<Json, Str
         }
         "." | "" => Err("method is empty".to_string()),
         _ => Err(format!(
-            "Unsupported job method '{method}' (use script.<name>, rweb.cache.clear or rweb.db.checkpoint)"
+            "Unsupported job method '{method}' (use script.<name>, doktype.cache.clear or doktype.db.checkpoint)"
         )),
     }
 }
@@ -213,7 +213,7 @@ fn summarize(value: &Json) -> String {
 }
 
 /// Runs a job immediately, as the scheduler would. Used by the `Run Now`
-/// Desk button and `rweb.scheduler.run_job`.
+/// Desk button and `doktype.scheduler.run_job`.
 pub async fn run_named(ctx: &AppContext, name: &str) -> EngineResult<Json> {
     let db = shared::turso_db(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let registry = shared::registry(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
@@ -319,7 +319,7 @@ async fn poll_queue(ctx: &AppContext) -> Result<(), Error> {
     Ok(())
 }
 
-/// Runs a queued job immediately (Desk `Run Now` / `rweb.queue.run_job`).
+/// Runs a queued job immediately (Desk `Run Now` / `doktype.queue.run_job`).
 pub async fn run_queued(ctx: &AppContext, name: &str) -> EngineResult<Json> {
     process_job(ctx, name).await
 }

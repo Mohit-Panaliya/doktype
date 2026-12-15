@@ -20,11 +20,11 @@ Status: ✅ done · 🟡 partial · 🔄 in progress · ⬜ not started
   `README.md`, `docs/frappe-compat.md`, `docs/roadmap.md`, `src/controllers/doctype.rs`,
   `src/desk.rs`). Last commit: `816e463`.
 - **Known pre-existing failure**: `cargo test` scaffold suite — `UNIQUE
-  constraint failed: users.id` when seeding on the shared `rweb_test.sqlite`,
+  constraint failed: users.id` when seeding on the shared `doktype_test.sqlite`,
   and stale auth insta snapshots missing `csrf_token`. Not caused by the Desk
   work; fix includes per-test DB isolation + snapshot refresh.
 - **Verification baseline (green)**: smoke 20/20, parity 296/296, variants
-  lite 14/14 · full 14/14 · web 4/4, sizes dist 1461 KB / rweb-web 271 KB.
+  lite 14/14 · full 14/14 · web 4/4, sizes dist 1461 KB / doktype-web 271 KB.
 
 ## Next up (handoff order)
 
@@ -41,7 +41,7 @@ Status: ✅ done · 🟡 partial · 🔄 in progress · ⬜ not started
    baselines (fast link profile already landed: rust-lld + debug-info
    settings), #25 GitHub Actions (web/lite/full build matrix, smoke + parity on
    Linux).
-5. **Crate split** — #19 `rweb-core`, #20 `rweb-engine`, #21 `rweb-api` with a
+5. **Crate split** — #19 `doktype-core`, #20 `doktype-engine`, #21 `doktype-api` with a
    thin Loco shell; run the full harness after each split.
 6. **QuickJS depth** — #47 `frappe.db.*` / `frappe.model.*` shims +
    server-side queries (the remainder of #28).
@@ -66,17 +66,17 @@ keep working. Python/Redis/MariaDB stay out of the runtime; their
 | `scripts/smoke.sh` | boots a throwaway DB, exercises auth, `/api/method` matrix, concurrency |
 | `scripts/parity.py` | 296-check Frappe parity sweep against a running server (health, auth, DocType engine, full document lifecycle, methods, permissions, users, shares, files, scripts, cache, comments/timeline/assignments/tags, CSV export/import, workflow & bulk edit, scheduler & queue, email queue & notifications, query reports, print formats, saved filters, global search, realtime SSE, activity/access/error logs, Desk) |
 | `scripts/cli.sh` | exercises `db:console` (arg and stdin), `db:backup`/`db:restore` (overwrite guard, `force:1`), `db:checkpoint`, `config:set`/`config:get`, `logs` |
-| `scripts/ratelimit.sh` | boots with `RWEB_RATE_LIMIT`, asserts 429 envelope + `Retry-After` and the health exemption |
-| `scripts/variants.sh` | boots lite, full and the `rweb-web` host; asserts the Desk UI loads in each, the Dev surface is on only in full, and the audit log DocTypes record logins/creates in both |
-| `scripts/memory.sh` | boots a throwaway instance, enforces idle/warm RSS budgets (96/160 MB debug; knobs `RWEB_DB_POOL`, `RWEB_CACHE_ENTRIES`) |
+| `scripts/ratelimit.sh` | boots with `DOKTYPE_RATE_LIMIT`, asserts 429 envelope + `Retry-After` and the health exemption |
+| `scripts/variants.sh` | boots lite, full and the `doktype-web` host; asserts the Desk UI loads in each, the Dev surface is on only in full, and the audit log DocTypes record logins/creates in both |
+| `scripts/memory.sh` | boots a throwaway instance, enforces idle/warm RSS budgets (96/160 MB debug; knobs `DOKTYPE_DB_POOL`, `DOKTYPE_CACHE_ENTRIES`) |
 | `scripts/sizes.sh` | enforces the embedded Desk bundle (≤ 2048 KB), static-host binary (≤ 1024 KB) and release binary (≤ 60 MB) budgets |
 | `scripts/bench.sh` | boots a throwaway instance and reports boot time, DocType schema create, insert throughput (sequential + parallel) and list p50/p95 baselines to `target/bench/results.json` |
 
 Run parity against a fresh instance:
 
 ```bash
-RWEB_DB=target/e2e/rweb.db PORT=8455 ./target/debug/rweb-cli.exe start &
-python scripts/parity.py        # RWEB_BASE=http://localhost:8455 by default
+DOKTYPE_DB=target/e2e/doktype.db PORT=8455 ./target/debug/doktype-cli.exe start &
+python scripts/parity.py        # DOKTYPE_BASE=http://localhost:8455 by default
 ```
 
 ## Phase 1 — Frappe parity sweep fixes ✅
@@ -115,8 +115,8 @@ or repoint `/admin` without an explicit call.
 | # | Goal | Scope |
 | --- | --- | --- |
 | 33 | ✅ Cache subsystem | per-user namespaced TTL cache (`frappe.cache.get_value/set_value/delete_value/clear/stats/invalidate`), doctype/docname tags, automatic flush on every write, hit/miss/eviction stats |
-| 34 | ✅ Background jobs & scheduler | `Scheduled Job Type` with 5-field cron (`*`, ranges, lists, steps, day OR semantics), background tick, `Scheduled Job Log`; persistent `RQ Job` queue with JSON args, exponential-backoff retries and last-error retention; `rweb.scheduler.run_job` / `rweb.queue.enqueue` / `rweb.queue.run_job`, Desk Run Now buttons |
-| 35 | ✅ Email parity | `Email Queue` doctype with retries, `rweb.email.enqueue` / `send`, `frappe.email.queue.flush`, file outbox (`RWEB_MAIL_DIR`), Desk Send Now, assignment and @mention notification emails (templates pending) |
+| 34 | ✅ Background jobs & scheduler | `Scheduled Job Type` with 5-field cron (`*`, ranges, lists, steps, day OR semantics), background tick, `Scheduled Job Log`; persistent `RQ Job` queue with JSON args, exponential-backoff retries and last-error retention; `doktype.scheduler.run_job` / `doktype.queue.enqueue` / `doktype.queue.run_job`, Desk Run Now buttons |
+| 35 | ✅ Email parity | `Email Queue` doctype with retries, `doktype.email.enqueue` / `send`, `frappe.email.queue.flush`, file outbox (`DOKTYPE_MAIL_DIR`), Desk Send Now, assignment and @mention notification emails (templates pending) |
 | 36 | ✅ Files & attachments | `File` DocType, multipart `upload_file`, `/files` + `/private/files` with owner/linked-doc auth, `frappe.delete_file` with blob purge, Desk attach upload |
 | 40 | ✅ Realtime via SSE | `/api/events` + `/admin/api/events` broadcast stream (`doc_update` on create/update/delete/submit/cancel/amend/rename), per-user read filtering, Desk auto-refresh of open forms |
 | 37 | ✅ Comments, tags, assignments & timeline | `Comment` DocType with forced author + read-access check, `frappe.desk.form.load.get_docinfo` timeline (comments + versions + assignments + tags), `frappe.desk.form.assign_to.add/remove` (ToDo + Assignment comment), `frappe.client.add_tag/remove_tag` (Tag Link), Desk Activity tab with composer, tags and assignee chips |
@@ -141,18 +141,18 @@ schema changes last.
 
 | # | Goal | Scope |
 | --- | --- | --- |
-| 41 | ✅ Bench-parity CLI | `db:console` (SQL arg or stdin, tabular output), `db:restore` (main file + MVCC sidecars, `force:1` guard), `config:get`/`config:set` (dotted YAML keys), `logs` (tail + grep); `Activity Log`/`Access Log`/`Error Log` DocTypes written automatically by the engine (create/update/submit/cancel/rename/delete, login/logout/failures, 5xx errors, `frappe.utils.log_error`); sliding-window rate limiting via `RWEB_RATE_LIMIT`/`RWEB_RATE_LIMIT_WINDOW` with Frappe-shaped 429 + `Retry-After` |
+| 41 | ✅ Bench-parity CLI | `db:console` (SQL arg or stdin, tabular output), `db:restore` (main file + MVCC sidecars, `force:1` guard), `config:get`/`config:set` (dotted YAML keys), `logs` (tail + grep); `Activity Log`/`Access Log`/`Error Log` DocTypes written automatically by the engine (create/update/submit/cancel/rename/delete, login/logout/failures, 5xx errors, `frappe.utils.log_error`); sliding-window rate limiting via `DOKTYPE_RATE_LIMIT`/`DOKTYPE_RATE_LIMIT_WINDOW` with Frappe-shaped 429 + `Retry-After` |
 | 26 | ✅ Bench harness | `scripts/bench.sh`: boot→health, schema create, sequential/parallel insert throughput, list p50/p95; JSON baselines (debug build: 1.8 s boot, 34 ms schema, ~80 ins/s, 14 ms p50) |
-| 44 | ✅ Trim idle RSS | Turso pool default 4 (`RWEB_DB_POOL`), cache cap 4096 (`RWEB_CACHE_ENTRIES`), 8 MB tokio worker stacks; `scripts/memory.sh` enforces 96/160 MB idle/warm (measured 55/67 MB debug). CI wiring lands with #25 |
+| 44 | ✅ Trim idle RSS | Turso pool default 4 (`DOKTYPE_DB_POOL`), cache cap 4096 (`DOKTYPE_CACHE_ENTRIES`), 8 MB tokio worker stacks; `scripts/memory.sh` enforces 96/160 MB idle/warm (measured 55/67 MB debug). CI wiring lands with #25 |
 | 27 | ✅ Size budgets | `scripts/sizes.sh`: Desk bundle ≤ 2048 KB (1598), static host ≤ 1024 KB (272), release ≤ 60 MB; web/binary variants built by `variants.sh` |
 
 ## Phase 5 — Crate architecture & build speed
 
 | # | Goal | Scope |
 | --- | --- | --- |
-| 19 | ⬜ Split `rweb-core` | DocType model, registry, naming |
-| 20 | ⬜ Split `rweb-engine` | document service, permissions, versions |
-| 21 | ⬜ Split `rweb-api` | controllers; thin Loco shell on top |
+| 19 | ⬜ Split `doktype-core` | DocType model, registry, naming |
+| 20 | ⬜ Split `doktype-engine` | document service, permissions, versions |
+| 21 | ⬜ Split `doktype-api` | controllers; thin Loco shell on top |
 | 22 | ✅ Fast build profile | `.cargo/config.toml` links with `rust-lld` (fixes the Windows PDB link failures); `profile.dev` keeps line tables for doktype (`debug = 1`) and no debug info for dependencies |
 | 23 | ⬜ `xtask` | dev/build/test/smoke workflows without shell scripts |
 | 24 | ⬜ sccache + baselines | measured build-time numbers |
@@ -162,7 +162,7 @@ schema changes last.
 
 | # | Goal | Scope |
 | --- | --- | --- |
-| 29 | 🟡 Docs: quickstart + compat matrix refresh | Quickstart/install guide landed ([getting-started.md](getting-started.md)) and the docs are now a VitePress site ([config](https://github.com/Mohit-Panaliya/rweb/blob/main/docs/.vitepress/config.mts), local search, dark mode) deployed to GitHub Pages by `.github/workflows/docs.yml`; remaining: Docker image, release notes, compat-matrix refresh |
+| 29 | 🟡 Docs: quickstart + compat matrix refresh | Quickstart/install guide landed ([getting-started.md](getting-started.md)) and the docs are now a VitePress site ([config](https://github.com/Mohit-Panaliya/doktype/blob/main/docs/.vitepress/config.mts), local search, dark mode) deployed to GitHub Pages by `.github/workflows/docs.yml`; remaining: Docker image, release notes, compat-matrix refresh |
 | — | ⬜ Release matrix | signed binaries per platform, checksums |
 
 ## Non-goals

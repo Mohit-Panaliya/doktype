@@ -3,16 +3,16 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   title: 'doktype',
   description: 'A Frappe-compatible web framework in Rust — DocTypes as data, one binary.',
-  base: '/rweb/',
+  base: '/doktype/',
   lastUpdated: true,
   // The install guide links to the server you just started, not to site pages.
   ignoreDeadLinks: [/^http:\/\/localhost/],
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/rweb/logo.svg' }],
-    ['meta', { property: 'og:image', content: 'https://mohit-panaliya.github.io/rweb/logo.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/doktype/logo.svg' }],
+    ['meta', { property: 'og:image', content: 'https://mohit-panaliya.github.io/doktype/logo.svg' }],
   ],
   sitemap: {
-    hostname: 'https://mohit-panaliya.github.io/rweb/',
+    hostname: 'https://mohit-panaliya.github.io/doktype/',
   },
   themeConfig: {
     logo: { src: '/logo.svg', width: 26, height: 26 },
@@ -22,7 +22,7 @@ export default defineConfig({
       { text: 'Project', link: '/roadmap' },
       {
         text: 'GitHub',
-        link: 'https://github.com/Mohit-Panaliya/rweb',
+        link: 'https://github.com/Mohit-Panaliya/doktype',
       },
     ],
     sidebar: [
@@ -51,7 +51,7 @@ export default defineConfig({
       },
     ],
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/Mohit-Panaliya/rweb' },
+      { icon: 'github', link: 'https://github.com/Mohit-Panaliya/doktype' },
     ],
     search: {
       provider: 'local',
@@ -61,7 +61,7 @@ export default defineConfig({
       label: 'On this page',
     },
     editLink: {
-      pattern: 'https://github.com/Mohit-Panaliya/rweb/edit/main/docs/:path',
+      pattern: 'https://github.com/Mohit-Panaliya/doktype/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
     footer: {

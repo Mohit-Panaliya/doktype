@@ -2,7 +2,7 @@
 
 Self-contained context for the next agent. Read this, then
 [roadmap.md](roadmap.md) ("Where we are", "Next up") and the project section
-of [AGENTS.md](https://github.com/Mohit-Panaliya/rweb/blob/main/AGENTS.md). Development is intentionally paused here;
+of [AGENTS.md](https://github.com/Mohit-Panaliya/doktype/blob/main/AGENTS.md). Development is intentionally paused here;
 nothing in the working tree is half-finished.
 
 ## 1. What doktype is
@@ -22,7 +22,7 @@ A **Frappe replica on Rust + Loco + Turso** (MVCC), built by Mohit P / Imran A
 
 | Item | Value |
 | --- | --- |
-| Branch / commit | `main` @ `a79e2d3` ("Rebuild the Desk SPA on Reka UI primitives"), pushed to `github.com/Mohit-Panaliya/rweb` |
+| Branch / commit | `main` @ `a79e2d3` ("Rebuild the Desk SPA on Reka UI primitives"), pushed to `github.com/Mohit-Panaliya/doktype` |
 | Previous commit | `816e463` vendored Frappe Desk + backend wiring |
 | Working tree | clean at handoff |
 | Rust | edition 2021, Loco `loco-rs` 1.4.0, axum 0.8, Sea-ORM 2.0 + `crates/sea-orm-turso`, Typst 0.13, rquickjs 0.9 |
@@ -34,13 +34,13 @@ Verified gates at this commit (all green):
 - `scripts/smoke.sh` — 20/20
 - `scripts/parity.py` — 296/296 (against a live server)
 - `scripts/variants.sh` — lite 14/14, full 14/14, web 4/4
-- `scripts/sizes.sh` — `web/dist` 1461 KB (budget 2048), `rweb-web.exe` 271 KB
+- `scripts/sizes.sh` — `web/dist` 1461 KB (budget 2048), `doktype-web.exe` 271 KB
 - Browser pass over `/admin`: login, list, form save, DocType create/save,
   dropdown, dialog (overlay + footer buttons), Select round-trip, Checkbox,
   toasts, comments, versions — zero console errors
 
 Known red (pre-existing, NOT from the Desk work): the scaffold `cargo test`
-suite. Two causes: (a) tests share `rweb_test.sqlite` and seeding trips
+suite. Two causes: (a) tests share `doktype_test.sqlite` and seeding trips
 `UNIQUE constraint failed: users.id`; (b) auth insta snapshots predate
 `csrf_token` in login responses. `*.snap.new` files were deleted; snapshots
 were not rewritten. Fix = per-test DB isolation + deliberate snapshot refresh.
@@ -59,15 +59,15 @@ were not rewritten. Fix = per-test DB isolation + deliberate snapshot refresh.
    - `bg-surface-white` → `bg-surface-base` across 22 files (frappe-ui 1.2
      removed the token; dialogs had no backdrop and pages looked transparent).
    - Two invalid `bg-outline-*` usages → `bg-surface-gray-2` / `surface-gray-3`.
-   - [web/src/ui/Dialog.vue](https://github.com/Mohit-Panaliya/rweb/blob/main/web/src/ui/Dialog.vue) lacked the `#actions`
+   - [web/src/ui/Dialog.vue](https://github.com/Mohit-Panaliya/doktype/blob/main/web/src/ui/Dialog.vue) lacked the `#actions`
      slot → dialogs rendered without footer buttons. Added the slot region.
    - DocType save failed with `sort_order must be 'asc' or 'desc'` (UI sent
      `ASC`/`DESC`). Fixed three ways: lowercase values in
-     [web/src/components/DocTypeBuilder.vue](https://github.com/Mohit-Panaliya/rweb/blob/main/web/src/components/DocTypeBuilder.vue),
-     server-side normalization in [src/controllers/doctype.rs](https://github.com/Mohit-Panaliya/rweb/blob/main/src/controllers/doctype.rs)
+     [web/src/components/DocTypeBuilder.vue](https://github.com/Mohit-Panaliya/doktype/blob/main/web/src/components/DocTypeBuilder.vue),
+     server-side normalization in [src/controllers/doctype.rs](https://github.com/Mohit-Panaliya/doktype/blob/main/src/controllers/doctype.rs)
      (`dt.sort_order = dt.sort_order.trim().to_ascii_lowercase()`), and the
-     in-memory meta default `desc` in [src/desk.rs](https://github.com/Mohit-Panaliya/rweb/blob/main/src/desk.rs).
-5. Rebuilt both editions + `rweb-web`, ran the full harness, and committed
+     in-memory meta default `desc` in [src/desk.rs](https://github.com/Mohit-Panaliya/doktype/blob/main/src/desk.rs).
+5. Rebuilt both editions + `doktype-web`, ran the full harness, and committed
    `a79e2d3` (96 files, includes rebuilt `web/dist`).
 
 ## 4. Architecture map
@@ -116,14 +116,14 @@ Desk URLs: `/admin` (list), `/admin/doctypes`, `/admin/doctypes/new`,
 
 Vendored Desk (reference only): `/desk` + `/app`, source pinned at `desk/`
 (frappe/frappe `ac52f93`), bundles in `desk/sites/assets/frappe/dist`,
-templated `desk.html` in [src/desk.rs](https://github.com/Mohit-Panaliya/rweb/blob/main/src/desk.rs).
+templated `desk.html` in [src/desk.rs](https://github.com/Mohit-Panaliya/doktype/blob/main/src/desk.rs).
 
 Build variants (same source, different features; `default = ["full"]`):
 
 ```
 full (default)  cargo build                    # all services, /dev supervisor
 lite            cargo build --no-default-features --features lite
-web             cargo build -p rweb-web --profile tiny   # static host, no DB
+web             cargo build -p doktype-web --profile tiny   # static host, no DB
 ```
 
 ## 5. UI rules that bite
@@ -132,7 +132,7 @@ web             cargo build -p rweb-web --profile tiny   # static host, no DB
   `outline-*` **only** for borders. frappe-ui provides the Tailwind preset;
   do not re-import its components.
 - Reka `SelectItem` rejects `""` → `Select.vue` round-trips empty via the
-  `__rweb_empty__` sentinel; keep that when extending selects.
+  `__doktype_empty__` sentinel; keep that when extending selects.
 - `Dialog.vue` renders header only when `title/message` is set and footer only
   when an `#actions` slot exists — pass actions there.
 - Toasts: import from `web/src/toast.ts` (vue-sonner); `<Toaster>` is mounted
@@ -145,7 +145,7 @@ web             cargo build -p rweb-web --profile tiny   # static host, no DB
 - Login: `POST /api/auth/login` `{email, password}` → `{token, csrf_token, pid,
   name, is_verified}`; `sid` + `csrf_token` cookies are set too. Mutations on
   session cookies need `X-Frappe-CSRF-Token` (checked in
-  [src/authz.rs](https://github.com/Mohit-Panaliya/rweb/blob/main/src/authz.rs)); `Authorization: Bearer <token>` is
+  [src/authz.rs](https://github.com/Mohit-Panaliya/doktype/blob/main/src/authz.rs)); `Authorization: Bearer <token>` is
   accepted without it.
 - REST v2 lives at `/api/v2/document/...`; the Desk's `db.js` appends `/`, so
   trailing-slash variants are registered in `Hooks::after_routes` via
@@ -162,28 +162,28 @@ Step-by-step install and first-run walkthrough: [getting-started.md](getting-sta
 ```bash
 # build UI, then binary (binary embeds web/dist)
 cd web && npm install && npx vite build && cd ..
-taskkill //IM rweb-cli.exe //F        # Windows: running exe locks target/
+taskkill //IM doktype-cli.exe //F        # Windows: running exe locks target/
 cargo build                            # full; lite with --no-default-features --features lite
-cargo build -p rweb-web --profile tiny # web host
+cargo build -p doktype-web --profile tiny # web host
 
 # run a dev server (default port 5150)
-PORT=8470 RWEB_DB=target/ui-test/rweb.db ./target/debug/rweb-cli.exe start
+PORT=8470 DOKTYPE_DB=target/ui-test/doktype.db ./target/debug/doktype-cli.exe start
 #   Desk:   http://localhost:8470/admin
 #   /desk:  http://localhost:8470/desk
 #   health: http://localhost:8470/api/health
 
 # verification harness
 bash scripts/smoke.sh                  # throwaway DB, 20 checks (own port 8399)
-PORT=8455 RWEB_DB=target/e2e/rweb.db RWEB_BASE=http://localhost:8455 \
-  ./target/debug/rweb-cli.exe start &  # then:
+PORT=8455 DOKTYPE_DB=target/e2e/doktype.db DOKTYPE_BASE=http://localhost:8455 \
+  ./target/debug/doktype-cli.exe start &  # then:
 python scripts/parity.py               # 296 checks, default base :8455
-bash scripts/variants.sh               # expects target/variants/rweb-{lite,full,web}.exe, port 8457
+bash scripts/variants.sh               # expects target/variants/doktype-{lite,full,web}.exe, port 8457
 bash scripts/sizes.sh; bash scripts/cli.sh; bash scripts/ratelimit.sh
 bash scripts/memory.sh; bash scripts/bench.sh
 ```
 
 Variant binaries are produced by `cargo xtask build-lite` / `build-web`
-([xtask/src/main.rs](https://github.com/Mohit-Panaliya/rweb/blob/main/xtask/src/main.rs)) or by copying cargo outputs into
+([xtask/src/main.rs](https://github.com/Mohit-Panaliya/doktype/blob/main/xtask/src/main.rs)) or by copying cargo outputs into
 `target/variants/`.
 
 ## 8. Next steps (ordered, mirrors ROADMAP "Next up")
@@ -197,8 +197,8 @@ Variant binaries are produced by `cargo xtask build-lite` / `build-web`
    build work is measurement: #24 sccache + baselines.
 4. #23 xtask workflows (`build-lite`, `build-web` already exist), #25 GitHub
    Actions (Linux build matrix, smoke + parity).
-5. #19–#21 crate split: `rweb-core` (model/registry/naming), `rweb-engine`
-   (document service/permissions/versions), `rweb-api` (controllers) + thin
+5. #19–#21 crate split: `doktype-core` (model/registry/naming), `doktype-engine`
+   (document service/permissions/versions), `doktype-api` (controllers) + thin
    Loco shell. Run the full harness after each split.
 6. #47 QuickJS `frappe.db.*` / `frappe.model.*` shims + server-side queries
    (remainder of #28).
@@ -219,7 +219,7 @@ Variant binaries are produced by `cargo xtask build-lite` / `build-web`
   MariaDB at runtime, Frappe protocol shapes.
 - Test older features on every run; UI-test all three editions (lite, full,
   web) — standing user requirement.
-- Windows quirks: `taskkill //IM rweb-cli.exe //F` before rebuilds; rebuild
+- Windows quirks: `taskkill //IM doktype-cli.exe //F` before rebuilds; rebuild
   the binary after `vite build`; Git Bash paths use `/`.
 
 ## 10. Quality rating at handoff — 81/100

@@ -30,7 +30,7 @@ const emit = defineEmits<{
 
 // Reka's SelectItem refuses an empty value, so an "empty" option round-trips
 // through a sentinel.
-const EMPTY = '__rweb_empty__'
+const EMPTY = '__doktype_empty__'
 
 const model = computed({
   get: () => {

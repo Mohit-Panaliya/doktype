@@ -4,7 +4,7 @@ use loco_rs::prelude::Result;
 use sea_orm::TransactionTrait;
 use sea_orm_turso::{TursoConnection, TursoTransaction};
 
-pub const DEFAULT_DB_PATH: &str = "data/rweb.db";
+pub const DEFAULT_DB_PATH: &str = "data/doktype.db";
 
 /// Process-wide handle to the Turso (SQLite + MVCC) database that stores all
 /// DocType metadata and documents. Loco's own `ctx.db` remains the auth/user
@@ -21,7 +21,7 @@ impl TursoDb {
             .filter(|p| !p.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| {
-                std::env::var("RWEB_DB").unwrap_or_else(|_| DEFAULT_DB_PATH.to_string())
+                std::env::var("DOKTYPE_DB").unwrap_or_else(|_| DEFAULT_DB_PATH.to_string())
             });
 
         if path != ":memory:" {
@@ -36,7 +36,7 @@ impl TursoDb {
         // Each pooled Turso connection carries its own page cache (~0.5 MB
         // working set), so the default trades headroom for idle RSS: 4 is
         // enough for the Desk while 8 was measurable overhead on small VPSes.
-        let pool = std::env::var("RWEB_DB_POOL")
+        let pool = std::env::var("DOKTYPE_DB_POOL")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(4);

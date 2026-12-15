@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Verify every edition serves its UI and reports the right feature switches:
-#   lite / full  - rweb-cli Desk (Dev page is on only in full)
-#   web          - rweb-web static host serving the same Desk bundle
+#   lite / full  - doktype-cli Desk (Dev page is on only in full)
+#   web          - doktype-web static host serving the same Desk bundle
 #
 #   bash scripts/variants.sh
 #
 # Expects:
-#   cargo xtask build-lite        (copies to target/variants/rweb-lite)
-#   cargo build --bin rweb-cli
-#     && cp target/debug/rweb-cli target/variants/rweb-full   (or .exe on Windows)
-#   cargo build -p rweb-web --profile tiny   (built on demand below)
+#   cargo xtask build-lite        (copies to target/variants/doktype-lite)
+#   cargo build --bin doktype-cli
+#     && cp target/debug/doktype-cli target/variants/doktype-full   (or .exe on Windows)
+#   cargo build -p doktype-web --profile tiny   (built on demand below)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PORT=${PORT:-8457}
@@ -21,7 +21,7 @@ mkdir -p "$BIN_DIR"
 fail=0
 
 for ed in lite full; do
-  exe="$BIN_DIR/rweb-$ed$EXE"
+  exe="$BIN_DIR/doktype-$ed$EXE"
   if [ ! -x "$exe" ]; then
     echo "FAIL $ed | binary missing: $exe"
     fail=1
@@ -30,7 +30,7 @@ for ed in lite full; do
   db="$BIN_DIR/db-$ed.db"
   # Turso keeps a logical log next to the db; a stale one blocks a fresh boot.
   rm -f "$BIN_DIR"/db-$ed.db*
-  RWEB_DB="$db" DATABASE_URL="sqlite://$BIN_DIR/app-$ed.sqlite?mode=rwc" PORT="$PORT" \
+  DOKTYPE_DB="$db" DATABASE_URL="sqlite://$BIN_DIR/app-$ed.sqlite?mode=rwc" PORT="$PORT" \
     LOG_LEVEL=warn "./$exe" start > "$BIN_DIR/$ed.log" 2>&1 &
   pid=$!
   for _ in $(seq 1 60); do
@@ -118,14 +118,14 @@ PY
   rc=$?
   [ $rc -ne 0 ] && fail=1
   kill "$pid" 2>/dev/null || true
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //IM "rweb-$ed$EXE" //T //F >/dev/null 2>&1 || true ;; esac
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //IM "doktype-$ed$EXE" //T //F >/dev/null 2>&1 || true ;; esac
   sleep 1
 done
 
 # ---------------- web: static host serving the Desk bundle ----------------
-WEB_BIN=target/tiny/rweb-web$EXE
+WEB_BIN=target/tiny/doktype-web$EXE
 if [ ! -x "$WEB_BIN" ]; then
-  cargo build -p rweb-web --profile tiny >/dev/null 2>&1 || true
+  cargo build -p doktype-web --profile tiny >/dev/null 2>&1 || true
 fi
 if [ ! -x "$WEB_BIN" ]; then
   echo "FAIL web | binary missing: $WEB_BIN"
@@ -138,7 +138,7 @@ else
   mkdir -p "$WEBROOT/admin"
   cp -r web/dist/. "$WEBROOT/admin/"
   cp web/dist/index.html "$WEBROOT/index.html"
-  PORT="$PORT" RWEB_WEB_ROOT="$WEBROOT" RWEB_WEB_SPA=1 "$WEB_BIN" > "$BIN_DIR/web.log" 2>&1 &
+  PORT="$PORT" DOKTYPE_WEB_ROOT="$WEBROOT" DOKTYPE_WEB_SPA=1 "$WEB_BIN" > "$BIN_DIR/web.log" 2>&1 &
   webpid=$!
   for _ in $(seq 1 40); do
     curl -sf "http://localhost:$PORT/" >/dev/null && break
@@ -180,7 +180,7 @@ sys.exit(1 if failed else 0)
 PY
   [ $? -ne 0 ] && fail=1
   kill "$webpid" 2>/dev/null || true
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //IM "rweb-web$EXE" //T //F >/dev/null 2>&1 || true ;; esac
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //IM "doktype-web$EXE" //T //F >/dev/null 2>&1 || true ;; esac
 fi
 
 if [ $fail -ne 0 ]; then

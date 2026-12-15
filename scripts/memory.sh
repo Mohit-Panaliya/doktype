@@ -6,26 +6,26 @@
 #   bash scripts/memory.sh
 #
 # Budgets in MB, overridable:
-#   RWEB_IDLE_BUDGET_MB=96   RWEB_WARM_BUDGET_MB=160
+#   DOKTYPE_IDLE_BUDGET_MB=96   DOKTYPE_WARM_BUDGET_MB=160
 # Debug builds are what CI tests; release idle is roughly half.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PORT=${PORT:-8465}
 PY=${PYTHON:-$(command -v python3 || command -v python)}
-IDLE_BUDGET_MB=${RWEB_IDLE_BUDGET_MB:-96}
-WARM_BUDGET_MB=${RWEB_WARM_BUDGET_MB:-160}
-BIN=${RWEB_BIN:-}
+IDLE_BUDGET_MB=${DOKTYPE_IDLE_BUDGET_MB:-96}
+WARM_BUDGET_MB=${DOKTYPE_WARM_BUDGET_MB:-160}
+BIN=${DOKTYPE_BIN:-}
 if [ -z "$BIN" ]; then
-  for candidate in target/debug/rweb-cli.exe target/debug/rweb-cli; do
+  for candidate in target/debug/doktype-cli.exe target/debug/doktype-cli; do
     [ -x "$candidate" ] && BIN=$candidate && break
   done
 fi
-[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL memory | binary missing: ${BIN:-target/debug/rweb-cli}"; exit 1; }
+[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL memory | binary missing: ${BIN:-target/debug/doktype-cli}"; exit 1; }
 
 db=target/memory
 mkdir -p "$db"
-rm -f "$db"/rweb.db* "$db"/app.sqlite*
-RWEB_DB="$db/rweb.db" DATABASE_URL="sqlite://$db/app.sqlite?mode=rwc" PORT="$PORT" \
+rm -f "$db"/doktype.db* "$db"/app.sqlite*
+DOKTYPE_DB="$db/doktype.db" DATABASE_URL="sqlite://$db/app.sqlite?mode=rwc" PORT="$PORT" \
   LOG_LEVEL=warn nohup "./$BIN" start > "$db/server.log" 2>&1 &
 pid=$!
 cleanup() {

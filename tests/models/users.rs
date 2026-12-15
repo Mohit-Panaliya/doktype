@@ -1,7 +1,7 @@
 use chrono::{offset::Local, Duration};
 use insta::assert_debug_snapshot;
 use loco_rs::testing::prelude::*;
-use rweb::{
+use doktype::{
     app::App,
     models::users::{self, Model, RegisterParams},
 };

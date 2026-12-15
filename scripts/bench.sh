@@ -4,27 +4,27 @@
 #
 #   bash scripts/bench.sh
 #
-# Env overrides: PORT=8466 RWEB_BIN=target/debug/rweb-cli N_INSERTS=50
+# Env overrides: PORT=8466 DOKTYPE_BIN=target/debug/doktype-cli N_INSERTS=50
 #
 # Prints a compact table and writes target/bench/results.json (git-ignored).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PORT=${PORT:-8466}
 PY=${PYTHON:-$(command -v python3 || command -v python)}
-BIN=${RWEB_BIN:-}
+BIN=${DOKTYPE_BIN:-}
 if [ -z "$BIN" ]; then
-  for candidate in target/debug/rweb-cli.exe target/debug/rweb-cli; do
+  for candidate in target/debug/doktype-cli.exe target/debug/doktype-cli; do
     [ -x "$candidate" ] && BIN=$candidate && break
   done
 fi
 N_INSERTS=${N_INSERTS:-50}
-[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL bench | binary missing: ${BIN:-target/debug/rweb-cli}"; exit 1; }
+[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL bench | binary missing: ${BIN:-target/debug/doktype-cli}"; exit 1; }
 
 WORK=target/bench
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-RWEB_DB="$WORK/rweb.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
+DOKTYPE_DB="$WORK/doktype.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
   PORT="$PORT" LOG_LEVEL=warn "./$BIN" start > "$WORK/server.log" 2>&1 &
 pid=$!
 

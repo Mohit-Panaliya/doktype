@@ -14,7 +14,7 @@ const DEFAULT_MAX_ENTRIES: usize = 4096;
 fn max_entries() -> usize {
     static LIMIT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
-        std::env::var("RWEB_CACHE_ENTRIES")
+        std::env::var("DOKTYPE_CACHE_ENTRIES")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .filter(|&limit| limit > 0)

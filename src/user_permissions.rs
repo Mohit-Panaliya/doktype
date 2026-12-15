@@ -30,7 +30,7 @@ pub async fn load<C: ConnectionTrait>(
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT \"allow\", \"for_value\", \"applicable_for\", \"apply_to_all_doctypes\" \
-             FROM \"__rweb_user_permission\" WHERE \"user_email\" = ? ORDER BY \"allow\", \"for_value\"",
+             FROM \"__doktype_user_permission\" WHERE \"user_email\" = ? ORDER BY \"allow\", \"for_value\"",
             [Value::String(Some(email.to_string()))],
         ))
         .await?;
@@ -185,7 +185,7 @@ pub async fn add(
     }
     execute(
         ctx,
-        "INSERT OR IGNORE INTO \"__rweb_user_permission\" \
+        "INSERT OR IGNORE INTO \"__doktype_user_permission\" \
          (\"user_email\", \"allow\", \"for_value\", \"applicable_for\", \"apply_to_all_doctypes\", \"creation\") \
          VALUES (?, ?, ?, ?, 1, ?)",
         vec![
@@ -208,7 +208,7 @@ pub async fn remove(
 ) -> Result<(), loco_rs::Error> {
     execute(
         ctx,
-        "DELETE FROM \"__rweb_user_permission\" WHERE \"user_email\" = ? AND \"allow\" = ? \
+        "DELETE FROM \"__doktype_user_permission\" WHERE \"user_email\" = ? AND \"allow\" = ? \
          AND \"for_value\" = ? AND \"applicable_for\" = ?",
         vec![
             Value::String(Some(email.to_string())),
@@ -223,7 +223,7 @@ pub async fn remove(
 pub async fn clear(ctx: &loco_rs::app::AppContext, email: &str) -> Result<(), loco_rs::Error> {
     execute(
         ctx,
-        "DELETE FROM \"__rweb_user_permission\" WHERE \"user_email\" = ?",
+        "DELETE FROM \"__doktype_user_permission\" WHERE \"user_email\" = ?",
         vec![Value::String(Some(email.to_string()))],
     )
     .await

@@ -29,7 +29,7 @@ pub async fn create(
     db.connection()
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "INSERT INTO \"__rweb_session\" (\"sid\", \"user_pid\", \"email\", \"created\", \"last_seen\", \"user_agent\") \
+            "INSERT INTO \"__doktype_session\" (\"sid\", \"user_pid\", \"email\", \"created\", \"last_seen\", \"user_agent\") \
              VALUES (?, ?, ?, ?, ?, ?)",
             [
                 Value::String(Some(sid.clone())),
@@ -51,7 +51,7 @@ pub async fn exists(ctx: &AppContext, sid: &str) -> Result<bool> {
         .connection()
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT 1 AS \"found\" FROM \"__rweb_session\" WHERE \"sid\" = ?",
+            "SELECT 1 AS \"found\" FROM \"__doktype_session\" WHERE \"sid\" = ?",
             [Value::String(Some(sid.to_string()))],
         ))
         .await
@@ -64,7 +64,7 @@ pub async fn remove(ctx: &AppContext, sid: &str) -> Result<()> {
     db.connection()
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "DELETE FROM \"__rweb_session\" WHERE \"sid\" = ?",
+            "DELETE FROM \"__doktype_session\" WHERE \"sid\" = ?",
             [Value::String(Some(sid.to_string()))],
         ))
         .await
@@ -78,7 +78,7 @@ pub async fn remove_for_user(ctx: &AppContext, email: &str, keep: Option<&str>) 
     db.connection()
         .execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "DELETE FROM \"__rweb_session\" WHERE \"email\" = ? AND \"sid\" <> ?",
+            "DELETE FROM \"__doktype_session\" WHERE \"email\" = ? AND \"sid\" <> ?",
             [
                 Value::String(Some(email.to_string())),
                 Value::String(Some(keep.unwrap_or("").to_string())),
@@ -95,7 +95,7 @@ pub async fn owned_by(ctx: &AppContext, sid: &str, email: &str) -> Result<bool> 
         .connection()
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT 1 AS \"found\" FROM \"__rweb_session\" WHERE \"sid\" = ? AND \"email\" = ?",
+            "SELECT 1 AS \"found\" FROM \"__doktype_session\" WHERE \"sid\" = ? AND \"email\" = ?",
             [
                 Value::String(Some(sid.to_string())),
                 Value::String(Some(email.to_string())),
@@ -112,7 +112,7 @@ pub async fn list(ctx: &AppContext, email: &str) -> Result<Vec<Json>> {
         .connection()
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT \"sid\", \"created\", \"last_seen\", \"user_agent\" FROM \"__rweb_session\" \
+            "SELECT \"sid\", \"created\", \"last_seen\", \"user_agent\" FROM \"__doktype_session\" \
              WHERE \"email\" = ? ORDER BY \"created\" DESC",
             [Value::String(Some(email.to_string()))],
         ))
