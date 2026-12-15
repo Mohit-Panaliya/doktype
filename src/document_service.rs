@@ -110,8 +110,20 @@ pub async fn create(
     db: &TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
+    doc: Document,
+    user: &UserContext,
+) -> EngineResult<Document> {
+    create_with_options(ctx, db, registry, doctype, doc, user, SaveOptions::default()).await
+}
+
+pub async fn create_with_options(
+    ctx: &AppContext,
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
     mut doc: Document,
     user: &UserContext,
+    options: SaveOptions,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
     if dt.istable {
@@ -122,7 +134,8 @@ pub async fn create(
     }
     crate::scripts::before(ctx, &dt.name, "before_insert", &mut doc)?;
     // before_save runs inside create_in_tx after naming (Frappe order).
-    let result = create_no_hooks(Some(ctx), db, registry, doctype, doc, user).await?;
+    let result =
+        create_no_hooks_with_options(Some(ctx), db, registry, doctype, doc, user, options).await?;
     crate::scripts::after(ctx, &dt.name, "after_insert", &result);
     crate::scripts::after(ctx, &dt.name, "on_update", &result);
     if dt.name.eq_ignore_ascii_case("Server Script") {
@@ -143,6 +156,19 @@ pub async fn create_no_hooks(
     doc: Document,
     user: &UserContext,
 ) -> EngineResult<Document> {
+    create_no_hooks_with_options(ctx, db, registry, doctype, doc, user, SaveOptions::default())
+        .await
+}
+
+pub async fn create_no_hooks_with_options(
+    ctx: Option<&AppContext>,
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    doc: Document,
+    user: &UserContext,
+    options: SaveOptions,
+) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
     if dt.istable {
         return Err(EngineError::Validation(format!(
@@ -153,7 +179,7 @@ pub async fn create_no_hooks(
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
-        match create_in_tx(ctx, &tx, registry, &dt, &doc, user).await {
+        match create_in_tx(ctx, &tx, registry, &dt, &doc, user, &options).await {
             Ok(result) => match tx.commit().await {
                 Ok(()) => {
                     let action = if result.get("amended_from").is_some() {
@@ -204,8 +230,11 @@ async fn create_in_tx(
     dt: &DocType,
     doc: &Document,
     user: &UserContext,
+    options: &SaveOptions,
 ) -> EngineResult<Document> {
-    permissions::check(dt, user, Action::Create, 0, None).map_err(EngineError::Permission)?;
+    if !options.ignore_permissions {
+        permissions::check(dt, user, Action::Create, 0, None).map_err(EngineError::Permission)?;
+    }
 
     let requested = doc
         .name()
@@ -266,12 +295,12 @@ async fn create_in_tx(
     data.insert("docstatus".to_string(), json!(0));
     data.insert("idx".to_string(), json!(0));
 
-    validate_and_coerce(tx, registry, dt, &mut data, Some(&name)).await?;
-    if !user.is_admin() {
+    validate_and_coerce(tx, registry, dt, &mut data, Some(&name), options).await?;
+    if !user.is_admin() && !options.ignore_permissions {
         user_permissions::check(tx, dt, &user.email, &data).await?;
     }
     insert_row(tx, dt, &data).await?;
-    save_children(tx, registry, dt, &mut data, user, &now).await?;
+    save_children(tx, registry, dt, &mut data, user, &now, options).await?;
 
     write_version(
         tx,
@@ -292,13 +321,26 @@ pub async fn update(
     registry: &DocTypeRegistry,
     doctype: &str,
     name: &str,
+    patch: Document,
+    user: &UserContext,
+) -> EngineResult<Document> {
+    update_with_options(ctx, db, registry, doctype, name, patch, user, SaveOptions::default()).await
+}
+
+pub async fn update_with_options(
+    ctx: &AppContext,
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    name: &str,
     mut patch: Document,
     user: &UserContext,
+    options: SaveOptions,
 ) -> EngineResult<Document> {
     let dt = meta(registry, doctype)?;
     crate::scripts::before_update(ctx, db, registry, doctype, name, &mut patch, user).await?;
     if dt.issingle {
-        let saved = save_single(db, registry, &dt, patch, user).await?;
+        let saved = save_single(db, registry, &dt, patch, user, &options).await?;
         crate::scripts::after(ctx, &dt.name, "on_update", &saved);
         if dt.name.eq_ignore_ascii_case("Server Script") {
             if let Err(err) = crate::scripts::reload(ctx).await {
@@ -317,7 +359,7 @@ pub async fn update(
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
-        let result = update_in_tx(&tx, registry, &dt, name, &patch, user).await;
+        let result = update_in_tx(&tx, registry, &dt, name, &patch, user, &options).await;
         match result {
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
@@ -393,13 +435,14 @@ async fn update_in_tx(
     name: &str,
     patch: &Document,
     user: &UserContext,
+    options: &SaveOptions,
 ) -> EngineResult<()> {
     let old = fetch_full(tx, dt, name)
         .await?
         .ok_or_else(|| EngineError::NotFound(format!("{} {} not found", dt.name, name)))?;
     let owner = map_str(&old, "owner");
     let role_write = permissions::check(dt, user, Action::Write, 0, Some(&owner)).is_ok();
-    if !role_write && !shares::can_write(tx, &dt.name, name, user).await? {
+    if !options.ignore_permissions && !role_write && !shares::can_write(tx, &dt.name, name, user).await? {
         return Err(EngineError::Permission(format!(
             "Not permitted to write {}",
             dt.name
@@ -477,14 +520,14 @@ async fn update_in_tx(
     data.insert("modified".to_string(), Json::String(now.clone()));
     data.insert("modified_by".to_string(), Json::String(user.email.clone()));
 
-    validate_and_coerce(tx, registry, dt, &mut data, Some(name)).await?;
+    validate_and_coerce(tx, registry, dt, &mut data, Some(name), options).await?;
     if !user.is_admin() {
         user_permissions::check(tx, dt, &user.email, &data).await?;
     }
     update_row(tx, dt, name, &data).await?;
 
     if !touched_tables.is_empty() {
-        save_children_fields(tx, registry, dt, &mut data, user, &now, &touched_tables).await?;
+        save_children_fields(tx, registry, dt, &mut data, user, &now, &touched_tables, options).await?;
     }
 
     let mut changes: Vec<Json> = Vec::new();
@@ -520,6 +563,7 @@ pub async fn save_single(
     dt: &DocType,
     patch: Document,
     user: &UserContext,
+    options: &SaveOptions,
 ) -> EngineResult<Document> {
     if !dt.issingle {
         return Err(EngineError::Validation(format!(
@@ -531,7 +575,7 @@ pub async fn save_single(
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
         let tx = db.begin().await?;
-        let result = save_single_in_tx(&tx, registry, dt, &patch, user).await;
+        let result = save_single_in_tx(&tx, registry, dt, &patch, user, options).await;
         match result {
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
@@ -570,8 +614,11 @@ async fn save_single_in_tx(
     dt: &DocType,
     patch: &Document,
     user: &UserContext,
+    options: &SaveOptions,
 ) -> EngineResult<()> {
-    permissions::check(dt, user, Action::Write, 0, None).map_err(EngineError::Permission)?;
+    if !options.ignore_permissions {
+        permissions::check(dt, user, Action::Write, 0, None).map_err(EngineError::Permission)?;
+    }
 
     let mut data = Map::new();
     data.insert("doctype".to_string(), Json::String(dt.name.clone()));
@@ -617,7 +664,7 @@ async fn save_single_in_tx(
         }
     }
 
-    validate_and_coerce(tx, registry, dt, &mut data, None).await?;
+    validate_and_coerce(tx, registry, dt, &mut data, None, options).await?;
 
     for field in dt.data_fields() {
         if field.is_virtual {
@@ -1476,11 +1523,28 @@ pub async fn list(
     user: &UserContext,
     options: &ListOptions,
 ) -> EngineResult<(Vec<Json>, i64)> {
+    list_with_ctx(db, registry, doctype, user, options, None).await
+}
+
+/// List with an optional script context: HTTP-facing callers pass
+/// `Some(ctx)` so `permission_query_conditions` Server Scripts can AND a
+/// SQL fragment into the query (Frappe app-hook parity). Internal callers
+/// (scheduler, mail, bundle export, ...) pass `None` and stay unfiltered.
+pub async fn list_with_ctx(
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    user: &UserContext,
+    options: &ListOptions,
+    ctx: Option<&AppContext>,
+) -> EngineResult<(Vec<Json>, i64)> {
     let dt = meta(registry, doctype)?;
     if dt.issingle {
         let doc = get_single(db, &dt, user).await?;
         return Ok((vec![doc.as_json()], 1));
     }
+    let permission_fragment =
+        ctx.and_then(|c| crate::scripts::permission_query(c, &dt.name, &user.email));
     let can_read = permissions::can_read(&dt, user);
     if !can_read {
         // Frappe db_query: `select` (or any user permission for this
@@ -1506,6 +1570,13 @@ pub async fn list(
             format!("{where_sql} AND {share_sql}")
         };
         values.extend(share_values);
+        if let Some(fragment) = &permission_fragment {
+            where_sql = if where_sql.is_empty() {
+                format!("WHERE ({fragment})")
+            } else {
+                format!("{where_sql} AND ({fragment})")
+            };
+        }
         return list_with_where(db, &dt, user, options, where_sql, values, false).await;
     }
 
@@ -1522,6 +1593,13 @@ pub async fn list(
         values.push(Value::String(Some(user.email.clone())));
         values.extend(share_values);
     }
+        if let Some(fragment) = &permission_fragment {
+            where_sql = if where_sql.is_empty() {
+                format!("WHERE ({fragment})")
+            } else {
+                format!("{where_sql} AND ({fragment})")
+            };
+        }
     list_with_where(db, &dt, user, options, where_sql, values, owner_scope).await
 }
 
@@ -1743,12 +1821,24 @@ fn apply_defaults(dt: &DocType, data: &mut Map<String, Json>, user: &UserContext
     }
 }
 
+/// Internal save flags (Frappe's `ignore_permissions` / `ignore_links` /
+/// `ignore_mandatory` Document flags). HTTP callers always use the default
+/// (all checks on); importers/installers use the `*_with_options` entry
+/// points to write across not-yet-imported links.
+#[derive(Clone, Copy, Default)]
+pub struct SaveOptions {
+    pub ignore_permissions: bool,
+    pub ignore_links: bool,
+    pub ignore_mandatory: bool,
+}
+
 async fn validate_and_coerce(
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
     dt: &DocType,
     data: &mut Map<String, Json>,
     current_name: Option<&str>,
+    options: &SaveOptions,
 ) -> EngineResult<()> {
     let fields: Vec<DocField> = dt.data_fields().cloned().collect();
     let tables: Vec<DocField> = dt.table_fields().cloned().collect();
@@ -1791,7 +1881,7 @@ async fn validate_and_coerce(
     }
 
     for field in &fields {
-        if !field.reqd {
+        if !field.reqd || options.ignore_mandatory {
             continue;
         }
         let missing = data
@@ -1807,7 +1897,7 @@ async fn validate_and_coerce(
     }
 
     for field in &tables {
-        if !field.reqd {
+        if !field.reqd || options.ignore_mandatory {
             continue;
         }
         let empty = data
@@ -1861,7 +1951,7 @@ async fn validate_and_coerce(
     }
 
     for field in &fields {
-        if !field.fieldtype.is_link() {
+        if !field.fieldtype.is_link() || options.ignore_links {
             continue;
         }
         let Some(Json::String(value)) = data.get(&field.fieldname) else {
@@ -2310,9 +2400,10 @@ async fn save_children(
     data: &mut Map<String, Json>,
     user: &UserContext,
     now: &str,
+    options: &SaveOptions,
 ) -> EngineResult<()> {
     let tables: Vec<String> = dt.table_fields().map(|f| f.fieldname.clone()).collect();
-    save_children_fields(tx, registry, dt, data, user, now, &tables).await
+    save_children_fields(tx, registry, dt, data, user, now, &tables, options).await
 }
 
 async fn save_children_fields(
@@ -2323,6 +2414,7 @@ async fn save_children_fields(
     user: &UserContext,
     now: &str,
     fieldnames: &[String],
+    options: &SaveOptions,
 ) -> EngineResult<()> {
     let parent_name = map_str(data, "name");
     for fieldname in fieldnames {
@@ -2410,7 +2502,7 @@ async fn save_children_fields(
             child_data.insert("parenttype".to_string(), Json::String(dt.name.clone()));
             child_data.insert("parentfield".to_string(), Json::String(fieldname.clone()));
 
-            validate_and_coerce(tx, registry, &child, &mut child_data, Some(&row_name)).await?;
+            validate_and_coerce(tx, registry, &child, &mut child_data, Some(&row_name), options).await?;
             insert_child_row(tx, &child, &child_data).await?;
             normalized.push(Json::Object(child_data));
         }

@@ -340,3 +340,76 @@ pub fn args_object(params: &HashMap<String, String>, body: Option<&Map<String, J
     }
     Json::Object(out)
 }
+
+
+/// Frappe `permission_query_conditions` app-hook equivalent: Server Scripts
+/// registered for `permission_query_conditions` (exact doctype or `"*"`)
+/// return a SQL fragment string, AND-ed into list queries in
+/// `document_service::list`. Scripts are trusted admin-authored code (same
+/// trust level as hooks), so the fragment is spliced verbatim.
+pub fn permission_query(ctx: &AppContext, doctype: &str, user_email: &str) -> Option<String> {
+    let store = store(ctx);
+    let hooks = hooks_for(&store, doctype, "permission_query_conditions");
+    if hooks.is_empty() {
+        return None;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for hook in hooks {
+        let program = format!(
+            "{}\nJSON.stringify(typeof permission_query_conditions === 'function' ? permission_query_conditions(doctype, user) : (typeof result === 'string' ? result : ''))",
+            hook.source
+        );
+        match execute(
+            &program,
+            &[
+                ("doctype", serde_json::json!(doctype)),
+                ("user", serde_json::json!(user_email)),
+            ],
+        ) {
+            Ok(Json::String(s)) if !s.trim().is_empty() => parts.push(s),
+            Ok(_) => {}
+            Err(e) => tracing::warn!(script = %hook.name, error = %e, "permission_query_conditions script failed"),
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" AND "))
+    }
+}
+
+/// Frappe `get_query` hook equivalent for link searches: a Server Script
+/// registered for `link_query` on the target DocType receives
+/// `(doctype, txt, filters)` and may return additional filters (array of
+/// triples or a filters object) merged into the search.
+pub fn link_query(
+    ctx: &AppContext,
+    doctype: &str,
+    txt: &str,
+    filters: &Json,
+) -> Option<Json> {
+    let store = store(ctx);
+    let hooks = hooks_for(&store, doctype, "link_query");
+    if hooks.is_empty() {
+        return None;
+    }
+    for hook in hooks {
+        let program = format!(
+            "{}\nJSON.stringify(typeof link_query === 'function' ? link_query(doctype, txt, filters) : (typeof result === 'undefined' ? null : result))",
+            hook.source
+        );
+        match execute(
+            &program,
+            &[
+                ("doctype", serde_json::json!(doctype)),
+                ("txt", serde_json::json!(txt)),
+                ("filters", filters.clone()),
+            ],
+        ) {
+            Ok(v) if !v.is_null() => return Some(v),
+            Ok(_) => {}
+            Err(e) => tracing::warn!(script = %hook.name, error = %e, "link_query script failed"),
+        }
+    }
+    None
+}

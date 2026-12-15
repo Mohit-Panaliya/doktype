@@ -114,7 +114,7 @@ async fn document_collection(
                 options.fields = vec!["*".to_string()];
             }
             let (rows, total) =
-                document_service::list(db.connection(), &registry, &doctype, &user, &options)
+                document_service::list_with_ctx(db.connection(), &registry, &doctype, &user, &options, Some(&ctx))
                     .await
                     .map_err(engine_error)?;
             let has_next_page = options.limit > 0
@@ -264,7 +264,7 @@ async fn count_docs(
         options.fields = vec!["name".to_string()];
     }
     let (_, total) =
-        document_service::list(db.connection(), &registry, &doctype, &user, &options)
+        document_service::list_with_ctx(db.connection(), &registry, &doctype, &user, &options, Some(&ctx))
             .await
             .map_err(engine_error)?;
     format::json(json!({ "data": total }))

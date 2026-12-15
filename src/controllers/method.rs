@@ -495,6 +495,30 @@ async fn call(
                 }
                 _ => {}
             }
+            // `link_query` Server Script hook (Frappe get_query equivalent):
+            // scripts on the target DocType may return extra filters.
+            if let Some(extra) = crate::scripts::link_query(
+                &ctx,
+                doctype,
+                txt,
+                &args.json("filters").unwrap_or(JsonValue::Null),
+            ) {
+                match extra {
+                    JsonValue::Array(items) => filter_items.extend(items),
+                    JsonValue::Object(map) => {
+                        for (k, v) in map {
+                            if let Some(pair) = v.as_array() {
+                                if pair.len() == 2 {
+                                    filter_items.push(json!([k, pair[0], pair[1]]));
+                                    continue;
+                                }
+                            }
+                            filter_items.push(json!([k, "=", v]));
+                        }
+                    }
+                    _ => {}
+                }
+            }
             let mut fields = vec!["name".to_string()];
             if !dt_meta.title_field.is_empty() && dt_meta.title_field != "name" {
                 fields.push(dt_meta.title_field.clone());
@@ -518,7 +542,7 @@ async fn call(
                 filters: JsonValue::Array(filter_items),
                 ..Default::default()
             };
-            let (mut docs, _) = document_service::list(db.connection(), &registry, doctype, &user, &options)
+            let (mut docs, _) = document_service::list_with_ctx(db.connection(), &registry, doctype, &user, &options, Some(&ctx))
                 .await
                 .map_err(engine_error)?;
             if !txt.is_empty() {
@@ -601,7 +625,7 @@ async fn call(
                 options.limit = 1;
             }
             let (docs, total) =
-                document_service::list(db.connection(), &registry, doctype, &user, &options)
+                document_service::list_with_ctx(db.connection(), &registry, doctype, &user, &options, Some(&ctx))
                     .await
                     .map_err(engine_error)?;
             if method.ends_with("get_count") {
@@ -1022,6 +1046,43 @@ async fn call(
                 }
                 Err(err) => return Err(engine_error(err)),
             };
+            // Frappe printview guard (submittable docs only): draft prints
+            // need Print Settings.allow_print_for_draft, cancelled prints
+            // need allow_print_for_cancelled (defaults 1/0).
+            if dt.is_submittable {
+                let status = doc.docstatus();
+                if status == 0 || status == 2 {
+                    let settings = document_service::get(
+                        db.connection(),
+                        &registry,
+                        "Print Settings",
+                        "Print Settings",
+                        &user,
+                    )
+                    .await
+                    .ok();
+                    let allow_draft = settings
+                        .as_ref()
+                        .and_then(|s| s.get_i64("allow_print_for_draft"))
+                        .unwrap_or(1)
+                        != 0;
+                    let allow_cancelled = settings
+                        .as_ref()
+                        .and_then(|s| s.get_i64("allow_print_for_cancelled"))
+                        .unwrap_or(0)
+                        != 0;
+                    if status == 0 && !allow_draft {
+                        return Err(engine_error(EngineError::Permission(
+                            "Not allowed to print draft documents".into(),
+                        )));
+                    }
+                    if status == 2 && !allow_cancelled {
+                        return Err(engine_error(EngineError::Permission(
+                            "Not allowed to print cancelled documents".into(),
+                        )));
+                    }
+                }
+            }
             let selected_format = args
                 .str("print_format")
                 .or_else(|| args.str("format"))

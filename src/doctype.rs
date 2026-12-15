@@ -1384,7 +1384,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     server_script.fields[0].reqd = true;
     server_script.fields[0].in_list_view = true;
     server_script.fields[1].in_list_view = true;
-    server_script.fields[2].options = "before_insert\nafter_insert\nbefore_save\non_update\nbefore_submit\non_submit\nbefore_cancel\non_cancel\non_trash".into();
+    server_script.fields[2].options = "before_insert\nafter_insert\nbefore_save\non_update\nbefore_submit\non_submit\nbefore_cancel\non_cancel\non_trash\npermission_query_conditions\nlink_query".into();
     server_script.fields[2].in_list_view = true;
     server_script.fields[3].in_list_view = true;
     server_script.fields[4].reqd = true;
@@ -1735,6 +1735,19 @@ pub fn seed_doctypes() -> Vec<DocType> {
     document_naming_rule_condition.fields[1].options = "=\n!=\n>\n<\n>=\n<=".into();
     document_naming_rule_condition.permissions = vec![read_perm("System Manager")];
 
+
+    let mut print_settings = DocType::new("Print Settings", "Core");
+    print_settings.issingle = true;
+    print_settings.allow_rename = false;
+    print_settings.fields = vec![
+        field("allow_print_for_draft", "Check", "Allow Print for Draft"),
+        field("allow_print_for_cancelled", "Check", "Allow Print for Cancelled"),
+    ];
+    print_settings.fields[0].default = Some(json!(1));
+    print_settings.fields[1].default = Some(json!(0));
+    print_settings.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -1767,5 +1780,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
         feature_flag,
         document_naming_rule,
         document_naming_rule_condition,
+        print_settings,
     ]
 }

@@ -63,7 +63,7 @@ async fn list_docs(
         options.fields = vec!["*".to_string()];
     }
     let (docs, total) =
-        document_service::list(db.connection(), &registry, &doctype, &user, &options)
+        document_service::list_with_ctx(db.connection(), &registry, &doctype, &user, &options, Some(&ctx))
             .await
             .map_err(engine_error)?;
     format::json(json!({ "data": docs, "total": total }))

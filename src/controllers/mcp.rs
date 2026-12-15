@@ -187,7 +187,7 @@ async fn call_tool(
                 filters: args.get("filters").cloned().unwrap_or(Value::Null),
             };
             let (docs, total) =
-                document_service::list(db.connection(), &registry, &doctype, user, &options)
+                document_service::list_with_ctx(db.connection(), &registry, &doctype, user, &options, Some(ctx))
                     .await
                     .map_err(|err| err.to_string())?;
             Ok(json!({"data": docs, "total": total}))

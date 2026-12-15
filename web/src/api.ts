@@ -154,6 +154,23 @@ export function extractError(body: unknown, status: number): string {
   if (typeof body !== 'object') return String(body) || fallback
   const obj = body as Record<string, unknown>
 
+  // Frappe-shaped engine errors: `error` is the generic HTTP label
+  // ("Bad Request") and the real message lives in `_server_messages` /
+  // `description` — prefer those so toasts (and prompt detection) see it.
+  if (typeof obj._server_messages === 'string') {
+    try {
+      const parsed = JSON.parse(obj._server_messages) as unknown[]
+      for (const item of parsed) {
+        const inner = typeof item === 'string' ? JSON.parse(item) : item
+        const m = (inner as Record<string, unknown>)?.message
+        if (typeof m === 'string' && m.trim()) return m
+      }
+    } catch {
+      /* fall through to the generic shapes below */
+    }
+  }
+  if (typeof obj.description === 'string' && obj.description.trim()) return obj.description.trim()
+
   const err = obj.error ?? obj.errors
   if (typeof err === 'string' && err.trim()) return err.trim()
   if (Array.isArray(err) && err.length) {
@@ -356,6 +373,18 @@ export async function searchLink(
     },
   )
   return Array.isArray(res?.message) ? res.message : []
+}
+
+export async function validateLinkAndFetch(
+  doctype: string,
+  docname: string,
+  fieldsToFetch: { fieldname: string; source_fieldname: string }[],
+): Promise<Record<string, unknown>> {
+  const res = await request<{ message?: Record<string, unknown> }>(
+    '/api/method/frappe.client.validate_link_and_fetch',
+    { method: 'POST', body: { doctype, docname, fields_to_fetch: fieldsToFetch } },
+  )
+  return res?.message ?? {}
 }
 
 export interface FeatureFlag {

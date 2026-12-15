@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button } from '../ui'
+import { Button, Dialog } from '../ui'
 import { paths } from '../router'
 import ChildTable, { type ChildRow } from './ChildTable.vue'
 import DocFieldInput from './DocFieldInput.vue'
 import PageHeader from './PageHeader.vue'
 import StatusPill from './StatusPill.vue'
-import { ApiError, addComment, addTag, applyWorkflow, assignTo, cancelDoc, createDoc, deleteDoc, downloadPdf, getDoc, getDocInfo, getWorkflowTransitions, listDocs, listVersions, removeAssignment, removeTag, runQueueJob, runScheduledJob, sendEmail, submitDoc, subscribeEvents, updateDoc, type Doc, type DocAssignment, type DocComment, type DocField, type DocInfo, type DocType, type RealtimeEvent, type Version, type WorkflowInfo } from '../api'
+import { ApiError, addComment, addTag, applyWorkflow, assignTo, cancelDoc, createDoc, deleteDoc, downloadPdf, getDoc, getDocInfo, getWorkflowTransitions, listDocs, listVersions, removeAssignment, removeTag, runQueueJob, runScheduledJob, sendEmail, submitDoc, subscribeEvents, updateDoc, validateLinkAndFetch, type Doc, type DocAssignment, type DocComment, type DocField, type DocInfo, type DocType, type RealtimeEvent, type Version, type WorkflowInfo } from '../api'
 import { planLayout, type FieldColumn } from '../layout'
 import { ensureLoaded, getCached, flag } from '../store'
 import { deepClone, docstatusLabel, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
@@ -24,6 +24,9 @@ const router = useRouter()
 const loading = ref(true)
 const saving = ref(false)
 const busy = ref<'submit' | 'cancel' | 'delete' | 'workflow' | 'duplicate' | 'scheduler' | 'queue' | 'mail' | null>(null)
+const namePromptOpen = ref(false)
+const pendingName = ref('')
+let namePromptResolve: ((v: string | null) => void) | null = null
 const loadError = ref<string | null>(null)
 const docType = ref<DocType | null>(null)
 const doc = ref<Doc>({})
@@ -212,8 +215,52 @@ function childMeta(name: string | undefined) {
 }
 
 function setValue(f: DocField, v: unknown) {
+  const prev = doc.value[f.fieldname]
   doc.value = { ...doc.value, [f.fieldname]: v }
   if (fieldErrors[f.fieldname]) delete fieldErrors[f.fieldname]
+  void maybeConfirmFetch(f, prev, v)
+}
+
+/* Frappe Desk fetch prompt: when a Link change would alter fetched
+   values, confirm before applying them (cancel reverts the link). */
+let fetchPromptBusy = false
+async function maybeConfirmFetch(f: DocField, prev: unknown, v: unknown) {
+  if (fetchPromptBusy || f.fieldtype !== 'Link' || !v) return
+  const dt = docType.value
+  if (!dt) return
+  const dependents = (dt.fields ?? []).filter(
+    (x) => x.fetch_from && x.fetch_from.startsWith(`${f.fieldname}.`),
+  )
+  if (!dependents.length) return
+  fetchPromptBusy = true
+  try {
+    const fetched = await validateLinkAndFetch(
+      f.options ?? '',
+      String(v),
+      dependents.map((x) => ({
+        fieldname: x.fieldname,
+        source_fieldname: (x.fetch_from ?? '').split('.')[1] ?? '',
+      })),
+    )
+    const changes = dependents.filter(
+      (x) => String(fetched[x.fieldname] ?? '') !== String(doc.value[x.fieldname] ?? ''),
+    )
+    if (!changes.length) return
+    const lines = changes
+      .map((x) => `${x.label || x.fieldname}: ${toText(doc.value[x.fieldname]) || '-'} -> ${toText(fetched[x.fieldname]) || '-'}`)
+      .join('\n')
+    if (window.confirm(`This link fetches new values:\n\n${lines}\n\nApply them?`)) {
+      const next = { ...doc.value }
+      for (const x of changes) next[x.fieldname] = fetched[x.fieldname] ?? null
+      doc.value = next
+    } else {
+      doc.value = { ...doc.value, [f.fieldname]: prev ?? null }
+    }
+  } catch {
+    /* Server-side fetch_from on save still applies the values. */
+  } finally {
+    fetchPromptBusy = false
+  }
 }
 
 function fieldValue(f: DocField): unknown {
@@ -591,6 +638,26 @@ async function refreshAfter(action: () => Promise<Doc>) {
   await loadWorkflow()
 }
 
+function promptForName(): Promise<string | null> {
+  pendingName.value = ''
+  namePromptOpen.value = true
+  return new Promise((resolve) => {
+    namePromptResolve = resolve
+  })
+}
+
+function settleNamePrompt(v: string | null) {
+  namePromptOpen.value = false
+  const resolve = namePromptResolve
+  namePromptResolve = null
+  resolve?.(v)
+}
+
+function confirmNamePrompt() {
+  const n = pendingName.value.trim()
+  settleNamePrompt(n || null)
+}
+
 async function save() {
   if (isReadOnlyDoc.value) {
     toast.info('Submitted documents are read-only. Cancel it to make changes.')
@@ -604,7 +671,20 @@ async function save() {
       await refreshAfter(() => updateDoc(props.doctype, props.name!, payload))
       toast.success(`${props.name} saved`)
     } else {
-      const created = await createDoc(props.doctype, payload)
+      let created
+      try {
+        created = await createDoc(props.doctype, payload)
+      } catch (e) {
+        // `prompt` autoname: Frappe asks the user for the document name.
+        if (e instanceof ApiError && e.message.includes('Please set the document name')) {
+          const n = await promptForName()
+          if (!n) throw e
+          payload.name = n
+          created = await createDoc(props.doctype, payload)
+        } else {
+          throw e
+        }
+      }
       const newName = created?.name
       toast.success(`${newName || props.doctype} created`)
       if (newName) {
@@ -1231,4 +1311,25 @@ watch(
       </template>
     </div>
   </div>
+
+  <Dialog
+    :open="namePromptOpen"
+    title="Please set the document name"
+    message="This DocType uses prompt naming — enter the name for the new document."
+    size="sm"
+    @update:open="(v: boolean) => { if (!v) settleNamePrompt(null) }"
+  >
+    <div class="space-y-3">
+      <input
+        v-model="pendingName"
+        class="w-full rounded-4 border border-outline-gray-2 bg-surface-base px-3 py-2 text-sm text-ink-gray-9 focus:outline-none"
+        placeholder="Document name"
+        @keyup.enter="confirmNamePrompt"
+      />
+    </div>
+    <template #actions>
+      <Button variant="subtle" label="Cancel" @click="settleNamePrompt(null)" />
+      <Button label="Create" @click="confirmNamePrompt" />
+    </template>
+  </Dialog>
 </template>
