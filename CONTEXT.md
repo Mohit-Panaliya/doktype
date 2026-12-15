@@ -435,7 +435,8 @@ bundles (export 28 DocTypes → fresh import → script callable → skip
 re-import; watch edit persisted), features (OpenAPI 125 paths/29
 schemas + TS client, MCP full CRUD lifecycle), lite (flag defaults per
 edition, supervisor toggle 403→200→403, scripts toggle off/on, CORS
-preflight + API-key form create), web (Range on 1 MiB GLB, gzip/br
+preflight + API-key form create; optimistic locking stale-modified →
+417), web (Range on 1 MiB GLB, gzip/br
 negotiation, immutable cache, COOP/COEP, healthz, SPA, CLI config).
 Pages: doktype workflow runs green, `/doktype/` + all pages 200,
 `build_type: workflow`; legacy rweb Pages also workflow/live at

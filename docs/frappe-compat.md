@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **67 ✅ done · 24 🟡 partial · 18 ❌ missing** (109 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **68 ✅ done · 24 🟡 partial · 18 ❌ missing** (110 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`fetch_from`, `depends_on`),
@@ -145,6 +145,7 @@ feature-level roll-up.
 | Submit / cancel / amend | ✅ | — |
 | Rename doc (with series, `allow_rename` default) | ✅ | — |
 | Duplicate name → `DuplicateEntryError` (409) | ✅ | — |
+| Optimistic locking (`modified` timestamp check, Frappe `check_if_latest`) | ✅ full-doc update with stale `modified` → 417 `TimestampMismatchError` (Frappe message verbatim); partial updates without `modified` pass (Frappe v2 PATCH semantics) | singles current-modified edge covered by unit tests; submit/cancel load fresh server-side |
 | Version history (tabVersion) | ✅ endpoint + Desk tab | — |
 | Single DocTypes (tabSingles) | 🟡 save/get endpoints | Desk page for singles |
 | Link field validation on save | ✅ existence enforced on create/update | — |
