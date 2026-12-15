@@ -30,7 +30,7 @@ classes; tree doctypes use nested-set (`lft`/`rgt`).
 
 - [x] **P0 Custom Field / Property Setter overlay — ✅ shipped (engine)** — `Custom Field`/`Property Setter` doctypes seeded; rows merge at every registry load + reload on write (insert_after positioning, duplicate rejection with Frappe's message, cast property setters, invalid-merge fallback). Stored DocType JSON stays standard-only; tables gain custom columns. Remaining: Customize Form UI (Tier 4).
 - [x] **P0 Virtual DocTypes — ✅ shipped** — `is_virtual` skips table sync; Server Script providers `virtual_get_list(args)`/`virtual_get_doc(name)` feed list/get (HTTP callers pass script ctx via `list_with_ctx`/`get_with_ctx`), engine applies read checks + masking; writes rejected read-only; provider-less lists are empty. Verified live.
-- [ ] **P1 Nested-set trees** — Frappe: `is_tree` + `nsm_parent_field` maintain `lft`/`rgt` on save/move/delete (`frappe/utils/nestedset.py`). Doktype: parsed only; Desk boot sends `nested_set_doctypes: []`. *Action: nested-set columns on `ensure_table` for tree doctypes + move/rebuild ops.*
+- [x] **P1 Nested-set trees — ✅ shipped (engine)** — `lft`/`rgt` columns for `is_tree` doctypes; bounds rebuilt transactionally on create/update(parent move)/delete (full DFS rebuild, contiguous 1..2n invariants verified live); parent field via `nsmt_parent_field` or self-Link. Desk boot `nested_set_doctypes` payload still empty (vendored Desk tree protocol is a later surface).
 - [ ] **P1 Module classification** — Frappe: `module` is a Link to Module Def (validated), `document_type` drives sidebar sections. Doktype: `module` is free text. *Action: seed `Module Def`, validate links, group Desk sidebar by it.*
 - [ ] **P1 DocType Action/Link/State tables** — Frappe: `actions` (custom buttons), `links` (connections), `states` (document states) are child tables with engine effects. Doktype: preserved in `extra`, not executed (buttons via Server Scripts). *Action: execute DocType Actions from the form; render `links` in connections.*
 
@@ -182,7 +182,7 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
   `fetch_from` overwrite mode + `validate_link_and_fetch`,
   `link_filters` enforcement, naming modes (autoincrement/UUID/prompt/
   Naming Rule doctype).
-- **Tier 1.5 — DocType-engine identity (reprioritized 2026-12-15 by user decision: the engine is the heart; finish it before remaining Tier-2 surfaces):** Custom Field/Property Setter overlay ✅, then virtual DocTypes, nested-set maintenance, length/precision/password-at-rest semantics, Module Def validation, DocType Action execution, server conditional-field evaluation, Singles Desk page. Tier 2 items kanban/calendar/gantt/tree views already shipped sit on this foundation.
+- **Tier 1.5 — DocType-engine identity (reprioritized 2026-12-15 by user decision: the engine is the heart; finish it before remaining Tier-2 surfaces):** Custom Field/Property Setter overlay ✅, virtual DocTypes ✅, nested-set maintenance ✅, length/precision/password-at-rest semantics, Module Def validation, DocType Action execution, server conditional-field evaluation, Singles Desk page. Tier 2 items kanban/calendar/gantt/tree views already shipped sit on this foundation.
 - **Tier 2 — Meta-derived surfaces (best parity-per-effort):** kanban /
   calendar / gantt / tree list views, Workspace rendering, Dashboard
   Chart + Number Card, DocType Action execution, Web Form engine,
