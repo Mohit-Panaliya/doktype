@@ -501,7 +501,9 @@ claims corrected; counts recomputed from tables). Open Tier-1-adjacent
 items deliberately deferred: `frappe.db.*` script queries and
 script-callable `get_all` (Tier 3), `eval:` link_filters expressions
 on the Desk, column rename/drop migrations (Tier 4), LICENSE file
-(§7.3). Next: Tier 2 (kanban/calendar/workspace/dashboard).
+(§7.3). Next: Tier 2 (kanban/calendar/workspace/dashboard) — kanban shipped
+first (native Desk group-by-Select/docstatus view, drag-to-move via the
+update API, browser-verified incl. a synthetic HTML5 drag).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

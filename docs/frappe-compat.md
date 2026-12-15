@@ -28,7 +28,7 @@ for the capability matrix per edition.
 | Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from` applied on save (+ Desk fetch-confirm prompt); `depends_on`/`mandatory_depends_on` Desk-evaluated only |
 | Permissions & auth | roles, permlevel masking, `if_owner`, user permissions, doc shares, sid/CSRF sessions, API keys | ✅ Full | Role-profile expansion, key rotation, configurable password policy |
 | Desk — vendored Frappe frontend (`/desk`) | Real pinned Frappe Desk over doktype backend: boot payload, REST v2, `db.js`/`form` methods | ✅ Full | Generated workspace is a single "Home"; more `frappe.*` surface as UI testing reaches it |
-| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list/form/timeline, filters, settings, reports, dev page (browser-verified) | 🟡 Partial | Users page, Single-DocType page |
+| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list (+kanban)/form/timeline, filters, settings, reports, dev page (browser-verified) | 🟡 Partial | Users page, Single-DocType page |
 | Files & attachments | `File` DocType, multipart upload, public/private serving with owner/link checks | ✅ Full | CDN/S3 backends |
 | Comments, tags, assignments | Comment/feed merge, assign_to, Tag Link, Desk Activity tab | ✅ Full | — |
 | Workflow | transitions + actions, role gating, auto submit/cancel, Desk buttons/badge | ✅ Full | — |
@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **70 ✅ done · 24 🟡 partial · 18 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **70 ✅ done · 25 🟡 partial · 17 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -114,7 +114,7 @@ feature-level roll-up.
 | Letter Head | ❌ Missing | Print Format templates can embed a static letterhead |
 | Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
-| Kanban board view | ❌ Missing | No kanban columns in either Desk (boot payload carries no boards) |
+| Kanban board view | 🟡 Partial | Native Desk list page gains a Kanban view grouped by a Select field (or docstatus), drag cards to move (update via API), click to open; group field is auto-picked (status-like Select first), no per-DocType board config yet |
 | Calendar & Gantt views | ❌ Missing | `is_calendar_and_gantt` parsed only; boot payload `calendars: []` |
 | Dashboard Chart & Number Card | ❌ Missing | Boot/meta stubs are empty (`number_cards: {items: []}`) |
 | Auto Repeat | ❌ Missing | `allow_auto_repeat` parsed only; no recurrence engine |
