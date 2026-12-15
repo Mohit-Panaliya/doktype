@@ -365,6 +365,15 @@ yet; the Loco download worker remains a stub in both editions.
 9. ✅ **Docs/deployment + exact matrix shipped** (§6.4): deployment guide,
    static-sites wiring, exact Full matrix. Remaining docs work is item
    8's depth backlog.
+10. ✅ **Deep audit + Frappe reference shipped** (docs/frappe-checklist.md,
+    docs/frappe-framework.md): framework behavior verified in source (lifecycle
+    order, hooks inside Document, optimistic locking, rename/delete cascades,
+    naming modes, match-condition permissions, Desk UI structure) against a
+    fresh `frappe/frappe` version-16 clone (16.66.0 `e3c5247`, downloaded to
+    `~/frappe/frappe-framework`; bench copy is 16.62.0). The framework
+    document inventories all 333 DocTypes/13 modules, hooks, commands and
+    public API from that clone. Next feature order = checklist P0s (§6.4
+    leftovers first: DocPerm bit gates, then engine-level hooks).
 
 ## 8. Sources
 

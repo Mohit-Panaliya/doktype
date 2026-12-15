@@ -43,6 +43,8 @@ export default defineConfig({
           { text: 'Deployment', link: '/deployment' },
           { text: 'Frappe compatibility', link: '/frappe-compat' },
           { text: 'DocType matrix', link: '/doctype-matrix' },
+          { text: 'Frappe Framework (full)', link: '/frappe-framework' },
+          { text: 'Audit checklist', link: '/frappe-checklist' },
           { text: 'Stack comparison', link: '/stack-comparison' },
         ],
       },

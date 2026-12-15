@@ -41,5 +41,7 @@ features:
 | generate clients, ship apps, connect agents | [Integrations](integrations.md) |
 | ship a landing page or 3D site at minimum RSS | [Static sites](static-sites.md) |
 | deploy lite/full end to end (backend from UI, website forms, flags) | [Deployment](deployment.md) |
+| understand Frappe itself, in full | [Frappe Framework](frappe-framework.md) |
+| plan parity work from the deep audit | [Audit checklist](frappe-checklist.md) |
 | know what Frappe features work | [Frappe compatibility](frappe-compat.md) |
 | see what is next | [Roadmap](roadmap.md) |
