@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitepress'
-import { withMermaid } from 'vitepress-plugin-mermaid'
 
-export default withMermaid(defineConfig({
+export default defineConfig({
   title: 'doktype',
   description: 'A Frappe-compatible web framework in Rust — DocTypes as data, one binary.',
   base: '/doktype/',
@@ -81,4 +80,4 @@ export default withMermaid(defineConfig({
       next: 'Next',
     },
   },
-}))
+})

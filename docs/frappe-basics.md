@@ -62,6 +62,11 @@ concepts (installed-apps list, site directory) shown for orientation.
 "Loose" references are Frappe's Link-by-name pattern: a field stores the
 target DocType name + document name as strings, not a foreign key.
 
+![Frappe core ER diagram: App/Site/Module, DocType with DocField/DocPerm children, customization overlays, Documents with loose references (Version/Comment/File/DocShare), users/roles/permissions, workflow, jobs and email entities](/frappe-er.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
 ```mermaid
 erDiagram
     APP ||--o{ MODULE_DEF : "provides (app_name)"
@@ -259,6 +264,8 @@ erDiagram
     }
 ```
 
+</details>
+
 How to read it:
 
 - **Meta is the root.** `DOCTYPE → DOCFIELD/DOCPERM` are child tables
@@ -273,6 +280,11 @@ How to read it:
   `USER → USER_PERMISSION` (row-level values), `DOCSHARE` (per-document).
 
 ## 4. Dependency map — what depends on what, where to start
+
+![Dependency flowchart: bench/sites/apps through modules and Meta to tables, Document, permissions, APIs, Desk UI and platform services](/frappe-flow-deploy.svg)
+
+<details>
+<summary>Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -299,6 +311,8 @@ flowchart TD
     P[Patches + bench migrate] --> E
     Q[Website / portal] --> N
 ```
+
+</details>
 
 **Start order (most important first):**
 
@@ -343,6 +357,11 @@ source files consume the registry — every derived surface below already
 reads Meta rather than per-DocType code, which is exactly why OpenAPI,
 MCP tools and bundles came almost free.
 
+![Backtrack flowchart rooted at DocType: Meta fanning out to tables, Document, permissions, APIs, Desk surfaces and generated integrations](/frappe-flow-backtrack.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
 ```mermaid
 flowchart LR
     DT["DocType JSON<br/>the root definition"]
@@ -366,6 +385,8 @@ flowchart LR
     PERM --> FORM
     DOC --> SVC["Jobs · Email · Files · Realtime"]
 ```
+
+</details>
 
 Which subsystem depends on DocType, and how much of it we get for free:
 
