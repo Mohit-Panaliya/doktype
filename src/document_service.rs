@@ -362,6 +362,16 @@ async fn create_in_tx(
     )
     .await?;
 
+    // The stored map holds encrypted Password values; decrypt for the
+    // caller (reads via fetch_full/json_from_col already decrypt).
+    for field in dt.data_fields() {
+        if field.fieldtype.as_str() == "Password" {
+            if let Some(Json::String(s)) = data.get(&field.fieldname).cloned() {
+                let plain = decrypt_if_password(field, s);
+                data.insert(field.fieldname.clone(), Json::String(plain));
+            }
+        }
+    }
     Ok(Document::from(data))
 }
 
@@ -586,6 +596,11 @@ async fn update_in_tx(
 
     let mut changes: Vec<Json> = Vec::new();
     for field in dt.data_fields() {
+        // Password values (decrypted in memory) must never land in
+        // version history at rest.
+        if field.fieldtype.as_str() == "Password" {
+            continue;
+        }
         let old_value = old.get(&field.fieldname);
         let new_value = data.get(&field.fieldname);
         if !loose_eq(old_value, new_value) {
@@ -2154,6 +2169,60 @@ pub struct SaveOptions {
     pub ignore_mandatory: bool,
 }
 
+/// Field-level storage constraints applied after coercion on every save
+/// path (create/update/fetch): declared `length` (VARCHAR(n) parity),
+/// numeric `precision` rounding (Currency defaults to 2, Frappe system
+/// currency precision), and Password encryption at rest.
+fn apply_field_constraints(field: &DocField, value: &mut Json) -> EngineResult<()> {
+    if field.length > 0 {
+        if let Json::String(s) = value {
+            if s.chars().count() as i64 > field.length {
+                return Err(EngineError::Validation(format!(
+                    "{} cannot be more than {} characters",
+                    field.label_or_name(),
+                    field.length
+                )));
+            }
+        }
+    }
+    if matches!(field.fieldtype.as_str(), "Float" | "Currency" | "Percent") {
+        let precision = if field.precision > 0 {
+            field.precision
+        } else if field.fieldtype.as_str() == "Currency" {
+            2
+        } else {
+            0
+        };
+        if precision > 0 {
+            if let Json::Number(n) = value.clone() {
+                if let Some(f) = n.as_f64() {
+                    let factor = 10f64.powi(precision as i32);
+                    let rounded = (f * factor).round() / factor;
+                    if let Some(num) = serde_json::Number::from_f64(rounded) {
+                        *value = Json::Number(num);
+                    }
+                }
+            }
+        }
+    }
+    if field.fieldtype.as_str() == "Password" {
+        if let Json::String(s) = value.clone() {
+            if let Some(enc) = crate::password_crypto::encrypt(&s) {
+                *value = Json::String(enc);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn decrypt_if_password(field: &DocField, s: String) -> String {
+    if field.fieldtype.as_str() == "Password" {
+        crate::password_crypto::decrypt(&s).unwrap_or(s)
+    } else {
+        s
+    }
+}
+
 async fn validate_and_coerce(
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
@@ -2180,7 +2249,8 @@ async fn validate_and_coerce(
             }
             continue;
         }
-        let coerced = coerce_value(field, &raw)?;
+        let mut coerced = coerce_value(field, &raw)?;
+        apply_field_constraints(field, &mut coerced)?;
         data.insert(field.fieldname.clone(), coerced);
     }
 
@@ -2197,7 +2267,8 @@ async fn validate_and_coerce(
             continue;
         }
         if let Some(value) = fetch_linked_value(tx, registry, dt, data, &field.fetch_from).await? {
-            let coerced = coerce_value(field, &value)?;
+            let mut coerced = coerce_value(field, &value)?;
+            apply_field_constraints(field, &mut coerced)?;
             data.insert(field.fieldname.clone(), coerced);
         }
     }
@@ -2519,7 +2590,7 @@ fn coerce_from_text(field: &DocField, text: &str) -> Json {
             .map(|v| json!(v))
             .unwrap_or_else(|_| Json::String(text.to_string())),
         "JSON" => serde_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_string())),
-        _ => Json::String(text.to_string()),
+        _ => Json::String(decrypt_if_password(field, text.to_string())),
     }
 }
 
@@ -2993,7 +3064,8 @@ fn json_from_col(field: &DocField, row: &QueryResult) -> Option<Json> {
         }
         "JSON" => col_string(row, &field.fieldname)
             .map(|text| serde_json::from_str(&text).unwrap_or(Json::String(text))),
-        _ => col_string(row, &field.fieldname).map(Json::String),
+        _ => col_string(row, &field.fieldname)
+            .map(|s| Json::String(decrypt_if_password(field, s))),
     }
 }
 

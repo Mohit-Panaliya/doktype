@@ -25,6 +25,7 @@ pub mod app_bundle;
 pub mod feature_flags;
 pub mod openapi;
 pub mod pdf;
+pub mod password_crypto;
 pub mod permissions;
 pub mod rate_limit;
 pub mod realtime;
