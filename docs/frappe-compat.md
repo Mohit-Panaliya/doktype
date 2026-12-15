@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **68 ✅ done · 24 🟡 partial · 18 ❌ missing** (110 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **70 ✅ done · 23 🟡 partial · 18 ❌ missing** (111 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`fetch_from`, `depends_on`),
@@ -139,17 +139,18 @@ feature-level roll-up.
 | --- | --- | --- |
 | DocType JSON (fields, options, child tables) | ✅ runtime registry | — |
 | `tab<DocType>` tables, auto schema sync | ✅ initializer + ALTER sync | — |
-| naming series (`.YYYY.`/`{token}`/`#` runs, hash, prompt) | ✅ `naming.rs` | — |
+| naming series + modes (`.YYYY.`/`{token}`/`#` runs, hash, `field:`, `naming_series:`, `autoincrement`, `UUID`, `prompt`, Document Naming Rule) | ✅ engine; prompt without a name errors with Frappe's message | Desk prompt dialog |
 | Standard columns + child table columns | ✅ | — |
 | `owner/creation/modified/modified_by/docstatus/idx` | ✅ | — |
 | Submit / cancel / amend | ✅ | — |
-| Rename doc (with series, `allow_rename` default) | ✅ | — |
+| Rename doc (with series, `allow_rename` default) | ✅ cascades to Link/Dynamic Link fields + loose refs (Comment/File/DocShare/User Permission) | — |
 | Duplicate name → `DuplicateEntryError` (409) | ✅ | — |
 | Optimistic locking (`modified` timestamp check, Frappe `check_if_latest`) | ✅ full-doc update with stale `modified` → 417 `TimestampMismatchError` (Frappe message verbatim); partial updates without `modified` pass (Frappe v2 PATCH semantics) | singles current-modified edge covered by unit tests; submit/cancel load fresh server-side |
 | Version history (tabVersion) | ✅ endpoint + Desk tab | — |
+| Delete guard (`LinkExistsError` 417 when linked; `?force=1` overrides) + reference cleanup (shares/comments/versions/files) + series revert | ✅ | — |
 | Single DocTypes (tabSingles) | 🟡 save/get endpoints | Desk page for singles |
 | Link field validation on save | ✅ existence enforced on create/update | — |
-| `fetch_from` | 🟡 field parsed | apply on save/validate |
+| `fetch_from` | ✅ applied on save (overwrite unless `fetch_if_empty`) + `validate_link_and_fetch` API | Desk fetch-change prompt |
 | `depends_on` / `mandatory_depends_on` | 🟡 parsed | Desk conditional rendering + server check |
 | Defaults, `reqd`, `unique`, read-only | ✅ validated in engine | — |
 | Numeric precision, currency formatting | ✅ Desk + list formatting | — |

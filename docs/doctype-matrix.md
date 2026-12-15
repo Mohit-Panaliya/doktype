@@ -21,8 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 12 ✅ · 47 🟡** ·
-**DocField properties 19 ✅ · 37 🟡** · **DocPerm properties 15 ✅ · 3 🟡**
+Counted from the tables below: **DocType properties 14 ✅ · 46 🟡** · **DocField properties 23 ✅ · 33 🟡** · **DocPerm properties 16 ✅ · 2 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -46,8 +45,9 @@ the last row.
 | `custom` | 🟡 | Typed flag only (custom vs standard distinction) |
 | `beta`, `deprecated` | 🟡 | Extra-preserved only |
 | `fields` (Table → DocField) | ✅ | Runtime registry; field table below |
-| `autoname` | 🟡 | `hash`/`field:`/`format:`/`naming_series:` enforced; `prompt` → hash; `autoincrement`/`UUID` degrade to series names (no DB autoincrement/UUID-native naming) |
-| `naming_rule` | 🟡 | Extra-preserved. In Frappe this is a form-UI select whose JS sets `autoname` (label→pattern map in `doctype.js`); a label-only JSON without a pattern doesn't drive naming here |
+| `autoname` | ✅ | `hash`/`field:`/`format:`/`naming_series:`/`autoincrement` (counter)/`UUID` (v7 + validation) enforced; `prompt` without a name errors with Frappe's message (Desk prompt dialog pending) |
+| `naming_rule` | 🟡 | Extra-preserved (form-UI label that sets `autoname` in Frappe's JS); naming also consults Document Naming Rule rows |
+| Document Naming Rule (`document_type`, prefix/counter/prefix_digits/priority/conditions) | ✅ | Seeded; consulted before `autoname` (ignored-doctype set mirrors Frappe: log/meta doctypes, DefaultValue, Patch Log) |
 | `description` | 🟡 | Extra-preserved (Desk builder can set it; not a typed field) |
 | `image_field` | 🟡 | Typed; limited Desk rendering use |
 | `timeline_field` | 🟡 | Extra-preserved |
@@ -117,8 +117,8 @@ the last row.
 | `collapsible_depends_on` | 🟡 | Extra-preserved (JS expression, not evaluated) |
 | `options` | ✅ | Select enums, Link targets, Table child type |
 | `default` | ✅ | Applied on create |
-| `fetch_from` | 🟡 | Typed; parsed but not applied on save (see compat map) |
-| `fetch_if_empty` | 🟡 | Extra-preserved |
+| `fetch_from` | ✅ | Applied on save via the source Link field (overwrite unless `fetch_if_empty`); `validate_link_and_fetch` API shipped |
+| `fetch_if_empty` | ✅ | Typed; gates fetch_from overwrite vs fill-if-empty |
 | `depends_on` | 🟡 | Typed; Desk conditional rendering partial, no server enforcement |
 | `mandatory_depends_on` | 🟡 | Typed; parsed only |
 | `read_only_depends_on` | 🟡 | Extra-preserved |
@@ -146,20 +146,20 @@ the last row.
 | `is_virtual` (field-level) | ✅ | Enforced: virtual fields are skipped in storage/values |
 | `documentation_url` | 🟡 | Extra-preserved |
 | `sort_options` | 🟡 | Extra-preserved |
-| `link_filters` | 🟡 | Extra-preserved; dynamic Link `get_query` filtering not enforced |
+| `link_filters` | ✅ | Typed (JSON); honored by `search_link` server-side and by the Desk link widget's search dropdown (static filters; `eval:` expressions not evaluated) |
 | `not_nullable` | 🟡 | Extra-preserved (`reqd` is the enforced NOT NULL analog) |
 | `show_on_timeline` | 🟡 | Extra-preserved |
 | `placeholder` | 🟡 | Typed; Desk input placeholder |
 | `make_attachment_public` | 🟡 | Extra-preserved |
 | `sticky` | 🟡 | Extra-preserved |
-| `mask` (field-level) | 🟡 | Extra-preserved |
+| `mask` (field-level) | ✅ | Typed; value masked for readers without Mask access at the field's permlevel (`mask_field_value` patterns: Phone/Email/Date/Time/default) |
 | `button_color`, `show_description_on_click` | 🟡 | Extra-preserved (Button field cosmetics) |
 | `in_import_template` | 🟡 | Extra-preserved |
 
 ## DocPerm properties
 
-Frappe's `DocPerm` has 18 real properties. Ours types 17 of them
-(everything except `mask`, which round-trips via `extra`).
+Frappe's `DocPerm` has 18 real properties. Ours types all 18
+(`mask` included since the masking work).
 
 | Frappe property | doktype | Enforced? |
 | --- | --- | --- |
@@ -180,7 +180,7 @@ Frappe's `DocPerm` has 18 real properties. Ours types 17 of them
 | `print` | 🟡 | Read-or-Print gate (`validate_print_permission` parity): print-only users load via the unchecked path; draft/cancelled print restrictions not implemented |
 | `email` | 🟡 | UI-hint only — Frappe has no server gate for this bit either (verified in source); intentionally unenforced server-side |
 | `select` | ✅ | Enforced — select-only lists are shared-docs-only (+ user-permission restrictions); link search goes through the same list path |
-| `mask` | 🟡 | Extra-preserved only — per-role field masking is permlevel-based here, not DocPerm.mask |
+| `mask` | ✅ | Typed + enforced — masked value shown unless the user holds Mask access at the field's permlevel (Frappe `get_masked_fields` semantics) |
 
 ## What this means for "framework first"
 
@@ -188,9 +188,10 @@ The storage/round-trip story is strong: because unknown properties are
 preserved in flattened `extra` maps (and DocTypes serialize whole from
 `__doktype_doctype`), a Frappe v16 DocType JSON tree imports into doktype
 without losing metadata — enforced behavior is the smaller subset above.
-Priority order for closing 🟡→✅, by user impact: field enforcement
-(`fetch_from`, `depends_on` server-side, `link_filters`), DocPerm bit
-enforcement (`report`/`export`/`import`/`print`/`select` checks are
-one-line gates each), then presentation props. Ecosystem features
+Priority order for closing 🟡→✅, by user impact: `depends_on`/
+`mandatory_depends_on` server-side evaluation (Desk client eval exists),
+presentation/routing props, then ecosystem. (Shipped since the audit:
+fetch_from modes, link_filters, DocPerm bits, masking, naming modes +
+Document Naming Rule, hook naming timing.) Ecosystem features
 (ERPNext-class apps) deliberately come after the framework matrix is
 closed — app bundles are the vehicle when that phase starts.
