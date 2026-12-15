@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 14 ✅ · 46 🟡** · **DocField properties 23 ✅ · 33 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 16 ✅ · 44 🟡** · **DocField properties 23 ✅ · 33 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -73,7 +73,7 @@ the last row.
 | `has_web_view`, `route`, `is_published_field` | 🟡 | Extra-preserved (no portal/web-view engine) |
 | `allow_guest_to_view` | 🟡 | Typed; no guest/portal surface to apply it to |
 | `engine` (InnoDB/MyISAM) | 🟡 | Extra-preserved, ignored (Turso/SQLite storage) |
-| `is_tree` | 🟡 | Typed; native Desk tree *view* renders self-link hierarchies, but nested-set (`lft`/`rgt`) maintenance on save/move/delete is not implemented |
+| `is_tree` | ✅ | Typed + executed: `lft`/`rgt` columns auto-added; bounds recomputed transactionally on create/update (parent moves)/delete (full DFS rebuild, contiguous 1..2n); parent field from `nsmt_parent_field` or self-Link; bounds exposed on document reads |
 | `nsm_parent_field` | 🟡 | Extra-preserved |
 | `documentation` | 🟡 | Extra-preserved |
 | `actions` (Table → DocType Action) | 🟡 | Extra-preserved; custom buttons are done via Server Scripts instead |
