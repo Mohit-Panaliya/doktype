@@ -48,17 +48,21 @@ harness and fix common issues: **[docs/getting-started.md](docs/getting-started.
 
 ## Editions
 
-One source tree; DocTypes and data are runtime state, so switching editions
-never needs a recompile.
+Three binaries, three jobs — one codebase. DocTypes and data are runtime
+state in the same Turso files, so lite and full swap freely on one database;
+web is static-only (no DB/API). Full capability matrix:
+[Architecture → Editions](docs/architecture.md#editions).
 
 | Edition | Build | What you get |
 | --- | --- | --- |
-| **full** (default) | `cargo build` | Everything: engine, API, Desk, scheduler/queue, dev process supervisor (`/api/dev/processes`) |
-| **lite** | `cargo build --no-default-features --features lite` | CRUD + Desk + API; no background workers, no supervisor |
-| **web** | `cargo build -p doktype-web --profile tiny` | Standalone static host (`DOKTYPE_WEB_ROOT`, ETag/304, SPA fallback); no DB, no tokio |
+| **lite** (server) | `cargo build --no-default-features --features lite` | Engine, API, Desk, scheduler/queue, Server Scripts, PDF, realtime — the production single-site binary |
+| **full** (dev, default) | `cargo build` | Lite + dev process supervisor (`/api/dev/processes`) for local full-stack development |
+| **web** (static) | `cargo build -p doktype-web --profile tiny` | Standalone static host (`DOKTYPE_WEB_ROOT`, ETag/304, SPA fallback); no DB, no tokio |
 
 `cargo xtask build-lite` / `cargo xtask build-web` build and stage them under
-`target/variants/`; `scripts/variants.sh` verifies all three serve the Desk.
+`target/variants/`; `scripts/variants.sh` builds and smoke-checks all three.
+How the full edition compares with a Frappe bench, area by area:
+[docs/frappe-compat.md](docs/frappe-compat.md).
 
 ## What you get
 

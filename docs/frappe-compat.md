@@ -5,6 +5,45 @@ task closes it. Status: ✅ done · 🟡 partial · ❌ missing.
 
 Task IDs refer to the project plan (the working task list).
 
+## Full edition vs Frappe bench — parity summary
+
+The detailed tables below describe the **full** edition (the default build).
+**lite** is identical except it drops the dev process supervisor and the
+(not-yet-real) Loco download worker; **web** is a static host with no
+DocType surface at all — see [Architecture → Editions](architecture.md#editions)
+for the capability matrix per edition.
+
+| Area | doktype full vs Frappe bench | Parity | Main remaining gaps |
+| --- | --- | --- | --- |
+| DocType engine & tables | Runtime registry, `tab<DocType>` sync, naming series, child tables, Singles save/get | ✅ Full | Desk page for Single DocTypes |
+| Document lifecycle | submit/cancel/amend, rename, versions, duplicate/bulk edit | ✅ Full | — |
+| Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from`, `depends_on` parsed but not yet applied |
+| Permissions & auth | roles, permlevel masking, `if_owner`, user permissions, doc shares, sid/CSRF sessions, API keys | ✅ Full | Role-profile expansion, key rotation, configurable password policy |
+| Desk — vendored Frappe frontend (`/desk`) | Real pinned Frappe Desk over doktype backend: boot payload, REST v2, `db.js`/`form` methods | ✅ Full | Generated workspace is a single "Home"; more `frappe.*` surface as UI testing reaches it |
+| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list/form/timeline, filters, settings, reports, dev page (browser-verified) | 🟡 Partial | Users page, Single-DocType page |
+| Files & attachments | `File` DocType, multipart upload, public/private serving with owner/link checks | ✅ Full | CDN/S3 backends |
+| Comments, tags, assignments | Comment/feed merge, assign_to, Tag Link, Desk Activity tab | ✅ Full | — |
+| Workflow | transitions + actions, role gating, auto submit/cancel, Desk buttons/badge | ✅ Full | — |
+| Scheduler & job queues | cron `Scheduled Job Type`/`Log` + persistent `RQ Job` (retries/backoff), Desk Run Now | ✅ Full | Loco download worker is still a scaffold stub (real queue work runs in the scheduler tick, both editions) |
+| Email | queue, retries, flush, file outbox, assignment/@mention notifications | 🟡 Partial | User email templates |
+| Reports & print/PDF | Query Reports (SELECT-only), Typst PDF, user Print Format DocType | 🟡 Partial | Visual report builder |
+| Data import/export | CSV export_query + import_file with hooks and per-row errors, Desk buttons | 🟡 Partial | Fixtures *export* side (#38) |
+| Search & saved filters | permission-filtered global search, owner-scoped saved filters | ✅ Full | — |
+| Realtime | SSE `doc_update` on every mutation, permission-filtered per subscriber | 🟡 Partial | Realtime notifications |
+| Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
+| Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, scheduled backups, no bench site management |
+| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch) | 🟡 Partial | Bench app/patch ecosystem, client scripts |
+| Translations, custom fields, property setters | — | ❌ Missing | Planned later |
+| Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
+| Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
+
+Counted from the detailed tables below: **52 ✅ done · 7 🟡 partial · 4 ❌ missing**
+(63 tracked capabilities). In short: the DocType/document/permissions core and
+the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
+parity; the gaps are authoring conveniences (Singles/users pages, templates,
+visual report builder), field-behaviour corners (`fetch_from`, `depends_on`),
+and deliberately-out-of-scope platform pieces (multi-tenancy, bench tooling).
+
 ## Desk UI (Frappe's own frontend)
 
 | Frappe feature | doktype today | Gap |

@@ -105,14 +105,16 @@ Full endpoint list: [README.md](https://github.com/Mohit-Panaliya/doktype/blob/m
 
 ## 5. Editions (one codebase)
 
-All three build from the same source; DocTypes and data are runtime state, so
-switching editions never needs a recompile.
+All three build from the same source. Lite and full run the same engine on
+the same database files — swap binaries freely; content never needs a
+rebuild. Web is a separate static-only binary (no DB/API).
+Capability matrix: [Architecture → Editions](architecture.md#editions).
 
 | Edition | Build | Use |
 | --- | --- | --- |
-| **full** (default) | `cargo build` | everything: engine, API, Desk, scheduler/queue, dev process supervisor |
-| **lite** | `cargo build --no-default-features --features lite` | CRUD + Desk + API, no background workers/supervisor |
-| **web** | `cargo build -p doktype-web --profile tiny` | standalone static host (`DOKTYPE_WEB_ROOT`), no DB/tokio |
+| **lite** (server) | `cargo build --no-default-features --features lite` | production single-site app: engine, API, Desk, scheduler/queue, scripts, PDF, realtime |
+| **full** (dev, default) | `cargo build` | lite + dev process supervisor — local full-stack development |
+| **web** (static) | `cargo build -p doktype-web --profile tiny` | standalone static host (`DOKTYPE_WEB_ROOT`), no DB/tokio |
 
 `cargo xtask build-lite` / `cargo xtask build-web` and
 `scripts/variants.sh` build/verify all editions.

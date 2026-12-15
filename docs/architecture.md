@@ -95,14 +95,51 @@ the migration target.
 
 ## Editions
 
-| Edition | Build | Contents |
-| --- | --- | --- |
-| full | `cargo build` | engine, API, Desk, scheduler/queue, dev process supervisor |
-| lite | `cargo build --no-default-features --features lite` | CRUD + Desk + API; no background services |
-| web | `cargo build -p doktype-web --profile tiny` | static host with SPA fallback; no DB, no tokio |
+One codebase, three binaries for three jobs. Edition choice is about
+*deployment shape*, not about your app: DocTypes, scripts and data are
+runtime state in the same Turso files, so **lite and full are interchangeable
+on the same database** (swap the binary — no migration, no content rebuild).
+**web** has no database at all and is not interchangeable with them.
 
-DocTypes and data are runtime state, so switching editions never requires a
-rebuild of user content.
+| Capability | **web** (static) | **lite** (server) | **full** (dev) |
+| --- | --- | --- | --- |
+| DocType engine + REST API (`/api/resource`, `/api/method`, `/api/v2`, auth) | — | ✅ | ✅ |
+| Desk UIs (`/admin`, vendored `/desk`) | — | ✅ | ✅ |
+| Embedded Turso database | — | ✅ | ✅ |
+| Scheduler + persistent `RQ Job` queue | — | ✅ | ✅ |
+| Server Scripts (QuickJS), Typst PDF, email queue, SSE realtime | — | ✅ | ✅ |
+| Process supervisor (`/api/dev/processes`, Desk Dev page) | — | — | ✅ |
+| External static-site hosting (own root, ETag/304, SPA fallback) | ✅ | embedded assets only | embedded assets only |
+| Idle RSS / binary (Linux release, measured) | 2.1 MiB / 466 KB | 58 MiB / 105 MiB | 57 MiB / 106 MiB |
+
+Builds: `cargo build -p doktype-web --profile tiny` (web) ·
+`cargo build --no-default-features --features lite` (lite) ·
+`cargo build` (full, default).
+
+Which should you run?
+
+- **A marketing/docs/member site with no app data** → web. ~2 MiB idle, no
+  tokio, no database to back up.
+- **A production single-site app** → lite. Everything the app needs, minus
+  the developer-only process supervisor — a feature that can start arbitrary
+  commands, so keep it out of production (on full it can also be disabled
+  with `DOKTYPE_PROCESS_CONTROL=off`).
+- **Local development of a full-stack app** (start Vite/workers from the
+  Desk) → full.
+
+Honest current state: lite and full link the *same* dependencies today
+(Typst, QuickJS, SeaORM and Turso are unconditional; the only full-only
+compiled surfaces are the supervisor and the Loco download worker, which is
+still a scaffold placeholder — real background work runs in the
+scheduler/`RQ Job` tick present in both), which is why their size and RSS
+are effectively identical (table above). Making lite genuinely smaller —
+optional PDF/script dependencies so a core server is measurably leaner — is
+tracked work (#44). Until then, read lite as "server without the dev
+supervisor", not "small server". The *idea* — right-size the binary to the
+job, from a 0.5 MB / 2 MiB static host to a ~57 MiB full app instead of a
+~400 MB bench ([stack comparison](stack-comparison.md)) — is the point; the
+lite/full boundary is the part still being sharpened. Frappe parity of the
+full edition: [Frappe compatibility](frappe-compat.md).
 
 ## Extension points
 
