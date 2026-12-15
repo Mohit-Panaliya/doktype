@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 16 ✅ · 44 🟡** · **DocField properties 24 ✅ · 32 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 18 ✅ · 42 🟡** · **DocField properties 24 ✅ · 32 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -76,8 +76,8 @@ the last row.
 | `is_tree` | ✅ | Typed + executed: `lft`/`rgt` columns auto-added; bounds recomputed transactionally on create/update (parent moves)/delete (full DFS rebuild, contiguous 1..2n); parent field from `nsmt_parent_field` or self-Link; bounds exposed on document reads |
 | `nsm_parent_field` | 🟡 | Extra-preserved |
 | `documentation` | 🟡 | Extra-preserved |
-| `actions` (Table → DocType Action) | 🟡 | Extra-preserved; custom buttons are done via Server Scripts instead |
-| `links` (Table → DocType Link) | 🟡 | Extra-preserved; connections are derived from Link fields instead |
+| `actions` (Table → DocType Action) | ✅ | Seeded istable doctype; rows parsed from DocType JSON and executed as Desk form buttons (`Server Action` xcall with `{doc}` + local sync, `Route` navigation) |
+| `links` (Table → DocType Link) | ✅ | Seeded istable doctype; Desk form Connections panel shows per-link counts (reverse Link fields or child-table rows), click navigates to the target list |
 | `subject_field`, `sender_field`, `sender_name_field`, `email_append_to`, `recipient_account_field` | 🟡 | Extra-preserved; email subject/sender derivation and mail-to-doc creation not implemented |
 | `index_web_pages_for_search`, `website_search_field` | 🟡 | Extra-preserved (no web pages) |
 | `is_virtual` | ✅ | No table is synced; list/get resolve via `virtual_get_list`/`virtual_get_doc` Server Script providers (Frappe controller contract), rows masked/permlevel-filtered by the engine; writes rejected as read-only (provider-less doctypes list empty) |

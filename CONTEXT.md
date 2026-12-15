@@ -329,7 +329,7 @@ the HTTP surface).
   frappe-compat page states this scope explicitly. Entry point for the
   whole model (ER diagram, dependency/start order, reading path):
   docs/frappe-basics.md. Property-level detail:
-  docs/doctype-matrix.md (DocType 16 ✅/44 🟡 rows, DocField 24 ✅/32 🟡,
+  docs/doctype-matrix.md (DocType 18 ✅/42 🟡 rows, DocField 24 ✅/32 🟡,
   DocPerm 17 ✅/1 🟡 after bit gates + masking + print gate — counted from its tables; 🟡 there means
   typed-partial or extra-preserved, nothing is dropped).
 
@@ -516,7 +516,7 @@ virtual DocTypes ✅ shipped (no table sync; `virtual_get_list`/
 `virtual_get_doc` Server Script providers), nested-set ✅ shipped
 (`lft`/`rgt` transactional rebuild on create/move/delete),
 length/precision/password ✅ (length enforced, precision rounding,
-AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions next.
+AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions ✅ (Desk form buttons + connections counts), server conditional-field evaluation next.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
