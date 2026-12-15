@@ -15,7 +15,9 @@ clean pre-release break with no legacy `RWEB_*` env fallback (no releases or
 external users existed: 0 stars, `publish = false`). Remaining `rweb` strings
 in this tree are only: (a) this file's naming history and external projects
 (e.g. `kdy1/rweb`), (b) upstream vendored `desk/` substrings (`__crWeb`,
-`priorWebsocketSuccess` — not our name), and (c) git history.
+`priorWebsocketSuccess` — not our name), and (c) git history. The three borrowed features (OpenAPI/TS,
+bundles/watch, MCP) shipped as v1 after the rename; §6 records exactly
+what shipped and what polish remains.
 
 ---
 
@@ -181,57 +183,82 @@ Nuances found in code (docs simplified these):
 - Tiny is a different program, not a feature flag: no `start` subcommand,
   configured purely by env (`crates/doktype-web/src/main.rs`).
 
-## 6. Three "borrow next" suggestions — done vs. left
+## 6. Three "borrow next" suggestions — shipped v1 (2026-12-15)
 
-### 6.1 OpenAPI + generated TS client per DocType — ⬜ mostly not started
+All three were implemented after the rename, each with unit tests and a
+runtime smoke against a fresh instance. User docs:
+[docs/integrations.md](docs/integrations.md).
 
-**Done (fragments):**
-- `ts-rs` is in `Cargo.toml` with `#[derive(TS)]` on exactly two scaffold
-  DTOs (`Page<T>`, `ApiError` in `src/dtos/common.rs`) — but their
-  `export_to = "../frontend/src/bindings/"` path is stale (this repo has
-  `web/`, no `frontend/`; no bindings directory exists), and the build warns
-  `ts-rs` is an unused dependency.
-- `web/src/api.ts` is a hand-written typed client (interfaces like `DocField`).
-- The runtime surface to describe already exists: REST v/resource, `/api/method`, REST v2.
-
-**Left:** everything per-DocType — generate an OpenAPI document from DocType
-metadata (field types → JSON Schema, permissions → security schemes), expose
-it (`/openapi.json` and/or a CLI export), generate per-DocType TS interfaces +
-a CRUD client, fix-or-drop the `ts-rs` wiring, and keep the generated spec in
-CI test fixtures so it can't drift. (TrailBase/PostgREST pattern.)
-
-### 6.2 App bundle export/import + hot-reload dev mode — 🟡 halves done
+### 6.1 OpenAPI + generated TS client per DocType — ✅ v1 shipped
 
 **Done:**
-- **Script hot-reload ✅** — `Server Script` documents (QuickJS) reload on
-  save via `scripts::maybe_reload` (called from resource/api_v2/method
-  controllers), on boot, and via whitelisted `frappe.scripts.reload`
-  (System Manager only). Sandbox limits: 32 MB / 512 KB stack / 750 ms.
-  Roadmap #28/#42.
-- **Boot-time fixture import 🟡** — `src/fixtures/users.yaml` is imported at
-  boot; the *export* side is still open (compat matrix #38).
-- **CSV data import/export ✅** — records, not app bundles (report export,
-  `data_import.import_file`).
-- DocTypes are creatable one-by-one via `POST /api/doctype`, so a bundle's
-  primitive already exists; Desk-first authoring needs no Rust toolchain.
+- `GET /api/openapi.json` (+ `/admin/api/openapi.json`): OpenAPI 3.1 built
+  live from the registry — per-DocType schemas (`x-doktype-name`, standard
+  columns, `required` from `reqd`), resource CRUD + submit/cancel/amend
+  paths, `/api/health|auth/login|doctype|method`, field mapping
+  (Select enum, Table → child `$ref`, Link → `x-doktype-link-to`, layout
+  fields skipped), `DoktypeError` envelope schema, bearer/apiKey security
+  schemes. Smoke: 125 paths, 29 schemas on a seeded instance.
+- `GET /api/openapi.ts`: generated TS interfaces + `DoktypeClient`
+  (list/get/create/update/delete per DocType, ~35 KB on the seeded schema).
+- `cargo run task openapi:export to:openapi.json ts:doktype-client.ts`.
+- Stale `ts-rs` wiring removed (unused dep warning gone; the generator
+  supersedes it — `src/dtos/common.rs` is plain serde again).
+- Tasks/controllers bootstrap the registry via `ensure_registry()` (§7.1
+  refactor), since Loco tasks skip initializers.
 
-**Left:** the bundle itself — a directory/manifest format
-(`manifest.json` + `doctypes/*.json` + scripts/fixtures), whole-app
-export, directory import with conflict/version handling, uninstall,
-a file-watcher dev sync (directory → DB; no watcher exists today), and a
-shipped example app (`examples/` currently holds only the untouched Loco
-scaffold `playground.rs`). (Loom pattern: apps as JSON directories.)
+**Left (polish):** auth/method/health schemas are intentionally loose
+(`additionalProperties: true`) — per-method request/response schemas would
+need a whitelisted-method registry richer than today's; TS client is
+fetch-only (no retry/auth-refresh); generated spec isn't snapshot-tested in
+CI yet (unit tests cover mapping/generation on synthetic DocTypes).
 
-### 6.3 MCP endpoint over `/api/method` — ⬜ not started (smallest of the three)
+### 6.2 App bundle export/import + hot-reload dev mode — ✅ v1 shipped
 
-**Done:** nothing MCP-specific (zero `mcp` hits in code; no MCP crate in
-`Cargo.toml`). Foundations to reuse are all present: whitelisted-method
-registry, Bearer/API-key auth, role/permlevel checks in `authz`.
+**Done (pre-existing halves, now completed):**
+- QuickJS Server Script hot-reload on save was already in place
+  (`maybe_reload`, `frappe.scripts.reload`, sandbox limits 32 MB/512 KB/750 ms).
+- **Bundle format v1:** one JSON document *or* directory
+  (`manifest.json` + `doctypes/*.json` + `scripts/*.json`), format/version
+  validated. Export = every DocType (exactly the `GET /api/doctype/{name}`
+  shape) + all Server Scripts (system fields stripped).
+- **API:** `POST /api/app-bundle/export|import` (System Manager/Admin),
+  `conflict: fail|skip|overwrite`. DocTypes import in two phases (DDL
+  first, ref-validation after all are registered, warnings not failures);
+  scripts are identity-matched (type+reference+event/method) so re-imports
+  update in place; sandbox reloads after script import. Per-item report.
+- **Tasks:** `app:export` (file or directory), `app:import`,
+  `app:watch` — 1 s polling hot-import (per-file for doctypes/scripts,
+  full re-import on manifest change, Ctrl-C stops cleanly). Verified:
+  exported 28 seeded DocTypes from a live instance; shipped
+  `examples/todo-app` (real exported `ToDo.json` + a `todo.ping` script):
+  fresh-instance import → script callable → skip re-import; watch edit →
+  label change persisted.
+- `ensure_registry()` extraction (initializer refactor) so tasks can load
+  DocType metadata without booting the server.
 
-**Left:** transport (Streamable HTTP, e.g. via the `rmcp` crate), tool
-catalog mapping DocType operations (`list/get/create/update/delete`,
-`describe_doctype`, maybe `reload_scripts`) onto the existing services with
-permission scoping, plus tests. (TrailBase pattern; it advertises MCP.)
+**Left (polish):** bundle v1 carries DocTypes + scripts only — record data
+stays CSV territory (fixtures export is still open, compat #38); no
+uninstall/dependency resolution between bundles; watcher is polling, not
+OS file events; task and server sharing one Turso file concurrently is not
+the intended mode (one process owns the file — documented).
+
+### 6.3 MCP endpoint over `/api/method` — ✅ v1 shipped
+
+**Done:** stateless Streamable-HTTP JSON-RPC at `POST /mcp`
+(+ `/admin/mcp`, `GET /mcp` info): `initialize` (protocol negotiation,
+serverInfo), `ping`, `tools/list`, `tools/call`; notifications acknowledged
+silently. Seven generic tools — `list_doctypes`, `describe_doctype`,
+`list/get/create/update/delete_document(s)` — parameterized by DocType
+(the catalog doesn't grow with schema size), executed through the document
+service with the caller's Bearer/API-key permissions. Runtime-smoked full
+lifecycle (create → list → update → delete → get-is-error) plus RPC error
+shapes (-32601 unknown method, isError for tool failures).
+
+**Left (polish):** no SSE stream/session resumption (stateless v1), no MCP
+resources/prompts, no per-DocType generated tools, no direct whitelisted
+`frappe.*` method tool (agents use the document tools; `/api/method` remains
+the HTTP surface).
 
 ## 7. Immediate next steps (in order)
 
@@ -256,9 +283,9 @@ permission scoping, plus tests. (TrailBase pattern; it advertises MCP.)
 6. **RSS trimming (#44):** strip/LTO release profile for full/lite, cap
    tokio worker threads, size the Turso page cache, reconcile the
    ≤60 MB `sizes.sh` budget with the measured 110 MB Linux binary.
-7. **Top-3 features** (§6): OpenAPI per DocType → bundle export/import +
-   watcher → MCP endpoint — implemented in the commits following the rename;
-   §6 is updated there to record what shipped.
+7. ✅ **Top-3 features** (§6): OpenAPI + TS client, app bundles + watch,
+   MCP endpoint — shipped as v1 with tests and runtime smokes; remaining
+   polish is listed per-feature in §6.
 
 ## 8. Sources
 

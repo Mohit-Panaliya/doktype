@@ -38,5 +38,6 @@ features:
 | install and run doktype | [Getting started](getting-started.md) |
 | understand how the pieces fit | [Architecture](architecture.md) |
 | call the API | [HTTP API](api.md) |
+| generate clients, ship apps, connect agents | [Integrations](integrations.md) |
 | know what Frappe features work | [Frappe compatibility](frappe-compat.md) |
 | see what is next | [Roadmap](roadmap.md) |

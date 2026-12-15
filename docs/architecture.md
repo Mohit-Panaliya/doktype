@@ -112,3 +112,10 @@ rebuild of user content.
   (before/after insert/save/submit/cancel, on_trash).
 - **Hooks and workers** — Rust `before_*`/`after_*` hook dispatch and Loco
   workers for deeper integration.
+- **Generated surfaces** — the OpenAPI document, the TypeScript client and
+  the MCP tool catalog are all derived from the same DocType registry at
+  runtime (`src/openapi.rs`, `src/controllers/mcp.rs`); they cannot drift
+  from the schema.
+- **App bundles** — DocTypes + Server Scripts export/import as one JSON
+  document or a directory, with a polling watch mode for development
+  (`src/app_bundle.rs`, `examples/todo-app`).

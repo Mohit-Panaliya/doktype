@@ -120,6 +120,40 @@ Gated to Administrator / System Manager; disable with `DOKTYPE_PROCESS_CONTROL=o
 | GET | `/processes/{id}/logs` | last 2000 lines |
 | DELETE | `/processes/{id}` | forget entry |
 
+## OpenAPI & TypeScript client
+
+Generated live from DocType metadata — see [Integrations](integrations.md) for
+the field-type mapping and client usage.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/openapi.json` | OpenAPI 3.1 document (authenticated) |
+| GET | `/api/openapi.ts` | Generated TypeScript client (`DoktypeClient` + interfaces) |
+
+Offline equivalents: `cargo run task openapi:export to:openapi.json ts:doktype-client.ts`.
+
+## App bundles
+
+Portable DocType + Server Script packages (single JSON or directory form).
+System Manager / Administrator only. Details and the `examples/todo-app`
+walkthrough: [Integrations](integrations.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/api/app-bundle/export` | `{name?, version?}` → bundle document |
+| POST | `/api/app-bundle/import` | `{bundle, conflict?: fail\|skip\|overwrite}` → per-item report |
+
+Tasks: `app:export`, `app:import`, `app:watch` (polling hot-import loop).
+
+## MCP — `/mcp`
+
+Stateless Streamable-HTTP MCP server (JSON-RPC 2.0), authenticated like the
+REST API. `POST /mcp` handles `initialize`, `ping`, `tools/list`,
+`tools/call`; `GET /mcp` returns server info. Tools: `list_doctypes`,
+`describe_doctype`, `list_documents`, `get_document`, `create_document`,
+`update_document`, `delete_document` — all through the document service with
+the caller's permissions. See [Integrations](integrations.md).
+
 ## Other surfaces
 
 - `/api/files` — multipart upload; files served at `/files` and

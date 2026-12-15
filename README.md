@@ -27,7 +27,9 @@ files to write**.
   comments/timeline, assignments, tags, global search, saved filters, workflows,
   bulk edit, CSV import/export, query reports, Typst PDF, email queue,
   scheduler + persistent job queue, SSE realtime, cache, rate limiting, audit
-  logs, and a sandboxed QuickJS runtime for server scripts.
+  logs, a sandboxed QuickJS runtime for server scripts, generated OpenAPI +
+  TypeScript client, portable app bundles with a watch mode, and an MCP
+  endpoint for agents.
 - **One codebase, three editions**: `full` (everything), `lite` (no background
   services), and a ~0.27 MB static-site host.
 
@@ -307,6 +309,7 @@ docs:dev` inside `docs/`.
 | [docs/getting-started.md](docs/getting-started.md) | prerequisites, install/build/run, first DocType, API auth, verification, troubleshooting |
 | [docs/architecture.md](docs/architecture.md) | one-process big picture, two databases, DocType lifecycle, source map, editions |
 | [docs/api.md](docs/api.md) | complete HTTP API: auth, health, DocType metadata, documents, methods, REST v2, files, realtime |
+| [docs/integrations.md](docs/integrations.md) | OpenAPI + generated TypeScript client, app bundles + watch mode, MCP endpoint |
 | [docs/handoff.md](docs/handoff.md) | current state, session log, architecture map, exact commands, guardrails, quality rating |
 | [docs/roadmap.md](docs/roadmap.md) | remaining work in execution order, each item tied to the compat matrix |
 | [docs/frappe-compat.md](docs/frappe-compat.md) | feature-by-feature coverage versus Frappe and the task that closes each gap |

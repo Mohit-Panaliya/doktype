@@ -38,6 +38,7 @@ export default defineConfig({
         text: 'Reference',
         items: [
           { text: 'HTTP API', link: '/api' },
+          { text: 'OpenAPI, bundles & MCP', link: '/integrations' },
           { text: 'Frappe compatibility', link: '/frappe-compat' },
           { text: 'Stack comparison', link: '/stack-comparison' },
         ],
