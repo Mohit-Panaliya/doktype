@@ -311,6 +311,7 @@ docs:dev` inside `docs/`.
 | [docs/roadmap.md](docs/roadmap.md) | remaining work in execution order, each item tied to the compat matrix |
 | [docs/frappe-compat.md](docs/frappe-compat.md) | feature-by-feature coverage versus Frappe and the task that closes each gap |
 | [docs/stack-comparison.md](docs/stack-comparison.md) | doktype vs. a Frappe bench vs. Node/Express: processes, memory, boot |
+| [CONTEXT.md](CONTEXT.md) | naming decision, novelty analysis, RSS benchmarks, editions, and the top-3 audit |
 
 ## Design decisions
 

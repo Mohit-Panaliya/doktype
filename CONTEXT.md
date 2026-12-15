@@ -1,0 +1,275 @@
+# Project context — doktype (formerly rweb)
+
+> Consolidated context from the naming, novelty, and benchmarking investigation
+> of 2026-12-15, plus a codebase audit of the three "borrow next" suggestions.
+> Read this together with [docs/handoff.md](docs/handoff.md) (state of the code)
+> and [docs/stack-comparison.md](docs/stack-comparison.md) (cost model).
+
+**Status in one paragraph:** the *published documentation* (README + VitePress
+site) was rebranded from `rweb` to `doktype` in commit `fcd029d`, and this
+`doktype` repository is the new canonical home. The *code* still uses the old
+identifiers (`rweb` crate, `rweb-cli` binary, `RWEB_*` env vars,
+`crates/rweb-web`) — renaming those, the in-tree clone/Pages URLs, and the
+Pages base is the immediate next commit (see §7). Nothing external depended on
+the old name at rebrand time: 0 stars, 0 forks, no releases, `publish = false`.
+
+---
+
+## 1. What doktype is
+
+A **Frappe-compatible web-application framework in Rust** — a single binary
+combining the Loco framework + embedded Turso (MVCC, libSQL) database + SeaORM.
+You model an app as **DocTypes** (metadata, not code): define one in the Desk
+and doktype gives it a `tab<DocType>` table, REST API (`/api/resource`,
+`/api/method`, REST v2), roles/field-level permissions, list/form Desk pages,
+versions, workflows and reports — with **no recompile, restart, or migration
+files**, because DocType changes are DDL applied as data at save time.
+
+Protocol-level Frappe compatibility is the point: same DocType JSON
+(`fields`, `permissions`, `naming`, `istable`), standard columns (`name`,
+`owner`, `creation`, `modified`, `docstatus`, …), naming series, child tables,
+submit → cancel → amend lifecycle, `sid`/`csrf_token` cookies, API keys and
+Frappe error envelopes. The real Frappe Desk frontend (vendored, pinned) is
+served at `/desk`; doktype's own Vue 3 Desk (Reka UI) is at `/admin`.
+Built in: auth, files, comments/timeline, assignments, tags, global search,
+saved filters, CSV import/export, query reports, Typst PDF, email queue,
+scheduler + persistent job queue (`RQ Job`), SSE realtime, cache, rate
+limiting, audit logs, and a sandboxed QuickJS runtime for DB-stored
+`Server Script` documents. Python/Redis/MariaDB/socket.io never run.
+
+Known gaps (see [docs/frappe-compat.md](docs/frappe-compat.md)): QuickJS
+`frappe.db.*`/`frappe.model.*` shims still landing, FK/link integrity is
+advisory, the scaffold `cargo test` suite is red (shared test DB + stale auth
+snapshots), and there is **no LICENSE file yet** even though the docs footer
+says MIT.
+
+## 2. Naming decision record
+
+### `rweb` — rejected (taken by a direct collision)
+
+- [kdy1/rweb](https://github.com/kdy1/rweb): Rust web-server framework
+  (warp-based), created 2020-01-17, 359★.
+- crates.io `rweb` **0.6** is published (~150k downloads); docs.rs/lib.rs
+  listings belong to it. A Rust project cannot publish a crate named `rweb`,
+  and `cargo add rweb` / "rweb Rust" searches resolve to the other project.
+- 882 GitHub repos match `rweb in:name`.
+
+### `webtype` — rejected (worse)
+
+- crates.io `webtype` **0.19.0** taken (~41k downloads): a WOFF font-format
+  parser, actively released — same publish-blocking problem.
+- npm `webtype@1.0.2` taken.
+- The word itself means **web fonts/typography** (webtype.com font service,
+  Adobe WebType, webtype.xyz course): search, word-of-mouth and SEO all point
+  at fonts/typing apps, not a DocType framework. `.com`/`.org`/`.xyz` taken.
+
+### `doktype` — chosen (checked 2026-12-15)
+
+| Namespace | Result |
+|---|---|
+| crates.io (`doktype`, `doktype-core`) | ✅ free (404) — publishable |
+| npm / PyPI | ✅ free |
+| GitHub repos named `doktype` | ✅ only 3, all small PHP/TYPO3 extensions (max 14★) |
+| GitHub handle `@doktype` | ⚠️ held by a dormant empty user account (2018, 0 repos) — use `Mohit-Panaliya/doktype` |
+| Domains | ⚠️ `doktype.com` registered; `.dev`/`.io`/`.org`/`.app` appeared unregistered (RDAP 404) — grab `.dev` |
+| Web search | ⚠️ "doktype" is a TYPO3 core field (page types) for ~20 years; TYPO3 ≠ Frappe/Rust audience, so mostly harmless, but pair the name with "Rust/Frappe" in titles. Also a dormant EU company "Doktype s.r.o." (App Store) — run a trademark check before commercial use |
+
+`loom` was also ruled out: [shridarpatil/loom](https://github.com/shridarpatil/loom)
+already owns that name in exactly this space (§3).
+
+## 3. Novelty analysis (honest positioning)
+
+| Layer | Novel? | Prior art |
+|---|---|---|
+| Metadata DocTypes, schema-as-data, runtime DDL | ❌ | Frappe itself; ERPNext on top |
+| Single-binary backend (DB+auth+admin+API in one file) | ❌ | PocketBase (Go, SQLite, ~61k★) |
+| Frappe-style DocType engine in a compiled language | ❌ | **Loom** (Rust, JSON DocTypes + Rhai, Mar 2026); **Hanzo** `doctype`/`framework` (Go on SQLite, Jul 2026) |
+| Type-safe generated clients from schema | ❌ | **TrailBase** (Rust, SQLite/Wasmtime, 5.8k★, type-safe REST + realtime + admin UI + MCP) |
+| **Frappe wire-compatible runtime in Rust** (same tables, `/api/resource`, `/api/method`, cookies, vendored Desk runs unmodified) on **Loco + Turso MVCC** in one process, schema changes as online DDL | ✅ this combination | Nobody else ships protocol-level drop-in Frappe compatibility in Rust |
+
+**Positioning:** do not claim to have invented DocTypes, metadata-driven
+apps, or single binaries. Claim: *"the Frappe-compatible runtime in Rust —
+one binary, existing Frappe apps/clients keep working, ~10× less memory than
+a bench."* Novelty = packaging + compatibility fidelity + performance.
+
+## 4. RSS / memory benchmarks (measured 2026-12-15)
+
+RSS = Resident Set Size (Linux `/proc` `VmRSS`; Windows equivalent is Working
+Set). No two published benches use the same method — idle vs peak, debug vs
+stripped release, workers, allocator retention (RSS often stays high after
+load ends; see TrailBase's footnote on this). Rankings are reliable;
+absolute MBs are order-of-magnitude.
+
+### 4.1 Bare Rust hello-worlds — peak RSS under load
+
+[programatik29/rust-web-benchmarks](https://github.com/programatik29/rust-web-benchmarks/blob/master/result/hello-world.md)
+(Ryzen 9 5900X, `rewrk`, 500 connections, 30 s, max RSS):
+
+| ntex 4.5 | astra 5.1 | thruster 9.8 | viz 11.4 | axum 12.1 | hyper 12.4 | warp 12.8 | actix-web 13.6 | salvo 14.8 | poem 15.3 | rocket 19.1 | tide 24.0 MB |
+
+Idle hello-worlds are far lower (Windows bench,
+[371tti/rust-http-server-bench](https://github.com/371tti/rust-http-server-bench)):
+kurosabi 2.7, hyper 3.7, axum 4.6, actix-web 6.4 MB idle. A Linux single-worker
+JSON-CRUD measurement ([KrabArena](https://krabarena.com/claims/axum-idled-at-1-348-kib-rss-52-6-lower-than-actix-web-on-a-json-crud-service), unverified) found axum 1.35 < actix 2.84 < rocket 4.21 MB idle RSS.
+
+### 4.2 Full stacks
+
+- **Frappe bench:** ~400 MB before MariaDB, 6–7 processes (Frappe's own sizing guidance).
+- **Supabase self-hosted:** ~6–7 GB at rest ([TrailBase bench](https://trailbase.io/reference/benchmarks/)).
+- **PocketBase / TrailBase:** both ~150 MB RSS *under heavy insert load* in
+  TrailBase's bench (allocator retention); PocketBase idle reports range
+  7.3 MiB–30 MB depending on method.
+- **Node/Express hello-world:** 40.9 / 46.5 MB idle (Windows, doktype docs).
+
+### 4.3 Doktype measured on Linux (this investigation)
+
+Method: release builds (rustc 1.100.1, Ubuntu 24.04, 12 cores), fresh DB per
+run, server cwd = repo root, idle = `VmRSS` 3 s after `/api/health` (or `/`
+for tiny) first answered, load = Python asyncio client, 200 connections ×
+20 s, peak = kernel `VmHWM`, retained = `VmRSS` 2 s after load.
+
+| Edition | Binary | Boot | Idle RSS | Peak RSS (load) | Retained | Threads |
+|---|---|---|---|---|---|---|
+| **tiny** (`rweb-web`) | 466 KB | 4 ms | **2.1 MiB** | **7.3 MiB** | 7.3 MiB | 10 → 206* |
+| **lite** | 105.4 MiB | 3.3 s cold | **58.1 MiB** | **80.1 MiB** | 78.2 MiB | 17 |
+| **full** | 105.5 MiB | 3.1 s cold | **57.4 MiB** | **79.1 MiB** | 76.9 MiB | 17 |
+
+\* tiny_http grows a thread per connection under load; peak still tiny.
+
+Placement: tiny's 7.3 MiB peak slots **3rd-lowest** on the §4.1 scale
+(ntex 4.5, astra 5.1, **tiny 7.3**, thruster 9.8 …; caveat: 200 vs 500
+connections, different client). Full/lite idle (~57–58 MiB) is ~10× a bare
+Axum hello-world but **in PocketBase-class territory** and ~7× below a
+Frappe bench — with a database engine, Desk, queue and scheduler included.
+Linux idle here (57–58 MiB) is higher than the documented Windows Working/Set
+figures (31.1 lite / 42.0 full MiB): 12-core tokio pool (17 threads), glibc,
+and boot-time seeding (peak during boot ≈ 73–75 MiB) all inflate RSS.
+
+Two discrepancies to chase: (1) Linux release binary is 110 MB unstripped /
+84 MB stripped vs. the documented "~49 MB" and the ≤60 MB budget in
+`scripts/sizes.sh` (Windows `.exe` vs Linux ELF + embedded Typst fonts);
+(2) lite ≈ full on Linux, unlike the Windows numbers — see §5.
+
+Existing harness: `scripts/measure.sh` (idle + burst, Linux-aware via
+`/proc`) and `scripts/memory.sh` (budgets: debug idle ≤96 MB / warm ≤160 MB).
+
+## 5. Editions — tiny / lite / full (code truth)
+
+| | **tiny** (`rweb-web`) | **lite** | **full** (default) |
+|---|---|---|---|
+| Build | `cargo build -p rweb-web --profile tiny` | `cargo build --no-default-features --features lite` | `cargo build` |
+| Cargo shape | Separate crate; `opt-level=z`, LTO, `panic=abort`, strip | `features.lite = []`, `full = ["lite"]` in root `Cargo.toml` | `default = ["full"]` |
+| Deps | `tiny_http` only — std threads, **no tokio, no DB** | Everything (Loco, SeaORM, Turso, Typst, QuickJS) | Everything lite has |
+| Serves | Static files from `RWEB_WEB_ROOT` (ETag/304, SPA fallback), `PORT`/`BINDING` | DocType engine + REST + Desk (`/admin`, `/desk`) | Lite + **full-only**: `devtools` process supervisor (`/api/dev/*`, Dev page), `workers::DownloadWorker`, `processes` field in `/api/health`, `dev: true` feature flag for the Desk |
+| Measured (Linux) | 466 KB binary, 2.1 MiB idle / 7.3 MiB peak | 105.4 MiB, 58.1 / 80.1 MiB | 105.5 MiB, 57.4 / 79.1 MiB |
+
+Nuances found in code (docs simplified these):
+
+- **Lite is not background-free.** `scheduler::spawn` and
+  `schema_migrations::spawn` run unconditionally from
+  `src/initializers/doctype.rs`; scripts/PDF/realtime ship in every edition
+  (`Features::current()` in `src/views/auth.rs`). The *only* full-only
+  compiled surfaces are the `devtools` and `workers` modules
+  (`#[cfg(feature = "full")]` in `src/lib.rs`/`src/app.rs`) — hence the
+  near-identical Linux RSS/binary size (168 KB apart).
+- **Edition switching needs no recompile of user content** because DocTypes
+  and scripts are runtime data; only the binary build differs.
+- Tiny is a different program, not a feature flag: no `start` subcommand,
+  configured purely by env (`src/../crates/rweb-web/src/main.rs`).
+
+## 6. Three "borrow next" suggestions — done vs. left
+
+### 6.1 OpenAPI + generated TS client per DocType — ⬜ mostly not started
+
+**Done (fragments):**
+- `ts-rs` is in `Cargo.toml` with `#[derive(TS)]` on exactly two scaffold
+  DTOs (`Page<T>`, `ApiError` in `src/dtos/common.rs`) — but their
+  `export_to = "../frontend/src/bindings/"` path is stale (this repo has
+  `web/`, no `frontend/`; no bindings directory exists), and the build warns
+  `ts-rs` is an unused dependency.
+- `web/src/api.ts` is a hand-written typed client (interfaces like `DocField`).
+- The runtime surface to describe already exists: REST v/resource, `/api/method`, REST v2.
+
+**Left:** everything per-DocType — generate an OpenAPI document from DocType
+metadata (field types → JSON Schema, permissions → security schemes), expose
+it (`/openapi.json` and/or a CLI export), generate per-DocType TS interfaces +
+a CRUD client, fix-or-drop the `ts-rs` wiring, and keep the generated spec in
+CI test fixtures so it can't drift. (TrailBase/PostgREST pattern.)
+
+### 6.2 App bundle export/import + hot-reload dev mode — 🟡 halves done
+
+**Done:**
+- **Script hot-reload ✅** — `Server Script` documents (QuickJS) reload on
+  save via `scripts::maybe_reload` (called from resource/api_v2/method
+  controllers), on boot, and via whitelisted `frappe.scripts.reload`
+  (System Manager only). Sandbox limits: 32 MB / 512 KB stack / 750 ms.
+  Roadmap #28/#42.
+- **Boot-time fixture import 🟡** — `src/fixtures/users.yaml` is imported at
+  boot; the *export* side is still open (compat matrix #38).
+- **CSV data import/export ✅** — records, not app bundles (report export,
+  `data_import.import_file`).
+- DocTypes are creatable one-by-one via `POST /api/doctype`, so a bundle's
+  primitive already exists; Desk-first authoring needs no Rust toolchain.
+
+**Left:** the bundle itself — a directory/manifest format
+(`manifest.json` + `doctypes/*.json` + scripts/fixtures), whole-app
+export, directory import with conflict/version handling, uninstall,
+a file-watcher dev sync (directory → DB; no watcher exists today), and a
+shipped example app (`examples/` currently holds only the untouched Loco
+scaffold `playground.rs`). (Loom pattern: apps as JSON directories.)
+
+### 6.3 MCP endpoint over `/api/method` — ⬜ not started (smallest of the three)
+
+**Done:** nothing MCP-specific (zero `mcp` hits in code; no MCP crate in
+`Cargo.toml`). Foundations to reuse are all present: whitelisted-method
+registry, Bearer/API-key auth, role/permlevel checks in `authz`.
+
+**Left:** transport (Streamable HTTP, e.g. via the `rmcp` crate), tool
+catalog mapping DocType operations (`list/get/create/update/delete`,
+`describe_doctype`, maybe `reload_scripts`) onto the existing services with
+permission scoping, plus tests. (TrailBase pattern; it advertises MCP.)
+
+## 7. Immediate next steps (in order)
+
+1. **Code rename `rweb` → `doktype`** in one commit: root crate + binary
+   (`doktype-cli`), `crates/rweb-web` → `crates/doktype-web`, env prefix
+   `RWEB_*` → `DOKTYPE_*` (decide on a legacy-env fallback), default DB path
+   `data/doktype.db`, scripts/xtask/CI/config/tests/snapshots, `web/src`
+   strings + rebuild `web/dist`. Mostly mechanical; verify with
+   `cargo build --release` (both editions) + `scripts/smoke.sh`.
+2. **Repo/Pages URLs:** replace `github.com/Mohit-Panaliya/rweb` →
+   `.../doktype` and Pages `base` `/rweb/` → `/doktype/` in
+   `docs/.vitepress/config.mts` once Pages runs from this repo; restore
+   `cd doktype` in clone instructions.
+3. **Add a LICENSE file** (docs already claim MIT) — and check the vendored
+   Frappe Desk's GPL obligations before distributing binaries that embed it.
+4. **Grab `doktype.dev`** (appeared unregistered at check time) and run a
+   trademark search (TYPO3's `doktype` is a generic field name; Doktype
+   s.r.o. exists in the EU).
+5. **Fix the red `cargo test` suite** (per-test DB isolation; refresh auth
+   insta snapshots) — prerequisite for trusting the rename in step 1.
+6. **RSS trimming (#44):** strip/LTO release profile for full/lite, cap
+   tokio worker threads, size the Turso page cache, reconcile the
+   ≤60 MB `sizes.sh` budget with the measured 110 MB Linux binary.
+7. **Then the top-3:** OpenAPI per DocType → bundle export/import +
+   watcher → MCP endpoint (§6).
+
+## 8. Sources
+
+- Name collisions: [kdy1/rweb](https://github.com/kdy1/rweb) ·
+  [crates.io/rweb](https://crates.io/crates/rweb) ·
+  [crates.io/webtype](https://crates.io/crates/webtype) ·
+  [TYPO3 page types](https://docs.typo3.org/permalink/t3coreapi:list-of-page-types@main) ·
+  [DokType on GitHub](https://github.com/DokType)
+- Prior art: [Frappe](https://github.com/frappe/frappe) ·
+  [PocketBase](https://github.com/pocketbase/pocketbase) ·
+  [TrailBase](https://github.com/trailbaseio/trailbase) ·
+  [Loom](https://github.com/shridarpatil/loom) ·
+  [Hanzo framework](https://github.com/hanzoai/framework)
+- Benchmarks: [programatik29/rust-web-benchmarks](https://github.com/programatik29/rust-web-benchmarks/blob/master/result/hello-world.md) ·
+  [371tti/rust-http-server-bench](https://github.com/371tti/rust-http-server-bench) ·
+  [KrabArena Axum/Actix/Rocket RSS claim](https://krabarena.com/claims/axum-idled-at-1-348-kib-rss-52-6-lower-than-actix-web-on-a-json-crud-service) ·
+  [TrailBase benchmarks](https://trailbase.io/reference/benchmarks/)
+- This repo: [docs/stack-comparison.md](docs/stack-comparison.md) ·
+  [docs/handoff.md](docs/handoff.md) · [docs/frappe-compat.md](docs/frappe-compat.md) ·
+  `scripts/measure.sh`, `scripts/memory.sh`, `scripts/sizes.sh`
