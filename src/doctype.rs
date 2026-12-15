@@ -1071,6 +1071,15 @@ impl DocTypeRegistry {
         self.types.write().unwrap().insert(dt.name.clone(), dt);
     }
 
+    /// Swap the whole registry contents (customization reload).
+    pub fn replace_all(&self, defs: Vec<DocType>) {
+        let mut types = self.types.write().unwrap();
+        types.clear();
+        for dt in defs {
+            types.insert(dt.name.clone(), dt);
+        }
+    }
+
     pub fn get(&self, name: &str) -> Option<DocType> {
         self.types.read().unwrap().get(name).cloned()
     }
@@ -1748,6 +1757,85 @@ pub fn seed_doctypes() -> Vec<DocType> {
     print_settings.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
 
+
+    // Frappe customization overlays (merged into every meta load).
+    let mut custom_field = DocType::new("Custom Field", "Core");
+    custom_field.fields = vec![
+        field("dt", "Link", "DocType"),
+        field("fieldname", "Data", "Fieldname"),
+        field("label", "Data", "Label"),
+        field("fieldtype", "Select", "Fieldtype"),
+        field("insert_after", "Data", "Insert After"),
+        field("options", "Data", "Options"),
+        field("default", "Data", "Default"),
+        field("description", "Text", "Description"),
+        field("placeholder", "Data", "Placeholder"),
+        field("fetch_from", "Data", "Fetch From"),
+        field("depends_on", "Code", "Depends On"),
+        field("mandatory_depends_on", "Code", "Mandatory Depends On"),
+        field("read_only_depends_on", "Code", "Read Only Depends On"),
+        field("collapsible_depends_on", "Code", "Collapsible Depends On"),
+        field("link_filters", "JSON", "Link Filters"),
+        field("permlevel", "Int", "Permlevel"),
+        field("length", "Int", "Length"),
+        field("precision", "Int", "Precision"),
+        field("columns", "Int", "Columns"),
+        field("reqd", "Check", "Mandatory"),
+        field("read_only", "Check", "Read Only"),
+        field("hidden", "Check", "Hidden"),
+        field("unique", "Check", "Unique"),
+        field("in_list_view", "Check", "In List View"),
+        field("in_standard_filter", "Check", "In Standard Filter"),
+        field("in_global_search", "Check", "In Global Search"),
+        field("no_copy", "Check", "No Copy"),
+        field("allow_on_submit", "Check", "Allow On Submit"),
+        field("bold", "Check", "Bold"),
+        field("translatable", "Check", "Translatable"),
+        field("is_virtual", "Check", "Is Virtual"),
+        field("ignore_user_permissions", "Check", "Ignore User Permissions"),
+        field("print_hide", "Check", "Print Hide"),
+        field("search_index", "Check", "Search Index"),
+        field("mask", "Check", "Mask"),
+        field("set_only_once", "Check", "Set Only Once"),
+        field("non_negative", "Check", "Non Negative"),
+        field("allow_in_quick_entry", "Check", "Allow In Quick Entry"),
+        field("in_preview", "Check", "In Preview"),
+        field("report_hide", "Check", "Report Hide"),
+        field("collapsible", "Check", "Collapsible"),
+        field("fetch_if_empty", "Check", "Fetch If Empty"),
+        field("ignore_xss_filter", "Check", "Ignore XSS Filter"),
+        field("allow_bulk_edit", "Check", "Allow Bulk Edit"),
+        field("module", "Data", "Module"),
+    ];
+    custom_field.fields[0].options = "DocType".into();
+    custom_field.fields[0].reqd = true;
+    custom_field.fields[0].in_list_view = true;
+    custom_field.fields[1].reqd = true;
+    custom_field.fields[1].in_list_view = true;
+    custom_field.fields[3].options = "Data\nText\nSmall Text\nLong Text\nText Editor\nMarkdown Editor\nHTML Editor\nCode\nInt\nFloat\nCurrency\nPercent\nRating\nCheck\nDate\nDatetime\nTime\nSelect\nAutocomplete\nLink\nDynamic Link\nTable\nTable MultiSelect\nAttach\nAttach Image\nImage\nFile\nPassword\nJSON\nGeolocation\nBarcode\nPhone\nColor\nDuration\nIcon\nSignature\nSection Break\nColumn Break\nTab Break\nHeading\nFold\nHTML\nButton\nRead Only\nAttachment Gallery\nVue Component".into();
+    custom_field.fields[3].reqd = true;
+    custom_field.permissions = vec![full_perm("System Manager")];
+
+    let mut property_setter = DocType::new("Property Setter", "Core");
+    property_setter.fields = vec![
+        field("doc_type", "Link", "DocType"),
+        field("doctype_or_field", "Select", "Doctype or Field"),
+        field("field_name", "Data", "Field Name"),
+        field("property", "Data", "Property"),
+        field("property_type", "Data", "Property Type"),
+        field("value", "Data", "Value"),
+        field("module", "Data", "Module"),
+    ];
+    property_setter.fields[0].options = "DocType".into();
+    property_setter.fields[0].reqd = true;
+    property_setter.fields[0].in_list_view = true;
+    property_setter.fields[1].options = "DocField\nDocType\nDocType Link\nDocType Action\nDocType State".into();
+    property_setter.fields[1].default = Some(json!("DocField"));
+    property_setter.fields[3].reqd = true;
+    property_setter.fields[4].reqd = true;
+    property_setter.permissions = vec![full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -1781,5 +1869,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         document_naming_rule,
         document_naming_rule_condition,
         print_settings,
+        custom_field,
+        property_setter,
     ]
 }

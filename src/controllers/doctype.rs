@@ -68,6 +68,11 @@ async fn save(
         .await
         .map_err(|err| Error::Message(format!("save doctype {}: {err}", dt.name)))?;
     registry.insert(dt.clone());
+    // Re-merge Custom Field / Property Setter overlays over the new
+    // standard definition (and sync any custom columns).
+    crate::initializers::doctype::reload_registry(&ctx)
+        .await
+        .map_err(|err| Error::Message(format!("reload registry: {err}")))?;
     // Column type edits are backfilled in the background; the table stays
     // readable and writable while rows are converted in small batches.
     crate::schema_migrations::spawn(ctx.clone());

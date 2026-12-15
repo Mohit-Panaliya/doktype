@@ -105,6 +105,49 @@ async fn backoff(attempt: usize) {
 /// mirroring Frappe's hooks-inside-`Document` behavior. Naming still happens
 /// inside the transaction (after `before_save`), so hooks see client-supplied
 /// names only — aligning that timing is tracked in the audit checklist.
+/// Frappe `Custom Field.validate` (subset): the fieldname must not clash
+/// with an existing (standard or custom) field on the target DocType, and
+/// `insert_after` must name an existing field (or "append").
+fn validate_custom_field(registry: &DocTypeRegistry, doc: &Document) -> EngineResult<()> {
+    let Some(dt_name) = doc.get_str("dt").filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    let Some(target) = registry.get(dt_name) else {
+        return Ok(()); // the Link existence check reports unknown DocTypes
+    };
+    let fieldname = doc.get_str("fieldname").unwrap_or("");
+    if !fieldname.is_empty() && target.fields.iter().any(|f| f.fieldname == fieldname) {
+        return Err(EngineError::Validation(format!(
+            "A field with the name {fieldname} already exists in {dt_name}"
+        )));
+    }
+    if let Some(insert_after) = doc.get_str("insert_after") {
+        if !insert_after.is_empty()
+            && insert_after != "append"
+            && !target.fields.iter().any(|f| f.fieldname == insert_after)
+        {
+            let label = doc.get_str("label").unwrap_or(fieldname);
+            return Err(EngineError::Validation(format!(
+                "Insert After field '{insert_after}' mentioned in Custom Field '{fieldname}', with label '{label}', does not exist"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Custom Field / Property Setter writes change every consumer's Meta, so
+/// rebuild the merged registry right after the write commits (Frappe
+/// merges these rows at every meta load).
+async fn maybe_reload_registry(ctx: &AppContext, dt: &DocType) {
+    if dt.name.eq_ignore_ascii_case("Custom Field")
+        || dt.name.eq_ignore_ascii_case("Property Setter")
+    {
+        if let Err(err) = crate::initializers::doctype::reload_registry(ctx).await {
+            tracing::warn!(error = %err, "registry reload failed after customization write");
+        }
+    }
+}
+
 pub async fn create(
     ctx: &AppContext,
     db: &TursoConnection,
@@ -132,6 +175,9 @@ pub async fn create_with_options(
             dt.name
         )));
     }
+    if dt.name.eq_ignore_ascii_case("Custom Field") {
+        validate_custom_field(registry, &doc)?;
+    }
     crate::scripts::before(ctx, &dt.name, "before_insert", &mut doc)?;
     // before_save runs inside create_in_tx after naming (Frappe order).
     let result =
@@ -143,6 +189,7 @@ pub async fn create_with_options(
             tracing::warn!(error = %err, "server script reload failed after create");
         }
     }
+    maybe_reload_registry(ctx, &dt).await;
     Ok(result)
 }
 
@@ -347,6 +394,7 @@ pub async fn update_with_options(
                 tracing::warn!(error = %err, "server script reload failed after single save");
             }
         }
+        maybe_reload_registry(ctx, &dt).await;
         return Ok(saved);
     }
     if dt.istable {
@@ -371,6 +419,7 @@ pub async fn update_with_options(
                             tracing::warn!(error = %err, "server script reload failed after update");
                         }
                     }
+                    maybe_reload_registry(ctx, &dt).await;
                     return Ok(saved);
                 }
                 Err(err) => {
@@ -735,6 +784,7 @@ pub async fn delete(
                             tracing::warn!(error = %err, "server script reload failed after delete");
                         }
                     }
+                    maybe_reload_registry(ctx, &dt).await;
                     return Ok(());
                 }
                 Err(err) => {

@@ -3,11 +3,13 @@ use loco_rs::{
     app::{AppContext, Initializer},
     Error, Result,
 };
-use sea_orm::{ConnectionTrait, IntoActiveModel};
+use sea_orm::{ConnectionTrait, DbBackend, IntoActiveModel, Statement};
+use serde_json::{Map as JsonMap, Value as Json};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::{
-    doctype::{seed_doctypes, DocType, DocTypeRegistry, SharedRegistry},
+    doctype::{seed_doctypes, DocField, DocType, DocTypeRegistry, SharedRegistry},
     models::users::{self, RegisterParams},
     shared,
 };
@@ -57,15 +59,40 @@ impl Initializer for DocTypeInitializer {
     }
 }
 
-/// Load (or seed) every DocType, sync its table, and publish the registry in
-/// the shared store. Idempotent: a no-op returning the existing registry when
-/// one is already published (server boot). Loco *tasks* do not run
-/// initializers, so task code that needs DocType metadata (app bundles,
-/// OpenAPI export, watch mode) calls this first.
+/// Load (or seed) every DocType, sync its table, apply the Custom Field /
+/// Property Setter overlays (Frappe `Meta.add_custom_fields` +
+/// `apply_property_setters`), and publish the registry in the shared
+/// store. Idempotent: a no-op returning the existing registry when one is
+/// already published (server boot). Loco *tasks* do not run initializers,
+/// so task code that needs DocType metadata (app bundles, OpenAPI export,
+/// watch mode) calls this first.
 pub async fn ensure_registry(ctx: &AppContext) -> Result<SharedRegistry> {
     if let Ok(existing) = shared::registry(ctx) {
         return Ok(existing);
     }
+    let registry = Arc::new(DocTypeRegistry::new());
+    let defs = load_merged_defs(ctx).await?;
+    tracing::info!(count = defs.len(), "DocTypes loaded");
+    for dt in defs {
+        registry.insert(dt);
+    }
+    ctx.shared_store.insert(registry.clone() as SharedRegistry);
+    Ok(registry)
+}
+
+/// Rebuild the published registry from storage: standard DocType
+/// definitions with Custom Field / Property Setter overlays merged in.
+/// Called after a Custom Field or Property Setter document changes and
+/// after DocType saves. The stored definitions stay standard-only
+/// (Frappe keeps customizations in DB rows merged at meta load, never
+/// baked into the DocType JSON), while tables gain any custom columns.
+pub async fn reload_registry(ctx: &AppContext) -> Result<SharedRegistry> {
+    let registry = shared::registry(ctx)?;
+    registry.replace_all(load_merged_defs(ctx).await?);
+    Ok(registry)
+}
+
+async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     let turso = shared::turso_db(ctx)?;
     let conn = turso.connection();
 
@@ -90,15 +117,17 @@ pub async fn ensure_registry(ctx: &AppContext) -> Result<SharedRegistry> {
         }
     }
 
-    // Register everything first so link/child validation sees the full set.
-    let registry = Arc::new(DocTypeRegistry::new());
+    // Standard definitions first: validate against the full set, sync
+    // tables (this creates tabCustom Field / tabProperty Setter on first
+    // boot), and persist the standard JSON.
+    let standard_registry = Arc::new(DocTypeRegistry::new());
     for dt in &defs {
-        registry.insert(dt.clone());
+        standard_registry.insert(dt.clone());
     }
     for dt in &defs {
         dt.validate()
             .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
-        dt.validate_refs(&registry)
+        dt.validate_refs(&standard_registry)
             .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
         dt.ensure_table(&turso)
             .await
@@ -107,9 +136,310 @@ pub async fn ensure_registry(ctx: &AppContext) -> Result<SharedRegistry> {
             .await
             .map_err(|err| Error::Message(format!("save DocType {}: {err}", dt.name)))?;
     }
-    tracing::info!(count = defs.len(), "DocTypes loaded");
-    ctx.shared_store.insert(registry.clone() as SharedRegistry);
-    Ok(registry)
+
+    let standard_by_name: HashMap<String, DocType> =
+        defs.iter().map(|d| (d.name.clone(), d.clone())).collect();
+    let custom_fields = read_custom_fields(&turso).await;
+    let property_setters = read_property_setters(&turso).await;
+    let mut merged = apply_customizations(defs, &custom_fields, &property_setters);
+
+    // A customization that makes a DocType invalid falls back to that
+    // DocType's standard definition (with a warning) instead of taking
+    // the whole registry down.
+    let merged_registry = Arc::new(DocTypeRegistry::new());
+    for dt in &merged {
+        merged_registry.insert(dt.clone());
+    }
+    for dt in merged.iter_mut() {
+        let valid = match dt.validate() {
+            Ok(()) => dt.validate_refs(&merged_registry).is_ok(),
+            Err(_) => false,
+        };
+        if !valid {
+            tracing::warn!(
+                doctype = %dt.name,
+                "merged DocType failed validation; falling back to the standard definition"
+            );
+            if let Some(standard) = standard_by_name.get(&dt.name) {
+                *dt = standard.clone();
+            }
+        }
+    }
+    // Sync merged tables so custom field columns exist.
+    for dt in &merged {
+        dt.ensure_table(&turso)
+            .await
+            .map_err(|err| Error::Message(format!("sync merged table for {}: {err}", dt.name)))?;
+    }
+    Ok(merged)
+}
+
+/// One Custom Field row: (target DocType, insert_after, field).
+type CustomFieldRow = (String, String, DocField);
+
+const CUSTOM_FIELD_COLUMNS: &[(&str, &str)] = &[
+    ("fieldname", "text"),
+    ("label", "text"),
+    ("fieldtype", "text"),
+    ("options", "text"),
+    ("default", "text"),
+    ("fetch_from", "text"),
+    ("depends_on", "text"),
+    ("mandatory_depends_on", "text"),
+    ("read_only_depends_on", "text"),
+    ("collapsible_depends_on", "text"),
+    ("description", "text"),
+    ("placeholder", "text"),
+    ("module", "text"),
+    ("permlevel", "int"),
+    ("length", "int"),
+    ("precision", "int"),
+    ("columns", "int"),
+    ("link_filters", "json"),
+    ("reqd", "bool"),
+    ("unique", "bool"),
+    ("read_only", "bool"),
+    ("hidden", "bool"),
+    ("in_list_view", "bool"),
+    ("in_standard_filter", "bool"),
+    ("in_global_search", "bool"),
+    ("no_copy", "bool"),
+    ("allow_on_submit", "bool"),
+    ("bold", "bool"),
+    ("translatable", "bool"),
+    ("is_virtual", "bool"),
+    ("ignore_user_permissions", "bool"),
+    ("print_hide", "bool"),
+    ("print_hide_if_no_value", "bool"),
+    ("search_index", "bool"),
+    ("mask", "bool"),
+    ("set_only_once", "bool"),
+    ("non_negative", "bool"),
+    ("allow_in_quick_entry", "bool"),
+    ("in_preview", "bool"),
+    ("report_hide", "bool"),
+    ("collapsible", "bool"),
+    ("fetch_if_empty", "bool"),
+    ("ignore_xss_filter", "bool"),
+    ("allow_bulk_edit", "bool"),
+];
+
+/// Read one column of a raw row as JSON according to its storage kind.
+fn col_json(row: &sea_orm::QueryResult, column: &str, kind: &str) -> Option<Json> {
+    let as_text = |row: &sea_orm::QueryResult| -> Option<String> {
+        if let Ok(Some(v)) = row.try_get::<Option<String>>("", column) {
+            return Some(v);
+        }
+        if let Ok(Some(v)) = row.try_get::<Option<i64>>("", column) {
+            return Some(v.to_string());
+        }
+        row.try_get::<Option<f64>>("", column).ok().flatten().map(|v| v.to_string())
+    };
+    match kind {
+        "int" => match row.try_get::<Option<i64>>("", column) {
+            Ok(Some(v)) => Some(Json::Number(v.into())),
+            _ => as_text(row).and_then(|s| s.trim().parse::<i64>().ok()).map(|v| Json::Number(v.into())),
+        },
+        "float" => match row.try_get::<Option<f64>>("", column) {
+            Ok(Some(v)) => serde_json::Number::from_f64(v).map(Json::Number),
+            _ => as_text(row)
+                .and_then(|s| s.trim().parse::<f64>().ok())
+                .and_then(serde_json::Number::from_f64)
+                .map(Json::Number),
+        },
+        "bool" => {
+            if let Ok(Some(v)) = row.try_get::<Option<i64>>("", column) {
+                return Some(Json::Bool(v != 0));
+            }
+            as_text(row).map(|s| {
+                Json::Bool(s.trim() == "1" || s.trim().eq_ignore_ascii_case("true"))
+            })
+        }
+        "json" => as_text(row).map(|s| {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                Json::Null
+            } else {
+                serde_json::from_str(&s).unwrap_or_else(|_| Json::String(s.clone()))
+            }
+        }),
+        _ => as_text(row).map(Json::String),
+    }
+}
+
+fn col_text(row: &sea_orm::QueryResult, column: &str) -> String {
+    row.try_get::<Option<String>>("", column)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// All `tabCustom Field` rows in meta order (idx, then creation).
+async fn read_custom_fields(turso: &crate::turso_db::TursoDb) -> Vec<CustomFieldRow> {
+    let rows = match turso
+        .connection()
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT * FROM \"tabCustom Field\" ORDER BY \"idx\" ASC, \"creation\" ASC",
+        ))
+        .await
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::debug!(error = %err, "no Custom Field table to merge from");
+            return Vec::new();
+        }
+    };
+    let mut out = Vec::new();
+    for row in &rows {
+        let dt = col_text(row, "dt");
+        let insert_after = col_text(row, "insert_after");
+        if dt.is_empty() {
+            continue;
+        }
+        let mut map = JsonMap::new();
+        for (column, kind) in CUSTOM_FIELD_COLUMNS {
+            if let Some(value) = col_json(row, column, kind) {
+                if !value.is_null() {
+                    map.insert(column.to_string(), value);
+                }
+            }
+        }
+        match serde_json::from_value::<DocField>(Json::Object(map)) {
+            Ok(mut field) => {
+                field.extra.insert("is_custom_field".to_string(), Json::Number(1.into()));
+                out.push((dt, insert_after, field));
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "skipping invalid Custom Field row");
+            }
+        }
+    }
+    out
+}
+
+struct PropertySetterRow {
+    doc_type: String,
+    doctype_or_field: String,
+    field_name: String,
+    property: String,
+    property_type: String,
+    value: String,
+}
+
+async fn read_property_setters(turso: &crate::turso_db::TursoDb) -> Vec<PropertySetterRow> {
+    let rows = match turso
+        .connection()
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT * FROM \"tabProperty Setter\" ORDER BY \"creation\" ASC",
+        ))
+        .await
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::debug!(error = %err, "no Property Setter table to merge from");
+            return Vec::new();
+        }
+    };
+    rows.iter()
+        .map(|row| PropertySetterRow {
+            doc_type: col_text(row, "doc_type"),
+            doctype_or_field: col_text(row, "doctype_or_field"),
+            field_name: col_text(row, "field_name"),
+            property: col_text(row, "property"),
+            property_type: col_text(row, "property_type"),
+            value: col_text(row, "value"),
+        })
+        .filter(|ps| !ps.doc_type.is_empty() && !ps.property.is_empty())
+        .collect()
+}
+
+/// Frappe casts property-setter values by `property_type`
+/// (`cast_fieldtype`): Check/Int to integer, Float to number, else text.
+fn cast_ps_value(property_type: &str, value: &str) -> Json {
+    match property_type {
+        "Check" => Json::Number(
+            ((value.trim() == "1" || value.trim().eq_ignore_ascii_case("true")) as i64).into(),
+        ),
+        "Int" => Json::Number(value.trim().parse::<i64>().unwrap_or(0).into()),
+        "Float" => serde_json::Number::from_f64(value.trim().parse::<f64>().unwrap_or(0.0))
+            .map(Json::Number)
+            .unwrap_or_else(|| Json::Number(0.into())),
+        _ => Json::String(value.to_string()),
+    }
+}
+
+fn set_property_json<T>(target: &mut T, property: &str, value: Json)
+where
+    T: serde::Serialize + serde::de::DeserializeOwned + Clone,
+{
+    if let Ok(mut v) = serde_json::to_value(target.clone()) {
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert(property.to_string(), value);
+            if let Ok(updated) = serde_json::from_value(v) {
+                *target = updated;
+            }
+        }
+    }
+}
+
+/// Frappe `Meta.process` order: custom fields first (inserted after
+/// `insert_after`, else appended), then property setters applied in
+/// creation order. DocType Link/Action/State setters are child-row
+/// properties and are skipped in v1.
+fn apply_customizations(
+    defs: Vec<DocType>,
+    custom_fields: &[CustomFieldRow],
+    property_setters: &[PropertySetterRow],
+) -> Vec<DocType> {
+    defs.into_iter()
+        .map(|mut dt| {
+            for (target, insert_after, cf) in custom_fields {
+                if *target != dt.name {
+                    continue;
+                }
+                if dt.fields.iter().any(|f| f.fieldname == cf.fieldname) {
+                    tracing::warn!(
+                        doctype = %dt.name,
+                        field = %cf.fieldname,
+                        "duplicate Custom Field skipped during merge"
+                    );
+                    continue;
+                }
+                let pos = if !insert_after.is_empty() && insert_after != "append" {
+                    dt.fields
+                        .iter()
+                        .position(|f| &f.fieldname == insert_after)
+                        .map(|i| i + 1)
+                } else {
+                    None
+                };
+                match pos {
+                    Some(p) => dt.fields.insert(p, cf.clone()),
+                    None => dt.fields.push(cf.clone()),
+                }
+            }
+            for ps in property_setters {
+                if ps.doc_type != dt.name {
+                    continue;
+                }
+                let value = cast_ps_value(&ps.property_type, &ps.value);
+                match ps.doctype_or_field.as_str() {
+                    "DocType" => set_property_json(&mut dt, &ps.property, value),
+                    "DocField" => {
+                        if let Some(field) =
+                            dt.fields.iter_mut().find(|f| f.fieldname == ps.field_name)
+                        {
+                            set_property_json(field, &ps.property, value);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            dt
+        })
+        .collect()
 }
 
 /// Bootstraps a working administrator on first run. Override the credentials
