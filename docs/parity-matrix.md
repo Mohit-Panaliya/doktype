@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **84 ✅ done · 11 🟡 partial · 32 ❌ missing** (127 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **85 ✅ done · 12 🟡 partial · 30 ❌ missing** (127 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -146,8 +146,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Mail-to-doc (`email_append_to`, subject/sender derivation) | ❌ | no inbound-mail ingestion |
 | Print pipeline: HTML print formats | 🟡 | Decision recorded: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine; HTML/Jinja print formats are preserved, not executed (no browser engine in a single binary) |
 | Letter Head | ✅ | Seeded; applied in `download_pdf` (format-pinned or default), HTML→text conversion, Typst markup supported, disabled skipped (images pending) |
-| Report Builder (visual) | ❌ | Query Reports only |
-| Script Reports / Custom Reports | ❌ | only Query Report type implemented |
+| Report Builder (visual) | ✅ | Desk builder: DocType + column picker + filter rows → live SQL preview (`doktype.report.preview_query`, SELECT-only + report-perm gates) → save as Query Report (chart-type reports pending) |
+| Script Reports / Custom Reports | 🟡 | Script Reports ✅ (Server Script API methods; {columns,result} + tuple returns, filters passthrough). Custom Reports (transforms over Query Reports) pending |
 | Report permission gating | ✅ | `report` bit enforced (Tier 1) |
 | File content-hash dedup | ✅ | SHA-256 content hash (Frappe uses MD5); same hash+privacy (+attachment) reuses the stored blob in upload and generated-file paths |
 | Image thumbnails | ✅ | 300px PNG `_small` renditions on image upload (image crate), served statically (public) or authenticated (private); `thumbnail_url` on File |

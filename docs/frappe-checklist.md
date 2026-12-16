@@ -132,7 +132,7 @@ Link widget: `search_link` + images + create-from-link (`can_fill_form`).
 
 ## J. Reports & print
 
-- [ ] **P1 Report permission + types** — Frappe gates reports on `report` DocPerm and ships Report Builder / Script Report / Custom Report (`report.json` report_type options). Doktype: Query Reports only, gated by Read.
+- [x] **P1 Report permission + types — ✅ shipped (builder v1)** — `report` bit enforced (Tier 1); Query Reports ✅; Script Reports ✅ (Server Script API methods, filters passthrough, tuple/object returns normalized); visual Report Builder ✅ v1 (DocType/columns/filters → live preview via `doktype.report.preview_query` → save as Query Report). Remaining: Custom Reports (transforms), chart-type reports.
 - [x] **P1 Print draft/cancelled gate — ✅ shipped** — seeded `Print Settings` single; `download_pdf` refuses drafts/cancelled docs unless allowed, with Frappe's PermissionError messages (verified live).
 - [x] **P1 Print pipeline decision — ✅ decided + Letter Head shipped** — Frappe v16 lists Typst as a first-class `pdf_generator`, so doktype keeps Typst as its only engine (single binary, no headless browser); HTML/Jinja print formats are preserved-not-executed (documented divergence). `Letter Head` doctype seeded and applied in `download_pdf` (format-pinned or `is_default`; HTML content converted to text, Typst markup supported, disabled skipped; header/footer images pending). Print Heading/Style doctypes remain preserved-only cosmetics.
 - [ ] **P2 Print-format builder UI** — Frappe's visual builder pages (`printing/page/print_format_builder`) have no doktype analog; Desk Print Format editor is template-text only.
