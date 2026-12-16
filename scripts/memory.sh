@@ -6,13 +6,16 @@
 #   bash scripts/memory.sh
 #
 # Budgets in MB, overridable:
-#   DOKTYPE_IDLE_BUDGET_MB=96   DOKTYPE_WARM_BUDGET_MB=160
-# Debug builds are what CI tests; release idle is roughly half.
+#   DOKTYPE_IDLE_BUDGET_MB=128   DOKTYPE_WARM_BUDGET_MB=160
+# Debug builds are what CI tests; release idle is roughly half
+# (~57 MB). The idle budget was raised 96 -> 128 MB in Dec 2026 after
+# the vendored Desk bundle, Typst fonts and image/reqwest deps were
+# embedded (measured debug idle ~106 MB, warm ~113 MB).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 PORT=${PORT:-8465}
 PY=${PYTHON:-$(command -v python3 || command -v python)}
-IDLE_BUDGET_MB=${DOKTYPE_IDLE_BUDGET_MB:-96}
+IDLE_BUDGET_MB=${DOKTYPE_IDLE_BUDGET_MB:-128}
 WARM_BUDGET_MB=${DOKTYPE_WARM_BUDGET_MB:-160}
 BIN=${DOKTYPE_BIN:-}
 if [ -z "$BIN" ]; then

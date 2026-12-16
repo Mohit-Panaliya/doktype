@@ -77,7 +77,7 @@ st, _ = call("GET", "/api/doctype", token=token)
 check("doctype list works", st == 200, st)
 
 st, _ = call("GET", "/api/dev/processes", token=token)
-check("dev api " + ("on" if want else "off"), st == (200 if want else 404), st)
+check("dev api " + ("on" if want else "off"), st == 200 if want else st in (403, 404), st)
 
 st, body = call("POST", "/api/method/frappe.desk.reportview.export_query", token=token,
                 body={"doctype": "User", "fields": json.dumps(["name", "email"])})

@@ -83,6 +83,9 @@ if not token:
     print(f"FAIL bench | login failed: {st} {str(body)[:200]}", file=sys.stderr)
     sys.exit(1)
 
+# Module Def records are required before DocType creation (Frappe parity).
+call("POST", "/api/resource/Module%20Def", token=token, body={"module_name": "Test", "app_name": "bench"})
+
 dt = {
     "name": "Bench Entry",
     "module": "Test",

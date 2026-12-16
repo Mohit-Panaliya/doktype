@@ -136,7 +136,7 @@ python scripts/parity.py
 bash scripts/cli.sh          # db:console/backup/restore/checkpoint, config, logs
 bash scripts/ratelimit.sh    # 429 envelope + Retry-After
 bash scripts/variants.sh     # lite + full + web all serve the Desk (port 8457)
-bash scripts/memory.sh       # idle/warm RSS budgets (96/160 MB debug)
+bash scripts/memory.sh       # idle/warm RSS budgets (128/160 MB debug)
 bash scripts/sizes.sh        # dist <= 2048 KB, static host <= 1024 KB, release <= 60 MB (Windows budget; Linux full binary is ~126 MB — override with DOKTYPE_RELEASE_BUDGET_KB)
 bash scripts/bench.sh        # boot, schema create, throughput, list p50/p95
 ```

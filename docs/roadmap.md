@@ -87,7 +87,7 @@ keep working. Python/Redis/MariaDB stay out of the runtime; their
 | `scripts/cli.sh` | exercises `db:console` (arg and stdin), `db:backup`/`db:restore` (overwrite guard, `force:1`), `db:checkpoint`, `config:set`/`config:get`, `logs` |
 | `scripts/ratelimit.sh` | boots with `DOKTYPE_RATE_LIMIT`, asserts 429 envelope + `Retry-After` and the health exemption |
 | `scripts/variants.sh` | boots lite, full and the `doktype-web` host; asserts the Desk UI loads in each, the Dev surface is on only in full, and the audit log DocTypes record logins/creates in both |
-| `scripts/memory.sh` | boots a throwaway instance, enforces idle/warm RSS budgets (96/160 MB debug; knobs `DOKTYPE_DB_POOL`, `DOKTYPE_CACHE_ENTRIES`) |
+| `scripts/memory.sh` | boots a throwaway instance, enforces idle/warm RSS budgets (128/160 MB debug; knobs `DOKTYPE_DB_POOL`, `DOKTYPE_CACHE_ENTRIES`) |
 | `scripts/sizes.sh` | enforces the embedded Desk bundle (≤ 2048 KB), static-host binary (≤ 1024 KB) and release binary (≤ 60 MB) budgets |
 | `scripts/bench.sh` | boots a throwaway instance and reports boot time, DocType schema create, insert throughput (sequential + parallel) and list p50/p95 baselines to `target/bench/results.json` |
 
@@ -162,7 +162,7 @@ schema changes last.
 | --- | --- | --- |
 | 41 | ✅ Bench-parity CLI | `db:console` (SQL arg or stdin, tabular output), `db:restore` (main file + MVCC sidecars, `force:1` guard), `config:get`/`config:set` (dotted YAML keys), `logs` (tail + grep); `Activity Log`/`Access Log`/`Error Log` DocTypes written automatically by the engine (create/update/submit/cancel/rename/delete, login/logout/failures, 5xx errors, `frappe.utils.log_error`); sliding-window rate limiting via `DOKTYPE_RATE_LIMIT`/`DOKTYPE_RATE_LIMIT_WINDOW` with Frappe-shaped 429 + `Retry-After` |
 | 26 | ✅ Bench harness | `scripts/bench.sh`: boot→health, schema create, sequential/parallel insert throughput, list p50/p95; JSON baselines (debug build: 1.8 s boot, 34 ms schema, ~80 ins/s, 14 ms p50) |
-| 44 | ✅ Trim idle RSS | Turso pool default 4 (`DOKTYPE_DB_POOL`), cache cap 4096 (`DOKTYPE_CACHE_ENTRIES`), 8 MB tokio worker stacks; `scripts/memory.sh` enforces 96/160 MB idle/warm (measured 55/67 MB debug). CI wiring lands with #25 |
+| 44 | ✅ Trim idle RSS | Turso pool default 4 (`DOKTYPE_DB_POOL`), cache cap 4096 (`DOKTYPE_CACHE_ENTRIES`), 8 MB tokio worker stacks; `scripts/memory.sh` enforces 128/160 MB idle/warm budgets (measured ~106/113 MB debug, ~57 MB release idle). CI wiring lands with #25 |
 | 27 | ✅ Size budgets | `scripts/sizes.sh`: Desk bundle ≤ 2048 KB, static host ≤ 1024 KB (measured 487 KiB), release ≤ 60 MB Windows budget (`DOKTYPE_RELEASE_BUDGET_KB` override; Linux full binary ≈126 MB unstripped — budget reset tracked, CONTEXT §7.6); web/binary variants built by `variants.sh` |
 
 ## Phase 5 — Crate architecture & build speed
