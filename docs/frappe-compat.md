@@ -39,7 +39,7 @@ for the capability matrix per edition.
 | Reports & print/PDF | Query Reports (SELECT-only), Typst PDF, user Print Format DocType | 🟡 Partial | Visual report builder |
 | Data import/export | CSV export_query + import_file with hooks and per-row errors, Desk buttons | 🟡 Partial | Fixtures *export* side (#38) |
 | Search & saved filters | permission-filtered global search, owner-scoped saved filters | ✅ Full | — |
-| Realtime | SSE `doc_update` + `list_update` on every mutation, targeted `notification` events, progress/custom broadcasts, permission-filtered per subscriber | ✅ Full | In-sandbox `frappe.publish_realtime` (waits on the script bridge) |
+| Realtime | SSE `doc_update` + `list_update` on every mutation, targeted `notification` events, progress/custom broadcasts, permission-filtered per subscriber | ✅ Full | In-sandbox `frappe.publish_realtime` via the db bridge |
 | Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
 | Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, scheduled backups, no bench site management |
 | Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch) | 🟡 Partial | Bench app/patch ecosystem, client scripts |
@@ -47,7 +47,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **77 ✅ done · 25 🟡 partial · 10 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **78 ✅ done · 24 🟡 partial · 10 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -168,7 +168,7 @@ feature-level roll-up.
 | Scheduled jobs (cron) | ✅ `Scheduled Job Type` + `Scheduled Job Log`, background tick, Desk Run Now | — |
 | Persistent queue | ✅ `RQ Job` with JSON args, retries/backoff, last-error; `doktype.queue.enqueue` / `run_job` | — |
 | Email Queue | ✅ queue + retries + flush + file outbox + Desk Send Now; assignment and @mention notifications; templates pending | user templates |
-| Hooks: `doc_events`, server scripts | 🟡 Sandboxed JS `Server Script` hooks inside the document service (exact + `*` wildcard; mutate/veto docs) + `permission_query_conditions`/`link_query` script hooks + whitelisted `script.*` methods | `frappe.db.*` script queries — Tier 3 |
+| Hooks: `doc_events`, server scripts | ✅ Sandboxed JS `Server Script` hooks inside the document service (exact + `*` wildcard; mutate/veto docs) + `permission_query_conditions`/`link_query` script hooks + whitelisted `script.*` methods + `frappe.db.*`/`frappe.get_*`/`frappe.insert`/`publish_realtime` bridge (admin-context, depth-guarded) | — |
 | Client scripts / custom HTML | ❌ | #28 (later) |
 | Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation, Letter Head application; Print Settings gate draft/cancelled prints with Frappe's messages. Decision: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine — HTML/Jinja print formats are preserved but not executed | #38 |
 | Query reports / report builder | ✅ Query Reports (`Report` doctype + raw SELECT-only query, `frappe.desk.query_report.run`, Desk Reports page); visual report builder pending | #38 |

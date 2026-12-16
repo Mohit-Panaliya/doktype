@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **85 ✅ done · 12 🟡 partial · 30 ❌ missing** (127 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **87 ✅ done · 12 🟡 partial · 28 ❌ missing** (127 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -152,9 +152,9 @@ Renderers over existing Meta + list APIs — no new storage models.
 | File content-hash dedup | ✅ | SHA-256 content hash (Frappe uses MD5); same hash+privacy (+attachment) reuses the stored blob in upload and generated-file paths |
 | Image thumbnails | ✅ | 300px PNG `_small` renditions on image upload (image crate), served statically (public) or authenticated (private); `thumbnail_url` on File |
 | Private-file URL expiry tokens | ❌ | owner/link checks only |
-| `frappe.db.*` script APIs (get_value/set_value/sql…) | ❌ | sync QuickJS vs async Turso bridge is the blocker |
-| `get_all` script semantics | ❌ | waits on the script bridge (internal list paths exist) |
-| Realtime beyond `doc_update` (notifications, progress) | ✅ | `list_update` alongside `doc_update`, per-user `notification` events (strictly targeted), broadcast `progress`/custom via `doktype.realtime.publish` (in-sandbox `frappe.publish_realtime` bridge pending with frappe.db) |
+| `frappe.db.*` script APIs (get_value/set_value/sql…) | ✅ | Native bridge (block_in_place + poll loop for nesting, depth-guarded, admin context): get_value/set_value/exists/count/get_list/get_all/get_doc/sql/insert/delete_doc/publish_realtime |
+| `get_all` script semantics | ✅ | bridge `get_all`/`db.get_all` run as Administrator (permission restrictions bypassed, matching internal-use semantics) |
+| Realtime beyond `doc_update` (notifications, progress) | ✅ | `list_update` alongside `doc_update`, per-user `notification` events (strictly targeted), broadcast `progress`/custom via `doktype.realtime.publish` (in-sandbox `frappe.publish_realtime` via the db bridge) |
 | Queue separation (short/default/long lanes) | 🟡 | one tick runs due cron + jobs sequentially |
 | Job log retention (TTL/count caps) | ❌ | logs grow unboundedly |
 | Auto Repeat | ❌ | `allow_auto_repeat` parsed only |

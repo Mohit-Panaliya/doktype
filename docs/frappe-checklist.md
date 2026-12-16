@@ -79,8 +79,8 @@ app `permission_query_conditions` hooks (`db_query.py:1180`).
 
 ## E. Database & query layer
 
-- [ ] **P1 `frappe.db.*` script parity** (compat #28 remainder, **Tier 3**) — Frappe scripts get `db.get_value/set_value/get_list/exists/count/sql`. Doktype's QuickJS sandbox is synchronous while Turso access is async; a sync/async bridge is the blocker, so scripts still can't query the DB from inside a hook. (`frappe.client.get_value`-style HTTP methods exist for clients.)
-- [ ] **P1 `get_all` semantics** — Frappe `frappe.get_all` bypasses permission match conditions (internal use). Internal list callers already pass no script ctx (`list()`), but role filters still apply; a script-callable `get_all` waits on `frappe.db.*` (Tier 3). Never expose over HTTP.
+- [x] **P1 `frappe.db.*` script parity — ✅ shipped** — native QuickJS bridge (`__doktype_bridge`) over block_in_place/block_on with poll-loop nesting and a recursion-depth guard: get_value/set_value/exists/count/get_list/get_all/sql (SELECT-only)/get_doc/insert/delete_doc/publish_realtime, admin context (scripts are trusted admin code). Verified live incl. nested insert→hook→count.
+- [x] **P1 `get_all` semantics — ✅ shipped** — bridge `get_all` runs as Administrator (restrictions bypassed, matching internal-use semantics); never exposed over HTTP (script-sandbox only).
 - [ ] **P2 Group-by/distinct list queries** — Frappe reportview validates group-by fields (`reportview.py:218 setup_group_by`). Doktype `ListOptions` is filter/order/page only.
 
 ## F. Naming
