@@ -47,7 +47,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **73 ✅ done · 25 🟡 partial · 14 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **75 ✅ done · 24 🟡 partial · 13 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -107,9 +107,9 @@ feature-level roll-up.
 
 | Frappe platform feature | doktype full | Notes |
 | --- | --- | --- |
-| Webhooks | ❌ Missing | No Webhook DocType or delivery yet |
+| Webhooks | ✅ Full | `Webhook` doctype (prompt-named like Frappe): doc events, conditions, JSON/form bodies from Webhook Data rows or `{{doc.*}}` templates, custom headers, HMAC signature header, fire-and-forget delivery |
 | Email templates | ❌ Missing | Queue/outbox/flush ✅; template rendering pending |
-| Notification rules (Notification DocType) | 🟡 Partial | Assignment/@mention emails ✅; event-rule Notification documents ❌ |
+| Notification rules (Notification DocType) | ✅ Full | Event triggers (New/Save/Value Change/Submit/Cancel) with QuickJS conditions; Email + System Notification channels, Email Template rendering, recipient resolution (cc/bcc, document-field, by-role) |
 | Query Reports | ✅ Full | SELECT-only raw queries + Desk Reports page |
 | Visual report builder | ❌ Missing | — |
 | Script Reports / Custom Reports / graph reports | ❌ Missing | Frappe report types are Report Builder / Query Report / Script Report / Custom Report (`report.json`); only Query is implemented |
