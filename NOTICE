@@ -1,0 +1,19 @@
+Doktype
+Copyright (c) 2026 Mohit Panaliya and Doktype contributors
+License: MIT (see LICENSE)
+
+This product includes vendored components:
+
+- Frappe Desk frontend subsets under desk/ (frappe/public, frappe/desk,
+  frappe/templates, frappe/website, hooks/modules/patches metadata, ui/,
+  esbuild tooling, www/desk.html), vendored from frappe/frappe at commit
+  ac52f93524f5d219c1bcc9f67d2c4b774a807fc1 (see desk/FRAPPE_SHA).
+  Frappe Framework is licensed under the MIT License.
+  Copyright (c) 2016-2021 Frappe Technologies Pvt. Ltd. <developers@frappe.io>
+
+- frappe-ui (Tailwind preset and style.css subsets under desk/apps/frappe/
+  node_modules provenance, plus token references in web/):
+  MIT License, Frappe Technologies.
+
+All other dependencies are consumed as published crates/packages under
+their own licenses (see Cargo.lock and package-lock.json files).

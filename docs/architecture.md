@@ -186,7 +186,7 @@ subsystem it has to mirror.
 | QuickJS (`rquickjs`) | 0.9.0 | Server Script sandbox (32 MB / 512 KB stack / 750 ms ceilings); hooks fire in `document_service` for every entry point incl. `"*"` wildcard, `permission_query_conditions` and `link_query` | Frappe Python hooks are unbounded — long scripts time out here by design; `frappe.db.*` script queries pending (Tier 3 sync/async bridge) |
 | MiniJinja | 2.24.0 | vendored `desk.html` rendering only | narrow, contained |
 | Own Desk (Vue 3 + Vite + Reka UI) | build-time only | `/admin`, embedded via `include_dir!` | — |
-| Vendored Frappe Desk | frappe @ `ac52f93` (see `desk/FRAPPE_SHA`) | `/desk` reference frontend, assets **embedded since 2026-12-15** | GPLv3 obligations — see LICENSE item in CONTEXT |
+| Vendored Frappe Desk | frappe @ `ac52f93` (see `desk/FRAPPE_SHA`) | `/desk` reference frontend, assets **embedded since 2026-12-15** | MIT (Frappe Framework) — see NOTICE |
 | Web edition: `tiny_http` | 0.12.0 | std-thread static serving | thread-per-connection growth under load (206 threads @200 conn measured; RSS still 7 MiB peak) |
 
 Single-binary audit:

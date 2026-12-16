@@ -40,20 +40,22 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          mkdir -p dist
+          name="${{ matrix.name }}"
+          mkdir -p "dist/$name/config"
           src="target/${{ matrix.target }}/release/${{ matrix.bin }}"
-          out="dist/${{ matrix.name }}"
-          case "${{ matrix.name }}" in
-            *windows*) out="$out.exe" ;;
-          esac
-          cp "$src" "$out"
+          cp "$src" "dist/$name/"
+          cp -r config/. "dist/$name/config/"
+          cp LICENSE NOTICE README.md "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
           cd dist
           if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "$(basename "$out")" > "$(basename "$out").sha256"
+            sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
           else
-            shasum -a 256 "$(basename "$out")" > "$(basename "$out").sha256"
+            shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
           fi
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/*.tar.gz
+            dist/*.sha256
           generate_release_notes: true
