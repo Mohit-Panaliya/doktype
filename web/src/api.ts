@@ -636,6 +636,19 @@ export interface ReportRun {
   result: Doc[]
 }
 
+export async function previewQuery(query: string, refDoctype: string): Promise<ReportRun> {
+  const res = await request<{ message?: Partial<ReportRun> }>(
+    '/api/method/doktype.report.preview_query',
+    { method: 'POST', body: { query, ref_doctype: refDoctype } },
+  )
+  const data = res?.message ?? {}
+  return {
+    report_name: '',
+    columns: Array.isArray(data.columns) ? data.columns : [],
+    result: Array.isArray(data.result) ? data.result : [],
+  }
+}
+
 export async function runReport(name: string): Promise<ReportRun> {
   const res = await request<{ message?: Partial<ReportRun> }>(
     '/api/method/frappe.desk.query_report.run',

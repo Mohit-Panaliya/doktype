@@ -1602,6 +1602,74 @@ async fn call(
             message(tags.get("tags").cloned().unwrap_or_else(|| json!([])))
         }
 
+        "doktype.report.preview_query" => {
+            // Report Builder preview: same SELECT-only + report-permission
+            // gates as query_report.run, over an ad-hoc query string.
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let query = args
+                .str("query")
+                .ok_or_else(|| missing("query"))?
+                .trim()
+                .trim_end_matches(';')
+                .trim()
+                .to_string();
+            let ref_doctype = args.str("ref_doctype").unwrap_or("").trim().to_string();
+            if ref_doctype.is_empty() {
+                if !user.is_admin() {
+                    return Err(Error::BadRequest("ref_doctype is required".into()));
+                }
+            } else {
+                let ref_dt =
+                    document_service::meta(&registry, &ref_doctype).map_err(engine_error)?;
+                permissions::check(&ref_dt, &user, Action::Report, 0, None)
+                    .map_err(|msg| engine_error(EngineError::Permission(msg)))?;
+            }
+            let first = query
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_ascii_uppercase();
+            if !(first == "SELECT" || first == "WITH") || query.contains(';') {
+                return Err(Error::BadRequest(
+                    "Preview queries must be a single SELECT statement".into(),
+                ));
+            }
+            let rows = db
+                .connection()
+                .query_all_raw(Statement::from_string(DbBackend::Sqlite, query))
+                .await
+                .map_err(|err| {
+                    tracing::error!("report preview failed: {err}");
+                    Error::BadRequest(format!("Query failed: {err}"))
+                })?;
+            let columns = rows
+                .first()
+                .map(|row| row.column_names())
+                .unwrap_or_default();
+            let result: Vec<JsonValue> = rows
+                .iter()
+                .take(2000)
+                .map(|row| {
+                    let mut obj = Map::new();
+                    for column in &columns {
+                        obj.insert(column.clone(), report_cell(row, column));
+                    }
+                    JsonValue::Object(obj)
+                })
+                .collect();
+            let columns_meta: Vec<JsonValue> = columns
+                .iter()
+                .map(|column| {
+                    json!({
+                        "label": humanize_column(column),
+                        "fieldname": column,
+                        "fieldtype": "Data",
+                    })
+                })
+                .collect();
+            message(json!({"columns": columns_meta, "result": result}))
+        }
+
         "frappe.desk.query_report.run" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let report_name = args
