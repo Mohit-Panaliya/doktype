@@ -1526,7 +1526,10 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("file_type", "Data", "File Type"),
         field("attached_to_doctype", "Data", "Attached To DocType"),
         field("attached_to_name", "Data", "Attached To Name"),
+        field("content_hash", "Data", "Content Hash"),
+        field("thumbnail_url", "Data", "Thumbnail URL"),
     ];
+    file.fields[8].read_only = true;
     file.fields[0].reqd = true;
     file.fields[0].in_list_view = true;
     file.fields[1].in_list_view = true;

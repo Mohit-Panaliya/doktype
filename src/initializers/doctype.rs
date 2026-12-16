@@ -192,6 +192,27 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     // Upgraded databases: Email Queue gained sender/message_html/
     // email_account in the Email Accounts slice — seed them as Custom
     // Fields (the overlay) when the stored definition predates them.
+    if defs.iter().any(|d| d.name == "File" && d.field("content_hash").is_none()) {
+        let now_ff = crate::naming::now_str();
+        for (cname, fname, label) in [
+            ("File-content_hash", "content_hash", "Content Hash"),
+            ("File-thumbnail_url", "thumbnail_url", "Thumbnail URL"),
+        ] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES (?, 'File', ?, ?, 'Data', '', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                    [
+                        SqlValue::String(Some(cname.to_string())),
+                        SqlValue::String(Some(fname.to_string())),
+                        SqlValue::String(Some(label.to_string())),
+                        SqlValue::String(Some(now_ff.clone())),
+                        SqlValue::String(Some(now_ff.clone())),
+                    ],
+                ))
+                .await;
+        }
+    }
     if defs.iter().any(|d| d.name == "Email Queue" && d.field("sender").is_none()) {
         let now_cf = crate::naming::now_str();
         for (cname, fname, label, ftype, options) in [

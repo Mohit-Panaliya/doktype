@@ -9,8 +9,15 @@ use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
 use serde_json::json;
 use uuid::Uuid;
 
+use sha2::{Digest, Sha256};
+
 use crate::{
-    authz, doctype::Document, document_service, permissions::UserContext, shared, turso_db::TursoDb,
+    authz,
+    doctype::{DocTypeRegistry, Document},
+    document_service,
+    permissions::UserContext,
+    shared,
+    turso_db::TursoDb,
 };
 
 use super::resource::engine_error;
@@ -171,15 +178,27 @@ async fn file_response(path: PathBuf, download_name: &str) -> Result<Response> {
 async fn serve_public(State(ctx): State<AppContext>, Path(name): Path<String>) -> Result<Response> {
     let db = shared::turso_db(&ctx)?;
     let url = format!("/files/{name}");
-    let row = lookup(&db, &url)
-        .await?
-        .ok_or_else(|| not_found("File not found"))?;
-    if row.is_private {
-        return Err(not_found("File not found"));
+    match lookup(&db, &url).await? {
+        Some(row) => {
+            if row.is_private {
+                return Err(not_found("File not found"));
+            }
+            let path =
+                blob_path_from_url(&ctx, &row.file_url).ok_or_else(|| not_found("File not found"))?;
+            file_response(path, &row.file_name).await
+        }
+        None => {
+            // Static fallback (generated thumbnails have no File row).
+            if name.contains('/') || name.contains('\\') || name.contains("..") {
+                return Err(not_found("File not found"));
+            }
+            let path = public_dir(&ctx).join(&name);
+            if tokio::fs::metadata(&path).await.is_err() {
+                return Err(not_found("File not found"));
+            }
+            file_response(path, &name).await
+        }
     }
-    let path =
-        blob_path_from_url(&ctx, &row.file_url).ok_or_else(|| not_found("File not found"))?;
-    file_response(path, &row.file_name).await
 }
 
 async fn serve_private(
@@ -191,9 +210,21 @@ async fn serve_private(
     let db = shared::turso_db(&ctx)?;
     let registry = shared::registry(&ctx)?;
     let url = format!("/private/files/{name}");
-    let row = lookup(&db, &url)
-        .await?
-        .ok_or_else(|| not_found("File not found"))?;
+    let row = match lookup(&db, &url).await? {
+        Some(row) => row,
+        None => {
+            // Static fallback for generated thumbnails (authenticated
+            // route: any signed-in user may fetch private thumbnails).
+            if name.contains('/') || name.contains('\\') || name.contains("..") {
+                return Err(not_found("File not found"));
+            }
+            let path = private_dir(&ctx).join(&name);
+            if tokio::fs::metadata(&path).await.is_err() {
+                return Err(not_found("File not found"));
+            }
+            return file_response(path, &name).await;
+        }
+    };
     if !row.is_private {
         return Err(not_found("File not found"));
     }
@@ -218,6 +249,110 @@ async fn serve_private(
     let path =
         blob_path_from_url(&ctx, &row.file_url).ok_or_else(|| not_found("File not found"))?;
     file_response(path, &row.file_name).await
+}
+
+
+/// Content dedup hash (Frappe uses MD5; SHA-256 here — the hash only
+/// needs to be stable within one doktype database).
+fn content_hash(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_image_bytes(bytes: &[u8]) -> bool {
+    (bytes.len() >= 8 && &bytes[..8] == b"\x89PNG\r\n\x1a\n")
+        || (bytes.len() >= 3 && &bytes[..3] == b"\xff\xd8\xff")
+        || (bytes.len() >= 6 && (&bytes[..6] == b"GIF87a" || &bytes[..6] == b"GIF89a"))
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+fn make_thumbnail_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let thumb = img.thumbnail(300, 300);
+    let mut buf = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut buf);
+    thumb.write_to(&mut cursor, image::ImageFormat::Png).ok()?;
+    Some(buf)
+}
+
+async fn generate_thumbnail(
+    dir: &FsPath,
+    stored: &str,
+    bytes: &[u8],
+    is_private: bool,
+) -> Option<String> {
+    if !is_image_bytes(bytes) {
+        return None;
+    }
+    let owned = bytes.to_vec();
+    let png = tokio::task::spawn_blocking(move || make_thumbnail_png(&owned))
+        .await
+        .ok()
+        .flatten()?;
+    let stem = stored.rsplit_once('.').map(|(s, _)| s).unwrap_or(stored);
+    let tname = format!("{stem}_small.png");
+    tokio::fs::write(dir.join(&tname), png).await.ok()?;
+    Some(if is_private {
+        format!("/private/files/{tname}")
+    } else {
+        format!("/files/{tname}")
+    })
+}
+
+/// Frappe `validate_duplicate_entry`: reuse an existing blob with the
+/// same content hash (same privacy class; scoped to the same attachment
+/// target when attached) instead of storing a second copy.
+async fn find_duplicate(
+    ctx: &AppContext,
+    db: &TursoDb,
+    registry: &DocTypeRegistry,
+    hash: &str,
+    is_private: bool,
+    attached_doctype: &str,
+    attached_name: &str,
+) -> Option<(String, Option<String>)> {
+    if !registry.contains("File") {
+        return None;
+    }
+    let admin = UserContext {
+        email: "Administrator".to_string(),
+        roles: Vec::new(),
+        is_admin: true,
+    };
+    let mut filters = vec![
+        json!(["content_hash", "=", hash]),
+        json!(["is_private", "=", if is_private { 1 } else { 0 }]),
+    ];
+    if !attached_doctype.is_empty() && !attached_name.is_empty() {
+        filters.push(json!(["attached_to_doctype", "=", attached_doctype]));
+        filters.push(json!(["attached_to_name", "=", attached_name]));
+    }
+    let options = document_service::ListOptions {
+        fields: vec!["file_url".to_string(), "thumbnail_url".to_string()],
+        filters: serde_json::Value::Array(filters),
+        limit: 5,
+        ..Default::default()
+    };
+    let (rows, _) = document_service::list(db.connection(), registry, "File", &admin, &options)
+        .await
+        .ok()?;
+    for row in &rows {
+        let Some(url) = row.get("file_url").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let Some(path) = blob_path_from_url(ctx, url) else {
+            continue;
+        };
+        if tokio::fs::metadata(&path).await.is_ok() {
+            let thumb = row
+                .get("thumbnail_url")
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            return Some((url.to_string(), thumb));
+        }
+    }
+    None
 }
 
 struct ParsedUpload {
@@ -262,35 +397,57 @@ async fn upload(
         .map_err(|_| forbidden("Not permitted to attach files to this document"))?;
     }
 
-    let ext = extension(&parsed.display_name);
-    let stored = format!("{}.{}", Uuid::new_v4().simple(), ext);
-    let dir = if parsed.is_private {
-        private_dir(&ctx)
+    let hash = content_hash(&parsed.bytes);
+    let duplicate = find_duplicate(
+        &ctx,
+        &db,
+        &registry,
+        &hash,
+        parsed.is_private,
+        &parsed.attached_to_doctype,
+        &parsed.attached_to_name,
+    )
+    .await;
+    let mut wrote_path: Option<PathBuf> = None;
+    let (file_url, thumbnail_url) = if let Some((url, thumb)) = duplicate {
+        (url, thumb)
     } else {
-        public_dir(&ctx)
-    };
-    tokio::fs::create_dir_all(&dir)
-        .await
-        .map_err(|err| Error::Message(format!("create files dir: {err}")))?;
-    let path = dir.join(&stored);
-    tokio::fs::write(&path, &parsed.bytes)
-        .await
-        .map_err(|err| Error::Message(format!("write uploaded file: {err}")))?;
-
-    let file_url = if parsed.is_private {
-        format!("/private/files/{stored}")
-    } else {
-        format!("/files/{stored}")
+        let ext = extension(&parsed.display_name);
+        let stored = format!("{}.{}", Uuid::new_v4().simple(), ext);
+        let dir = if parsed.is_private {
+            private_dir(&ctx)
+        } else {
+            public_dir(&ctx)
+        };
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|err| Error::Message(format!("create files dir: {err}")))?;
+        let path = dir.join(&stored);
+        tokio::fs::write(&path, &parsed.bytes)
+            .await
+            .map_err(|err| Error::Message(format!("write uploaded file: {err}")))?;
+        wrote_path = Some(path.clone());
+        let thumb = generate_thumbnail(&dir, &stored, &parsed.bytes, parsed.is_private).await;
+        let url = if parsed.is_private {
+            format!("/private/files/{stored}")
+        } else {
+            format!("/files/{stored}")
+        };
+        (url, thumb)
     };
 
     let mut doc = Document::new();
     doc.set("file_name", json!(parsed.display_name));
-    doc.set("file_url", json!(file_url));
+    doc.set("file_url", json!(file_url.clone()));
     doc.set("file_size", json!(parsed.bytes.len() as i64));
     doc.set("is_private", json!(if parsed.is_private { 1 } else { 0 }));
+    doc.set("content_hash", json!(hash));
+    if let Some(thumb) = &thumbnail_url {
+        doc.set("thumbnail_url", json!(thumb));
+    }
     doc.set(
         "file_type",
-        json!(mime_guess::from_path(&path)
+        json!(mime_guess::from_path(&parsed.display_name)
             .first_or_octet_stream()
             .to_string()),
     );
@@ -305,7 +462,9 @@ async fn upload(
         match document_service::create(&ctx, db.connection(), &registry, "File", doc, &user).await {
             Ok(created) => created,
             Err(err) => {
-                let _ = tokio::fs::remove_file(&path).await;
+                if let Some(written) = &wrote_path {
+                    let _ = tokio::fs::remove_file(written).await;
+                }
                 return Err(engine_error(err));
             }
         };
@@ -323,6 +482,12 @@ pub async fn store_private_file(
 ) -> Result<String> {
     let db = shared::turso_db(ctx)?;
     let registry = shared::registry(ctx)?;
+    let hash = content_hash(bytes);
+    if let Some((url, _)) =
+        find_duplicate(ctx, &db, &registry, &hash, true, "", "").await
+    {
+        return Ok(url);
+    }
     let stored = format!("{}.{}", Uuid::new_v4().simple(), extension(display_name));
     let dir = private_dir(ctx);
     tokio::fs::create_dir_all(&dir)
@@ -339,6 +504,10 @@ pub async fn store_private_file(
     doc.set("file_url", json!(file_url));
     doc.set("file_size", json!(bytes.len() as i64));
     doc.set("is_private", json!(1));
+    doc.set("content_hash", json!(hash));
+    if let Some(thumb) = generate_thumbnail(&dir, &stored, bytes, true).await {
+        doc.set("thumbnail_url", json!(thumb));
+    }
     doc.set(
         "file_type",
         json!(mime_guess::from_path(display_name)
