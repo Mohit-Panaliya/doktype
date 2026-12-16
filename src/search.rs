@@ -58,6 +58,12 @@ pub async fn global(
         if !search_fields.iter().any(|f| f == &title) {
             search_fields.push(title.clone());
         }
+        for raw in dt.search_fields.split(',') {
+            let f = raw.trim();
+            if !f.is_empty() && !search_fields.iter().any(|x| x == f) {
+                search_fields.push(f.to_string());
+            }
+        }
         // `name` itself is searchable only with show_name_in_global_search
         // (Frappe default off); the title field above still searches.
         if dt.show_name_in_global_search && !search_fields.iter().any(|f| f == "name") {

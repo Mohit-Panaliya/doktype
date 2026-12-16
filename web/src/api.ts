@@ -20,6 +20,9 @@ export interface DocField {
   hidden?: Flag
   depends_on?: string
   mandatory_depends_on?: string
+  allow_bulk_edit?: Flag
+  in_filter?: Flag
+  bold?: Flag
   read_only_depends_on?: string
   fetch_from?: string
   fetch_if_empty?: Flag

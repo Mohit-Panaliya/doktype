@@ -1280,7 +1280,12 @@ watch(
                     </div>
 
                     <div v-else :class="['min-w-0', spanClass(col.span === 12 ? 6 : col.span)]">
-                      <label class="mb-1 flex items-center gap-1 text-xs font-medium text-ink-gray-5">
+                      <label
+                        :class="[
+                          'mb-1 flex items-center gap-1 text-xs',
+                          flag(f.bold) ? 'font-semibold text-ink-gray-8' : 'font-medium text-ink-gray-5',
+                        ]"
+                      >
                         <span class="truncate">{{ f.label || f.fieldname }}</span>
                         <span v-if="isReqd(f)" class="text-ink-red-7">*</span>
                         <span v-if="f.fieldtype === 'Link' && f.options" class="ml-auto shrink-0 text-xs font-normal text-ink-gray-4">→ {{ f.options }}</span>

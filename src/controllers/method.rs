@@ -1086,7 +1086,15 @@ async fn call(
             let selected_format = args
                 .str("print_format")
                 .or_else(|| args.str("format"))
-                .map(str::to_string);
+                .map(str::to_string)
+                .or_else(|| {
+                    let dpf = dt.default_print_format.trim();
+                    if dpf.is_empty() {
+                        None
+                    } else {
+                        Some(dpf.to_string())
+                    }
+                });
 
             let mut pairs: Vec<(String, String)> = Vec::new();
             let mut rows: Vec<(String, String)> = vec![

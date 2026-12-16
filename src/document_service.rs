@@ -539,6 +539,11 @@ async fn update_in_tx(
             continue;
         }
         let Some(field) = dt.field(key) else { continue };
+        // Read-only fields keep their stored value on update (Frappe
+        // excludes them from the save; changes are silently ignored).
+        if field.read_only {
+            continue;
+        }
         // A doc share grants full write at permlevel 0 only.
         let allowed = if role_write {
             permissions::can_write_field(dt, user, Some(&owner), field)
@@ -737,7 +742,7 @@ async fn save_single_in_tx(
         if is_standard_property(key) {
             continue;
         }
-        if dt.field(key).is_some() {
+        if dt.field(key).map(|f| !f.read_only).unwrap_or(false) {
             if is_empty_value(value) {
                 data.remove(key);
             } else {
@@ -2386,16 +2391,33 @@ async fn validate_and_coerce(
         let target_dt_name = data
             .get("attached_to_doctype")
             .and_then(Json::as_str)
-            .unwrap_or("");
+            .unwrap_or_default()
+            .to_string();
         let target_name = data
             .get("attached_to_name")
             .and_then(Json::as_str)
-            .unwrap_or("");
+            .unwrap_or_default()
+            .to_string();
         if !target_dt_name.is_empty() && !target_name.is_empty() {
-            if let Some(target_dt) = registry.get(target_dt_name) {
+            if let Some(target_dt) = registry.get(&target_dt_name) {
+                // `make_attachments_public` on the target DocType forces
+                // new attachments to be public (Frappe File privacy).
+                let public_flag = target_dt
+                    .extra
+                    .get("make_attachments_public")
+                    .and_then(|v| v.as_bool().or_else(|| v.as_i64().map(|n| n != 0)))
+                    .unwrap_or(false);
+                if public_flag {
+                    data.insert("is_private".to_string(), json!(0));
+                }
                 if target_dt.max_attachments > 0 {
-                    let count =
-                        count_attachments(tx, target_dt_name, target_name, current_name).await?;
+                    let count = count_attachments(
+                        tx,
+                        &target_dt_name,
+                        &target_name,
+                        current_name,
+                    )
+                    .await?;
                     if count >= target_dt.max_attachments {
                         return Err(EngineError::Validation(format!(
                             "Maximum attachments allowed to {} {} is {}",

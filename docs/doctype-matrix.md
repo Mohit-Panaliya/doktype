@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 29 ✅ · 32 🟡** · **DocField properties 30 ✅ · 26 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 30 ✅ · 31 🟡** · **DocField properties 33 ✅ · 23 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -59,8 +59,8 @@ the last row.
 | `allow_events_in_timeline` | 🟡 | Typed; timeline filtering not enforced |
 | `allow_auto_repeat` | 🟡 | Typed only — no recurrence engine (see exact matrix) |
 | `title_field` | ✅ | Link display + list titles |
-| `search_fields` | ✅ | Feeds global search |
-| `default_print_format` | ✅ | Default for the PDF path |
+| `search_fields` | ✅ | Feeds global search (honored in the search field list) |
+| `default_print_format` | ✅ | Fallback format in `download_pdf` when no format is requested (verified via disabled-default probe) |
 | `sort_field` / `sort_order` | ✅ | Validated (`asc`/`desc`); default list ordering |
 | `field_order` | ✅ | Applied at meta load/save: fields reordered per list, unlisted fields keep relative order |
 | `document_type` | 🟡 | Extra-preserved (module-section classification) |
@@ -87,13 +87,13 @@ the last row.
 | `states` (Table → DocType State) | 🟡 | Extra-preserved; workflows use the Workflow doctype instead |
 | `show_title_field_in_link` | 🟡 | Typed; Desk link rendering is title-first regardless |
 | `translated_doctype`, `link_display_mode`, `show_image_in_link` | 🟡 | Extra-preserved |
-| `make_attachments_public`, `protect_attached_files` | 🟡 | Extra-preserved (file privacy is enforced via the File doctype, not these flags) |
+| `make_attachments_public`, `protect_attached_files` | 🟡 | `make_attachments_public` enforced on File saves (forces `is_private=0`); `protect_attached_files` serving enforcement pending (private-file owner/link checks already apply) |
 | `enable_upload_first_workflow` | 🟡 | Extra-preserved |
 | `queue_in_background` | 🟡 | Extra-preserved (save/submit always run inline paths) |
-| `default_view`, `force_re_route_to_default_view` | 🟡 | Extra-preserved (no kanban/calendar views to default to) |
-| `is_calendar_and_gantt` | 🟡 | Typed only (see exact matrix: views ❌) |
+| `default_view`, `force_re_route_to_default_view` | 🟡 | `default_view` applied by the Desk (initial List/Kanban/Calendar/Gantt/Tree when no `?view=`); `force_re_route_to_default_view` preserved only |
+| `is_calendar_and_gantt` | 🟡 | Typed; native Desk always offers Calendar/Gantt views (flag not used as a gate) |
 | `row_format`, `grid_page_length`, `rows_threshold_for_grid_search` | 🟡 | Extra-preserved |
-| `allow_bulk_edit` (DocType-level) | 🟡 | Extra-preserved; bulk edit itself exists (`bulk_update`) |
+| `allow_bulk_edit` (DocType-level) | ✅ | Extra-preserved + Desk-enforced: bulk bar hidden when off (field-level options also filtered) |
 | Layout fields (`sb*`, `cb*`, `*_section`, `*_tab`, `form_builder`) | — | Form layout of the DocType form itself, not properties |
 
 ## DocField properties
@@ -106,7 +106,7 @@ the last row.
 | `reqd` | ✅ | Mandatory enforced on create/update |
 | `precision` | ✅ | Typed + enforced: Float/Currency/Percent values rounded to `precision` digits on save (Currency defaults to 2 when unset); Desk/list formatting uses it too |
 | `length` | ✅ | Enforced on save (create/update/fetch): string values longer than the declared length are rejected (storage stays TEXT; no VARCHAR(n) DDL) |
-| `search_index` | 🟡 | Typed; no explicit index management parity |
+| `search_index` | 🟡 | Typed; indexes are created at table sync for `search_index`/Link/standard-filter/unique fields (index drops for removed fields not managed) |
 | `in_list_view` | ✅ | Desk list columns |
 | `in_standard_filter` | ✅ | Desk filter bar |
 | `in_global_search` | ✅ | Global search scope |
@@ -114,7 +114,7 @@ the last row.
 | `allow_in_quick_entry` | 🟡 | Typed; quick-entry behavior partial |
 | `bold` | 🟡 | Typed; Desk form styling only |
 | `translatable` | 🟡 | Extra-preserved (no translation system) |
-| `collapsible` | 🟡 | Typed; section-collapse rendering in Desk |
+| `collapsible` | ✅ | Typed + Desk section-collapse rendering (manual toggle + `collapsible_depends_on` initial state) |
 | `collapsible_depends_on` | ✅ | Extra-preserved + Desk-evaluated: collapsible section starts collapsed while the expression is false |
 | `options` | ✅ | Select enums, Link targets, Table child type |
 | `default` | ✅ | Applied on create |
@@ -124,10 +124,10 @@ the last row.
 | `mandatory_depends_on` | ✅ | Typed; Desk form treats the field as mandatory when the expression is true and blocks save. Server stays reqd-only — Frappe parity (`_get_missing_mandatory_fields` checks `reqd == 1` only) |
 | `read_only_depends_on` | ✅ | Extra-preserved + Desk-evaluated: field renders read-only in the form while the expression is true |
 | `hidden` | ✅ | Typed; excluded from API/Desk rendering |
-| `read_only` | ✅ | Write-rejected on update |
+| `read_only` | ✅ | Changes ignored on update (stored value kept); settable on create |
 | `unique` | ✅ | DB unique enforcement on create/update |
 | `set_only_once` | ✅ | Change rejected after first set |
-| `allow_bulk_edit` (field-level) | 🟡 | Extra-preserved (`bulk_update` itself exists) |
+| `allow_bulk_edit` (field-level) | ✅ | Extra-preserved + Desk-enforced: bulk-edit field options exclude fields with the flag off (`bulk_update` itself exists) |
 | `permlevel` | ✅ | Field-level permissions enforced (masking/write rules) |
 | `ignore_user_permissions` | ✅ | Typed + enforced: field is exempt from user-permission restriction groups in list filtering and write checks |
 | `allow_on_submit` | ✅ | Enforced by docstatus lifecycle |
@@ -138,7 +138,7 @@ the last row.
 | `no_copy` | ✅ | Skipped on duplicate |
 | `print_hide`, `print_hide_if_no_value`, `print_width`, `width` | 🟡 | `print_hide`/`print_hide_if_no_value` enforced in `download_pdf`; `print_width`/`width` remain layout hints (Typst templates control print layout) |
 | `columns` | 🟡 | Typed; form column layout in Desk |
-| `description` | 🟡 | Typed help text (Desk tooltip/help) |
+| `description` | 🟡 | Typed; used as Desk placeholder fallback (no help popup) |
 | `oldfieldname`, `oldfieldtype` | ✅ | `oldfieldname` renames execute at table sync (data preserved, type drift queued for backfill); column retention matches Frappe sync (indexes dropped for deleted fields, columns not dropped) |
 | `alignment`, `hide_days`, `hide_seconds`, `hide_border` | 🟡 | Extra-preserved (Duration/display cosmetics) |
 | `non_negative` | ✅ | Coercion rejects negatives |
@@ -150,7 +150,7 @@ the last row.
 | `link_filters` | ✅ | Typed (JSON); honored by `search_link` server-side and by the Desk link widget's search dropdown (static filters; `eval:` expressions not evaluated) |
 | `not_nullable` | 🟡 | Extra-preserved (`reqd` is the enforced NOT NULL analog) |
 | `show_on_timeline` | 🟡 | Extra-preserved |
-| `placeholder` | 🟡 | Typed; Desk input placeholder |
+| `placeholder` | ✅ | Typed; Desk input placeholder (with `description` as fallback) |
 | `make_attachment_public` | 🟡 | Extra-preserved |
 | `sticky` | 🟡 | Extra-preserved |
 | `mask` (field-level) | ✅ | Typed; value masked for readers without Mask access at the field's permlevel (`mask_field_value` patterns: Phone/Email/Date/Time/default) |

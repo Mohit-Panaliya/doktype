@@ -434,7 +434,13 @@ function filtersFor(q: string): unknown {
 
 const filterFields = computed(() =>
   (docType.value?.fields ?? [])
-    .filter((f) => !isLayoutField(f) && !isTableField(f) && !flag(f.hidden))
+    .filter(
+      (f) =>
+        !isLayoutField(f) &&
+        !isTableField(f) &&
+        !flag(f.hidden) &&
+        (flag(f.in_standard_filter) || flag(f.in_filter)),
+    )
     .slice(0, 40),
 )
 
@@ -658,6 +664,8 @@ const bulkFields = computed<DocField[]>(() =>
       !isTableField(f) &&
       !flag(f.hidden) &&
       !flag(f.read_only) &&
+      f.allow_bulk_edit !== 0 &&
+      f.allow_bulk_edit !== false &&
       f.fieldname !== 'name',
   ),
 )
