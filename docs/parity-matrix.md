@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **76 ✅ done · 10 🟡 partial · 39 ❌ missing** (125 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **78 ✅ done · 10 🟡 partial · 37 ❌ missing** (125 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -139,8 +139,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | --- | --- | --- |
 | Notification rules (event triggers, condition, channels) | ✅ | New/Save/Value Change/Submit/Cancel with QuickJS conditions; Email + System Notification channels (Notification Log), recipient resolution incl. by-role/document-field, Email Template rendering |
 | Webhooks (outbound on doc events) | ✅ | Webhook doctype seeded; JSON/form bodies, custom headers, HMAC signature, fire-and-forget delivery |
-| Email templates | ❌ | queue/outbox/flush exist; no template rendering |
-| Email accounts (sender selection rules) | ❌ | single mailer/outbox path |
+| Email templates | ✅ | Email Template doctype seeded; subject/response/response_html rendered (notifications + `doktype.email.render_template`), HTML part in queue sends |
+| Email accounts (sender selection rules) | ✅ | Email Account doctype seeded; send-time resolution (explicit pin → sender match → default_outgoing → first enabled) with real SMTP (lettre, TLS/SSL/auth); file outbox fallback when no account qualifies |
 | Mail-to-doc (`email_append_to`, subject/sender derivation) | ❌ | no inbound-mail ingestion |
 | Print pipeline: HTML print formats | ❌ | Typst-only today (decision pending: HTML support vs documented difference) |
 | Letter Head | ❌ | Print Format templates can embed static letterheads manually |
