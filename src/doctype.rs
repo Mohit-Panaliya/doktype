@@ -2179,6 +2179,62 @@ pub fn seed_doctypes() -> Vec<DocType> {
     dashboard_chart.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
 
+
+    let mut web_form = DocType::new("Web Form", "Core");
+    web_form.fields = vec![
+        field("title", "Data", "Title"),
+        field("route", "Data", "Route"),
+        field("doc_type", "Link", "DocType"),
+        field("module", "Link", "Module"),
+        field("is_standard", "Check", "Is Standard"),
+        field("published", "Check", "Published"),
+        field("login_required", "Check", "Login Required"),
+        field("allow_edit", "Check", "Allow Edit"),
+        field("allow_multiple", "Check", "Allow Multiple"),
+        field("introduction_text", "Text", "Introduction"),
+        field("web_form_fields", "Table", "Fields"),
+        field("button_label", "Data", "Button Label"),
+        field("success_message", "Text", "Success Message"),
+        field("success_url", "Data", "Success URL"),
+        field("apply_document_permissions", "Check", "Apply Document Permissions"),
+        field("anonymous", "Check", "Anonymous"),
+    ];
+    web_form.fields[0].reqd = true;
+    web_form.fields[0].unique = true;
+    web_form.fields[0].in_list_view = true;
+    web_form.fields[2].options = "DocType".into();
+    web_form.fields[2].reqd = true;
+    web_form.fields[3].options = "Module Def".into();
+    web_form.fields[5].default = Some(json!(1));
+    web_form.fields[10].options = "Web Form Field".into();
+    web_form.fields[11].default = Some(json!("Submit"));
+    web_form.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut web_form_field = DocType::new("Web Form Field", "Core");
+    web_form_field.istable = true;
+    web_form_field.fields = vec![
+        field("fieldname", "Data", "Fieldname"),
+        field("label", "Data", "Label"),
+        field("fieldtype", "Select", "Fieldtype"),
+        field("reqd", "Check", "Mandatory"),
+        field("read_only", "Check", "Read Only"),
+        field("hidden", "Check", "Hidden"),
+        field("options", "Text", "Options"),
+        field("default", "Data", "Default"),
+        field("description", "Text", "Description"),
+        field("placeholder", "Data", "Placeholder"),
+        field("depends_on", "Code", "Depends On"),
+        field("mandatory_depends_on", "Code", "Mandatory Depends On"),
+        field("read_only_depends_on", "Code", "Read Only Depends On"),
+        field("precision", "Data", "Precision"),
+        field("max_length", "Int", "Max Length"),
+    ];
+    web_form_field.fields[0].reqd = true;
+    web_form_field.fields[2].options = "Data\nText\nSmall Text\nLong Text\nText Editor\nMarkdown Editor\nHTML Editor\nCode\nInt\nFloat\nCurrency\nPercent\nRating\nCheck\nDate\nDatetime\nTime\nSelect\nAutocomplete\nLink\nDynamic Link\nTable\nAttach\nAttach Image\nImage\nFile\nPassword\nJSON\nBarcode\nPhone\nColor\nDuration\nSection Break\nColumn Break".into();
+    web_form_field.fields[2].default = Some(json!("Data"));
+    web_form_field.permissions = vec![read_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -2222,5 +2278,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         workspace_shortcut,
         number_card,
         dashboard_chart,
+        web_form,
+        web_form_field,
     ]
 }

@@ -9,3 +9,4 @@ pub mod method;
 pub mod app_bundle;
 pub mod openapi;
 pub mod resource;
+pub mod webform;

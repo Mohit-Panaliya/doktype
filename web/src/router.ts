@@ -9,6 +9,13 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true },
   },
   {
+    path: '/webform/:name',
+    name: 'webform-public',
+    component: () => import('./pages/WebFormPage.vue'),
+    meta: { public: true },
+    props: true,
+  },
+  {
     path: '/',
     component: () => import('./pages/ShellLayout.vue'),
     children: [

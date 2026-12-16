@@ -79,6 +79,7 @@ impl Hooks for App {
             .add_route(controllers::feature_flags::routes())
             .add_route(controllers::files::upload_routes())
             .add_route(controllers::files::routes())
+            .add_route(controllers::webform::routes())
             // The Desk bundle lives at /admin and calls the API under its base.
             .add_route(controllers::auth::admin_routes())
             .add_route(controllers::doctype::admin_routes())
@@ -89,6 +90,7 @@ impl Hooks for App {
             .add_route(controllers::app_bundle::admin_routes())
             .add_route(controllers::mcp::admin_routes())
             .add_route(controllers::feature_flags::admin_routes())
+            .add_route(controllers::webform::admin_routes())
             .add_route(controllers::files::admin_upload_routes())
             .add_route(crate::realtime::admin_routes())
             .add_route(crate::admin::routes())
