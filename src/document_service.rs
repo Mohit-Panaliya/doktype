@@ -2456,6 +2456,18 @@ async fn validate_and_coerce(
         if !field.reqd || options.ignore_mandatory {
             continue;
         }
+        // Script Reports carry no SQL query (their `script` method runs
+        // instead); the seed marks `query` mandatory for Query Reports.
+        if dt.name == "Report"
+            && field.fieldname == "query"
+            && data
+                .get("report_type")
+                .and_then(Json::as_str)
+                .map(|t| t.eq_ignore_ascii_case("Script Report"))
+                .unwrap_or(false)
+        {
+            continue;
+        }
         let missing = data
             .get(&field.fieldname)
             .map(is_empty_value)

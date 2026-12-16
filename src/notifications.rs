@@ -356,7 +356,7 @@ async fn handle_notification(
                 "for_user": recipient,
                 "from_user": actor,
             }));
-            if let Err(err) = crate::document_service::create_no_hooks(
+            match crate::document_service::create_no_hooks(
                 Some(ctx),
                 db,
                 registry,
@@ -366,7 +366,21 @@ async fn handle_notification(
             )
             .await
             {
-                tracing::warn!(error = %err, "notification log create failed");
+                Ok(_) => {
+                    crate::realtime::publish_to_user(
+                        ctx,
+                        recipient,
+                        json!({
+                            "event": "notification",
+                            "title": subject,
+                            "document_type": doctype,
+                            "document_name": docname,
+                        }),
+                    );
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "notification log create failed");
+                }
             }
         }
     }

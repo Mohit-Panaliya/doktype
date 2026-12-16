@@ -1811,6 +1811,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("report_type", "Data", "Report Type"),
         field("query", "Text", "Query"),
         field("disabled", "Check", "Disabled"),
+        field("script", "Data", "Script Method"),
     ];
     report.fields[0].reqd = true;
     report.fields[0].unique = true;

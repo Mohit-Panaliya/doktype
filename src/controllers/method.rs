@@ -1619,9 +1619,11 @@ async fn call(
                 )));
             }
             let kind = report.get_str("report_type").unwrap_or("Query Report");
-            if !kind.eq_ignore_ascii_case("Query Report") {
+            if !kind.eq_ignore_ascii_case("Query Report")
+                && !kind.eq_ignore_ascii_case("Script Report")
+            {
                 return Err(Error::BadRequest(format!(
-                    "Report type '{kind}' is not supported; use a Query Report"
+                    "Report type '{kind}' is not supported; use a Query Report or Script Report"
                 )));
             }
             // Frappe query_report.run: the caller needs the `report` DocPerm
@@ -1634,6 +1636,93 @@ async fn call(
                 document_service::meta(&registry, &ref_doctype).map_err(engine_error)?;
             permissions::check(&ref_dt, &user, Action::Report, 0, None)
                 .map_err(|msg| engine_error(EngineError::Permission(msg)))?;
+            // Script Reports: a Server Script API method returns
+            // {columns, result} (or [columns, rows]); filters pass through.
+            if kind.eq_ignore_ascii_case("Script Report") {
+                let script_name = report
+                    .get_str("script")
+                    .unwrap_or("")
+                    .trim()
+                    .trim_start_matches("script.")
+                    .trim()
+                    .to_string();
+                if script_name.is_empty() {
+                    return Err(Error::BadRequest(format!(
+                        "Script Report {report_name} has no script method"
+                    )));
+                }
+                let filters = args.json("filters").unwrap_or(JsonValue::Null);
+                let out = crate::scripts::run_method(
+                    &ctx,
+                    &script_name,
+                    json!({ "filters": filters }),
+                )
+                .map_err(engine_error)?;
+                let (columns_raw, rows_raw) = match &out {
+                    JsonValue::Object(map) => (
+                        map.get("columns").cloned().unwrap_or(JsonValue::Null),
+                        map.get("result")
+                            .or_else(|| map.get("data"))
+                            .cloned()
+                            .unwrap_or(JsonValue::Null),
+                    ),
+                    JsonValue::Array(pair) if pair.len() == 2 => {
+                        (pair[0].clone(), pair[1].clone())
+                    }
+                    _ => {
+                        return Err(Error::BadRequest(
+                            "Script Report must return {columns, result}".to_string(),
+                        ))
+                    }
+                };
+                let columns_arr = columns_raw.as_array().cloned().unwrap_or_default();
+                let fieldnames: Vec<String> = columns_arr
+                    .iter()
+                    .map(|c| match c {
+                        JsonValue::String(s) => s.clone(),
+                        JsonValue::Object(o) => o
+                            .get("fieldname")
+                            .and_then(JsonValue::as_str)
+                            .unwrap_or("")
+                            .to_string(),
+                        _ => String::new(),
+                    })
+                    .collect();
+                let columns_meta: Vec<JsonValue> = columns_arr
+                    .iter()
+                    .zip(fieldnames.iter())
+                    .filter(|(_, f)| !f.is_empty())
+                    .map(|(c, f)| match c {
+                        JsonValue::Object(_) => c.clone(),
+                        _ => json!({"fieldname": f, "label": f, "fieldtype": "Data"}),
+                    })
+                    .collect();
+                let rows_arr = rows_raw.as_array().cloned().unwrap_or_default();
+                let result: Vec<JsonValue> = rows_arr
+                    .iter()
+                    .map(|row| match row {
+                        JsonValue::Object(_) => row.clone(),
+                        JsonValue::Array(cells) => {
+                            let mut obj = Map::new();
+                            for (i, fname) in fieldnames.iter().enumerate() {
+                                if !fname.is_empty() {
+                                    obj.insert(
+                                        fname.clone(),
+                                        cells.get(i).cloned().unwrap_or(JsonValue::Null),
+                                    );
+                                }
+                            }
+                            JsonValue::Object(obj)
+                        }
+                        _ => JsonValue::Object(Map::new()),
+                    })
+                    .collect();
+                return message(json!({
+                    "columns": columns_meta,
+                    "result": result,
+                    "report_name": report_name,
+                }));
+            }
             let query = report
                 .get_str("query")
                 .unwrap_or("")
@@ -2130,6 +2219,37 @@ async fn call(
                 .await
                 .map_err(engine_error)?;
             message(result)
+        }
+
+        "doktype.realtime.publish" => {
+            let _user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let event = args.str("event").unwrap_or("progress").trim().to_string();
+            if event.is_empty()
+                || event == "doc_update"
+                || event == "notification"
+                || !event
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return Err(Error::BadRequest(
+                    "Invalid realtime event name (doc_update/notification are reserved)".into(),
+                ));
+            }
+            let mut payload = json!({
+                "event": event,
+                "message": args.str("message").unwrap_or(""),
+            });
+            if let Some(d) = args.str("doctype").filter(|s| !s.is_empty()) {
+                payload["doctype"] = json!(d);
+            }
+            if let Some(n) = args.str("name").filter(|s| !s.is_empty()) {
+                payload["name"] = json!(n);
+            }
+            if let Some(p) = args.json("progress") {
+                payload["progress"] = p;
+            }
+            crate::realtime::publish_custom(&ctx, payload);
+            message(json!({ "published": true }))
         }
 
         "doktype.email.render_template" => {
