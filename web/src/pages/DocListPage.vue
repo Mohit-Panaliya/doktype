@@ -57,6 +57,8 @@ const ganttStartField = ref('')
 const ganttEndField = ref('')
 const treeParentField = ref('')
 const treeCollapsed = ref<Record<string, boolean>>({})
+const groupField = ref('')
+const groupRows = ref<Doc[]>([])
 
 const doctypeParam = computed(() => props.doctype)
 
@@ -166,6 +168,74 @@ watch(viewMode, () => {
   page.value = 0
   void load()
 })
+
+const groupFieldOptions = computed(() =>
+  (docType.value?.fields ?? [])
+    .filter((f) => f.fieldtype === 'Select')
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname })),
+)
+
+const grouping = computed(
+  () =>
+    viewMode.value === 'list' &&
+    groupField.value !== '' &&
+    groupFieldOptions.value.some((o) => o.value === groupField.value),
+)
+
+const groupCounts = computed(() => {
+  if (!grouping.value) return []
+  const f = (docType.value?.fields ?? []).find((x) => x.fieldname === groupField.value)
+  const values = (f?.options ?? '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const counts = new Map<string, number>()
+  for (const r of groupRows.value) {
+    const v = String(r[groupField.value] ?? '')
+    counts.set(v, (counts.get(v) ?? 0) + 1)
+  }
+  const out = values.map((v) => ({ value: v, label: v, count: counts.get(v) ?? 0 }))
+  for (const [v, count] of counts) {
+    if (!values.includes(v)) out.push({ value: v, label: v || '(empty)', count })
+  }
+  return out
+})
+
+const activeGroupValue = computed(() => {
+  const hit = activeFilters.value.find((x) => x[0] === groupField.value)
+  return hit ? String(hit[2] ?? '') : ''
+})
+
+function toggleGroupFilter(value: string) {
+  const f = groupField.value
+  const wasActive = activeGroupValue.value === value
+  activeFilters.value = activeFilters.value.filter((x) => x[0] !== f)
+  if (!wasActive) {
+    activeFilters.value = [...activeFilters.value, [f, '=', value]]
+  }
+  page.value = 0
+  void load()
+}
+
+watch(groupField, () => {
+  page.value = 0
+  void load()
+})
+
+function expandAllTree() {
+  treeCollapsed.value = {}
+}
+
+function collapseAllTree() {
+  const pf = treeParent.value
+  if (!pf) return
+  const next: Record<string, boolean> = {}
+  for (const r of rows.value) {
+    const parent = r[pf] ? String(r[pf]) : ''
+    if (parent) next[parent] = true
+  }
+  treeCollapsed.value = next
+}
 
 const calFieldOptions = computed(() => {
   const dates = (docType.value?.fields ?? [])
@@ -578,6 +648,20 @@ async function load() {
     })
     rows.value = data
     selected.value = {}
+    if (grouping.value) {
+      try {
+        groupRows.value = await listDocs(name, {
+          limit_start: 0,
+          limit_page_length: 500,
+          order_by: 'modified desc',
+          filters: filtersFor(query.value.trim()),
+        })
+      } catch {
+        groupRows.value = []
+      }
+    } else {
+      groupRows.value = []
+    }
   } catch (e) {
     const msg = e instanceof ApiError ? e.message : 'Failed to load records'
     error.value = msg
@@ -858,6 +942,11 @@ onMounted(load)
       </div>
       <div class="mb-2 flex flex-wrap items-center gap-2 rounded-6 border border-outline-gray-1 bg-surface-base px-3 py-2">
         <span class="text-sm font-medium text-ink-gray-5">Filters</span>
+        <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
+        <span class="text-sm font-medium text-ink-gray-5">Group by</span>
+        <div class="min-w-[130px]">
+          <Select v-model="groupField" size="sm" :options="groupFieldOptions" placeholder="None" />
+        </div>
         <div class="min-w-[150px]">
           <Select v-model="filterField" size="sm" :options="filterFieldOptions" placeholder="Choose field…" />
         </div>
@@ -892,7 +981,35 @@ onMounted(load)
           <button class="text-ink-gray-5 hover:text-ink-red-7" title="Delete saved filter" @click="removeSaved(sf)">×</button>
         </span>
       </div>
-      <div class="overflow-hidden rounded-8 border border-outline-gray-1 bg-surface-base">
+      <div class="flex items-start gap-3">
+        <div
+          v-if="grouping"
+          class="w-52 shrink-0 rounded-8 border border-outline-gray-1 bg-surface-base px-3 py-2"
+        >
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-gray-6">
+            {{ labelFor(groupField) || groupField }}
+          </div>
+          <div class="mt-2 space-y-1">
+            <button
+              v-for="g in groupCounts"
+              :key="g.value || '__empty'"
+              type="button"
+              :class="[
+                'flex w-full items-center justify-between rounded-6 px-2 py-1 text-left text-sm hover:bg-surface-gray-1',
+                activeGroupValue === g.value
+                  ? 'bg-surface-gray-2 font-medium text-ink-gray-9'
+                  : 'text-ink-gray-8',
+              ]"
+              @click="toggleGroupFilter(g.value)"
+            >
+              <span class="truncate">{{ g.label }}</span>
+              <span class="rounded-full bg-surface-gray-2 px-1.5 py-0.5 text-[11px] tabular-nums text-ink-gray-7">
+                {{ g.count }}
+              </span>
+            </button>
+          </div>
+        </div>
+        <div class="min-w-0 flex-1 overflow-hidden rounded-8 border border-outline-gray-1 bg-surface-base">
         <!-- loading skeleton -->
         <div v-if="loading">
           <div v-for="i in 6" :key="i" class="flex items-center gap-4 border-b border-outline-gray-1 px-4 py-3 last:border-0">
@@ -1067,6 +1184,8 @@ onMounted(load)
               <Select v-model="treeParentField" size="sm" :options="treeParentOptions" :placeholder="treeParent ? (labelFor(treeParent) || treeParent) : 'No self-link field'" />
             </div>
             <span class="text-xs text-ink-gray-5">Click a node to open it</span>
+            <Button theme="gray" variant="subtle" size="sm" label="Expand all" @click="expandAllTree" />
+            <Button theme="gray" variant="subtle" size="sm" label="Collapse all" @click="collapseAllTree" />
           </div>
           <p v-if="!treeParent" class="px-4 py-10 text-center text-sm text-ink-gray-5">
             This DocType has no self-link (parent) field, so it cannot be shown as a tree.
@@ -1156,6 +1275,8 @@ onMounted(load)
             </tr>
           </tbody>
         </table>
+      </div>
+
       </div>
 
       <div v-if="viewMode === 'list'" class="mt-3 flex flex-wrap items-center justify-between gap-2">

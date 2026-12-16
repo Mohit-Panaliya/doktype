@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Badge,
@@ -86,6 +86,18 @@ const userMenu = computed(() => [
 const isDoctypesActive = computed(() => route.path.startsWith('/doctypes'))
 const isReportsActive = computed(() => route.path.startsWith('/reports'))
 const isHomeActive = computed(() => route.path === '/home' || route.path === '/')
+
+// Awesomebar shortcut (Frappe Desk): Ctrl/Cmd+K focuses global search.
+function onGlobalKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    const el = document.querySelector<HTMLInputElement>('#doktype-global-search input')
+    el?.focus()
+    el?.select()
+  }
+}
+onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
 const isDevActive = computed(() => route.path.startsWith('/dev'))
 const isSettingsActive = computed(() => route.path.startsWith('/settings'))
 const devEnabled = computed(() => auth.user?.features?.dev === true)
@@ -233,7 +245,7 @@ onMounted(async () => {
     <div class="flex min-w-0 flex-1 flex-col">
       <!-- Top bar -->
       <header class="sticky top-0 z-40 flex h-12 shrink-0 items-center gap-3 border-b border-outline-gray-1 bg-surface-base px-4">
-        <div class="relative w-full max-w-[420px]">
+        <div id="doktype-global-search" class="relative w-full max-w-[420px]">
           <TextInput
             v-model="doctypeQuery"
             variant="subtle"
