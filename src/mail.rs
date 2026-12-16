@@ -49,6 +49,22 @@ pub async fn enqueue(
     reference: Option<(&str, &str)>,
     send_after: Option<&str>,
 ) -> EngineResult<Json> {
+    enqueue_with_sender(ctx, recipients, None, subject, message, None, reference, send_after).await
+}
+
+/// Enqueue with explicit sender and optional HTML body (Email Account
+/// resolution at send time prefers an account matching `sender`).
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_with_sender(
+    ctx: &AppContext,
+    recipients: &str,
+    sender: Option<&str>,
+    subject: &str,
+    message: &str,
+    message_html: Option<&str>,
+    reference: Option<(&str, &str)>,
+    send_after: Option<&str>,
+) -> EngineResult<Json> {
     if !crate::feature_flags::enabled(ctx, "email").await {
         return Err(EngineError::Validation(
             "Email is disabled (Settings → Feature flags)".into(),
@@ -68,6 +84,12 @@ pub async fn enqueue(
         "send_after",
         due_at(send_after, now).format(DATETIME).to_string(),
     );
+    if let Some(sender) = sender.filter(|s| !s.trim().is_empty()) {
+        doc.set("sender", sender.to_string());
+    }
+    if let Some(html) = message_html.filter(|s| !s.trim().is_empty()) {
+        doc.set("message_html", html.to_string());
+    }
     if let Some((doctype, name)) = reference {
         doc.set("reference_doctype", doctype.to_string());
         doc.set("reference_name", name.to_string());
@@ -161,9 +183,22 @@ async fn send_one(ctx: &AppContext, name: &str) -> EngineResult<String> {
     let recipients = doc.get_str("recipients").unwrap_or("").to_string();
     let subject = doc.get_str("subject").unwrap_or("").to_string();
     let message = doc.get_str("message").unwrap_or("").to_string();
+    let sender = doc.get_str("sender").unwrap_or("").to_string();
+    let message_html = doc.get_str("message_html").map(str::to_string);
 
-    let outcome = write_eml(name, &recipients, &subject, &message, now);
+    let account = resolve_account(&db, &registry, &doc).await;
+    let outcome = match &account {
+        Some(acct) => {
+            send_smtp(acct, &sender, &recipients, &subject, &message, message_html.as_deref()).await
+        }
+        None => write_eml(name, &recipients, &subject, &message, now),
+    };
     let mut patch = Document::new();
+    if let Some(acct) = &account {
+        if let Some(aname) = acct.name() {
+            patch.set("email_account", aname.to_string());
+        }
+    }
     let (status, error) = match outcome {
         Ok(()) => {
             patch.set("status", "Sent");
@@ -206,6 +241,144 @@ async fn send_one(ctx: &AppContext, name: &str) -> EngineResult<String> {
     } else {
         Err(EngineError::Validation(error))
     }
+}
+
+fn acct_flag(doc: &Document, key: &str, default: bool) -> bool {
+    doc.get_i64(key).map(|v| v != 0).unwrap_or(default)
+}
+
+/// Pick the outgoing Email Account for a queue row: explicit pin, then
+/// sender-address match, then the default outgoing account, then the
+/// first enabled account. `None` falls back to the file outbox.
+async fn resolve_account(
+    db: &crate::turso_db::TursoDb,
+    registry: &crate::doctype::DocTypeRegistry,
+    queue_doc: &Document,
+) -> Option<Document> {
+    if !registry.contains("Email Account") {
+        return None;
+    }
+    let user = system_user();
+    let options = document_service::ListOptions {
+        fields: vec!["*".to_string()],
+        limit: 100,
+        ..Default::default()
+    };
+    let (rows, _) =
+        document_service::list(db.connection(), registry, "Email Account", &user, &options)
+            .await
+            .ok()?;
+    let mut enabled: Vec<Document> = Vec::new();
+    for row in rows {
+        let doc = Document::from_value(row);
+        if acct_flag(&doc, "enable_outgoing", false) {
+            enabled.push(doc);
+        }
+    }
+    if enabled.is_empty() {
+        return None;
+    }
+    let explicit = queue_doc.get_str("email_account").unwrap_or("");
+    if !explicit.is_empty() {
+        if let Some(a) = enabled.iter().find(|a| a.name() == Some(explicit)) {
+            return Some(a.clone());
+        }
+    }
+    let sender = queue_doc.get_str("sender").unwrap_or("");
+    if !sender.is_empty() {
+        if let Some(a) = enabled
+            .iter()
+            .find(|a| a.get_str("email_id").map(|e| e.eq_ignore_ascii_case(sender)).unwrap_or(false))
+        {
+            return Some(a.clone());
+        }
+    }
+    if let Some(a) = enabled.iter().find(|a| acct_flag(a, "default_outgoing", false)) {
+        return Some(a.clone());
+    }
+    enabled.into_iter().next()
+}
+
+async fn send_smtp(
+    account: &Document,
+    sender: &str,
+    recipients: &str,
+    subject: &str,
+    message: &str,
+    message_html: Option<&str>,
+) -> Result<(), String> {
+    use lettre::message::MultiPart;
+    use lettre::transport::smtp::authentication::Credentials;
+    use lettre::transport::smtp::client::{Tls, TlsParameters};
+    use lettre::{AsyncSmtpTransport, AsyncTransport, Message};
+
+    let host = account.get_str("smtp_server").unwrap_or("").trim().to_string();
+    if host.is_empty() {
+        return Err("email account has no SMTP server".to_string());
+    }
+    let port: u16 = account
+        .get_str("smtp_port")
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(587);
+    let email_id = account.get_str("email_id").unwrap_or("").to_string();
+    let from_str = if !sender.trim().is_empty() {
+        sender.trim().to_string()
+    } else if !email_id.is_empty() {
+        email_id.clone()
+    } else {
+        std::env::var("DOKTYPE_MAIL_FROM").unwrap_or_else(|_| "doktype@localhost".to_string())
+    };
+    let from: lettre::message::Mailbox = from_str
+        .parse()
+        .map_err(|e| format!("invalid sender {from_str}: {e}"))?;
+
+    let mut builder = Message::builder().from(from.clone()).subject(subject.to_string());
+    for part in recipients.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let addr: lettre::message::Mailbox = part
+            .parse()
+            .map_err(|e| format!("invalid recipient {part}: {e}"))?;
+        builder = builder.to(addr);
+    }
+    let message_obj = if let Some(html) = message_html.filter(|h| !h.trim().is_empty()) {
+        builder
+            .multipart(MultiPart::alternative_plain_html(
+                message.to_string(),
+                html.to_string(),
+            ))
+            .map_err(|e| e.to_string())?
+    } else {
+        builder.body(message.to_string()).map_err(|e| e.to_string())?
+    };
+
+    let login_id = account
+        .get_str("login_id")
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&email_id)
+        .to_string();
+    let password = account.get_str("password").unwrap_or("").to_string();
+
+    let mut transport_builder =
+        AsyncSmtpTransport::<lettre::Tokio1Executor>::builder_dangerous(&host).port(port);
+    if acct_flag(account, "use_ssl", false) {
+        transport_builder = transport_builder.tls(Tls::Wrapper(TlsParameters::new(host.clone()).map_err(|e| e.to_string())?));
+    } else if acct_flag(account, "use_tls", false) {
+        transport_builder = transport_builder.tls(Tls::Required(
+            TlsParameters::new(host.clone()).map_err(|e| e.to_string())?,
+        ));
+    }
+    if !password.is_empty() {
+        transport_builder = transport_builder.credentials(Credentials::new(login_id, password));
+    }
+    let transport = transport_builder.build();
+    transport
+        .send(message_obj)
+        .await
+        .map_err(|e| format!("SMTP {host}:{port}: {e}"))?;
+    Ok(())
 }
 
 fn write_eml(

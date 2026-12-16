@@ -33,6 +33,16 @@ fn admin_user() -> UserContext {
     }
 }
 
+fn acct_html(doc: &Document) -> bool {
+    doc.get_i64("use_html").map(|v| v != 0).unwrap_or(false)
+}
+
+/// Render a `{{doc.path}}` template against a document (public for the
+/// `doktype.email.render_template` method and Desk previews).
+pub fn render_template(template: &str, doc: &Json) -> String {
+    substitute(template, doc)
+}
+
 fn flag_of(map: &Map<String, Json>, key: &str, default: bool) -> bool {
     match map.get(key) {
         Some(Json::Bool(b)) => *b,
@@ -279,6 +289,7 @@ async fn handle_notification(
 
     let mut subject = str_of(obj, "subject");
     let mut message = str_of(obj, "message");
+    let mut message_html: Option<String> = None;
     if want_email {
         let template_name = str_of(obj, "email_template");
         if !template_name.trim().is_empty() {
@@ -292,20 +303,37 @@ async fn handle_notification(
                 if let Some(r) = tpl.get_str("response") {
                     message = r.to_string();
                 }
+                if acct_html(&tpl) {
+                    if let Some(h) = tpl.get_str("response_html") {
+                        message_html = Some(h.to_string());
+                    }
+                }
             }
         }
     }
     let subject = substitute(&subject, doc);
     let message = substitute(&message, doc);
+    let message_html = message_html.map(|h| substitute(&h, doc));
+    let sender_raw = str_of(obj, "sender_email");
+    let sender = if sender_raw.contains('@') {
+        let s = substitute(&sender_raw, doc);
+        if s.contains('@') { Some(s) } else { None }
+    } else if !sender_raw.trim().is_empty() {
+        lookup(doc, sender_raw.trim()).map(|v| scalar_string(v)).filter(|s| s.contains('@'))
+    } else {
+        None
+    };
     let recipients = resolve_recipients(db, obj, doc).await;
     let docname = doc.get("name").and_then(Json::as_str).unwrap_or("").to_string();
 
     if want_email && !recipients.is_empty() {
-        if let Err(err) = crate::mail::enqueue(
+        if let Err(err) = crate::mail::enqueue_with_sender(
             ctx,
             &recipients.join(","),
+            sender.as_deref(),
             &subject,
             &message,
+            message_html.as_deref(),
             Some((doctype, &docname)),
             None,
         )

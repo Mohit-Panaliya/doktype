@@ -1749,6 +1749,7 @@ dependencies = [
  "dashmap",
  "include_dir",
  "insta",
+ "lettre",
  "loco-rs",
  "migration",
  "mime_guess",

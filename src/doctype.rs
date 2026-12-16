@@ -1739,7 +1739,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("error", "Long Text", "Error"),
         field("reference_doctype", "Data", "Reference DocType"),
         field("reference_name", "Data", "Reference Name"),
+        field("sender", "Data", "Sender"),
+        field("message_html", "Text", "Message HTML"),
+        field("email_account", "Link", "Email Account"),
     ];
+    email_queue.fields[12].options = "Email Account".into();
     email_queue.fields[0].reqd = true;
     email_queue.fields[0].in_list_view = true;
     email_queue.fields[1].reqd = true;
@@ -2367,6 +2371,34 @@ pub fn seed_doctypes() -> Vec<DocType> {
     email_template.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
 
+
+    let mut email_account = DocType::new("Email Account", "Core");
+    email_account.autoname = "field:email_account_name".into();
+    email_account.fields = vec![
+        field("email_account_name", "Data", "Account Name"),
+        field("email_id", "Data", "Email ID"),
+        field("login_id", "Data", "Login ID"),
+        field("password", "Password", "Password"),
+        field("smtp_server", "Data", "SMTP Server"),
+        field("smtp_port", "Data", "SMTP Port"),
+        field("use_tls", "Check", "Use TLS"),
+        field("use_ssl", "Check", "Use SSL"),
+        field("enable_outgoing", "Check", "Enable Outgoing"),
+        field("default_outgoing", "Check", "Default Outgoing"),
+        field("auth_method", "Select", "Auth Method"),
+        field("module", "Link", "Module"),
+    ];
+    email_account.fields[0].reqd = true;
+    email_account.fields[0].unique = true;
+    email_account.fields[0].in_list_view = true;
+    email_account.fields[1].reqd = true;
+    email_account.fields[1].in_list_view = true;
+    email_account.fields[10].options = "Basic\nOAuth".into();
+    email_account.fields[10].default = Some(json!("Basic"));
+    email_account.fields[11].options = "Module Def".into();
+    email_account.permissions = vec![full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -2419,5 +2451,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
         webhook_header,
         webhook_data,
         email_template,
+        email_account,
     ]
 }

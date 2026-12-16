@@ -2069,6 +2069,41 @@ async fn call(
             message(result)
         }
 
+        "doktype.email.render_template" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let template_name = args
+                .str("template_name")
+                .ok_or_else(|| missing("template_name"))?
+                .to_string();
+            let doc_arg = args.json("doc").unwrap_or(JsonValue::Null);
+            let tpl = document_service::get(
+                db.connection(),
+                &registry,
+                "Email Template",
+                &template_name,
+                &user,
+            )
+            .await
+            .map_err(engine_error)?;
+            let rendered_subject = crate::notifications::render_template(
+                tpl.get_str("subject").unwrap_or(""),
+                &doc_arg,
+            );
+            let rendered_message = crate::notifications::render_template(
+                tpl.get_str("response").unwrap_or(""),
+                &doc_arg,
+            );
+            let rendered_html = if tpl.get_i64("use_html").unwrap_or(0) != 0 {
+                Some(crate::notifications::render_template(
+                    tpl.get_str("response_html").unwrap_or(""),
+                    &doc_arg,
+                ))
+            } else {
+                None
+            };
+            message(json!({"subject": rendered_subject, "message": rendered_message, "message_html": rendered_html}))
+        }
+
         "frappe.email.queue.flush" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             if !user.is_admin() {
