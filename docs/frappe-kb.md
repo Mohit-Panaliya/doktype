@@ -1,0 +1,94 @@
+# Frappe knowledge base — official docs, distilled
+
+What Frappe's official documentation (and its Desk frontend source) says the
+framework does, mapped against doktype. This is the research layer behind the
+[parity matrix](parity-matrix.md): the matrix rows are the verdicts; this page
+records where the claims came from and what the Desk can do that we haven't
+built yet.
+
+## Sources (downloaded 2026-12-16, research workspace only)
+
+- **docs.frappe.io/framework** — all 285 current-version pages from the
+  site's `llms.txt` index (User guides, Developer/API guides, Desk, Printing,
+  Workspace, Reports, Web Forms, Automations…), fetched as Markdown.
+- **`frappe/frappe_docs`** repo — the docs source (282 Markdown files).
+- **Local framework clone** (`frappe/frappe` version-16) — source of truth
+  for semantics; the docs describe, the code decides.
+- **Rust Anything 6.1.0** (dev tool, registered in OpenCode) —
+  `analyze --whole-app` over the clone and over the Desk JS bundle, plus
+  `obligations` inventory. Repeatable via `scripts/rust-anything-audit.sh`.
+  Detector limits: the route detector only sees the vendored `flow/harness`
+  FastAPI routes (Frappe's dynamic `/api/method` dispatch is invisible to
+  it), and `app capture` skips authenticated traffic by design — so the
+  source-read matrix stays authoritative and Rust Anything is the
+  completeness cross-check (did we miss a whole subsystem?).
+
+The raw downloads live outside the repo (they're Frappe's copyrighted docs,
+same as the framework clone); this page is our own synthesis with links.
+
+## Desk UI capability map (from the official Desk docs + JS inventory)
+
+Rust Anything scoped analysis of `frappe/public/js/**` finds 66 units /
+~114k LOC. The Desk's centers of gravity: `form/` (13.2k LOC) + `form/controls/`
+(8.6k), `list/` (6.5k) + `ui/filters`, `views/` (kanban 3k + kanban_v2 2.6k,
+reports 4.3k, workspace, calendar, gantt, image, map, inbox, file, dashboard),
+`ui/` (8.5k shared components), `print_format_builder` (6.5k).
+
+| Desk area (official docs) | Frappe capability | doktype |
+| --- | --- | --- |
+| Navigation (desktop, dock, sidebar, workspace switching) | app rail + module sidebars + workspace pages | 🟡 sidebar + Home workspace; no dock/desktop-icons model |
+| Awesomebar (⌘K global search — *Keyboard Shortcuts* page) | fuzzy search over pages/reports/doctypes/records, keyboard navigation | ✅ palette + `Ctrl/Cmd+K` focus (added with this KB pass) |
+| Form view (controls, layout, sections/tabs) | ~45 fieldtypes, layout breaks, formatters, custom controls via `make_control` | ✅ core fieldtypes in `DocFieldInput`; ❌ custom-control API, ❌ quill-mentions, ❌ scanner/color/phone/icon pickers |
+| Form scripts (client-script guide: validation, fetch-on-change, property tweaking) | browser JS per DocType with `frm` API | ❌ Client Script doctype/engine (Tier 4) |
+| Server scripts (server-script guide) | Python hooks + API methods | ✅ QuickJS DocType Events + API methods (incl. query/virtual hooks) |
+| System Console (desk scripting) | browser REPL over server APIs | 🟡 `db:console` CLI task exists; no Desk console page |
+| List view (filters, group-by, stats) | saved filters, group-by sidebar counts, bulk edit | ✅ filters/bulk; group-by sidebar shipped with this pass |
+| Views: kanban / calendar / gantt / tree | view factory with per-view config (Kanban Board doctype for kanban) | ✅ all five views; kanban field auto-derived (no board-config doctype) |
+| Views: image gallery, map, file browser, inbox, dashboard page | dedicated pages per view/world | ❌ gallery/map/file-browser/inbox pages; dashboard ≈ workspace home |
+| Workspace (shortcuts, charts, cards, blocks) | block-based content (`views/workspace/blocks`) | 🟡 native home renders shortcuts/number-cards/group-by charts from our content format; block model (spacers, custom HTML blocks) not replicated |
+| Reports (query/script/custom, report builder) | SQL builder UI + script reports + chart reports | ✅ Query + Script reports; ❌ visual builder UI (Tier 3) |
+| Printing (print view, format editor, letter heads) | HTML print page, visual format builder, server-side PDF generators | ✅ Typst PDF + Letter Head; ❌ visual builder, ❌ HTML execution (recorded decision) |
+| Data Import wizard | template download, field mapping, per-row errors | 🟡 single-shot CSV import (hooks + per-row errors exist) |
+| Files (uploader, attachments, thumbnails) | drag-drop uploader with progress, dedup, thumbnails | ✅ upload/dedup/thumbnails; ❌ progress UI, ❌ file-browser page |
+| Onboarding tours | guided product tours (`onboarding_tours`) | ❌ |
+| Workflow visual builder | graph editor for Workflow states/transitions | ❌ (engine + form buttons shipped) |
+| Print Format Builder | drag-drop print layout editor | ❌ (template-text editor shipped) |
+| Form Builder | drag-drop form layout for DocTypes | ❌ (field-editor builder shipped) |
+
+## Developer-guide coverage (official guides → our tiers)
+
+| Official guide area | Where it lands for doktype |
+| --- | --- |
+| Basics, DocType/meta, permissions, naming | Tiers 0–1.5 ✅ (see DocType matrix) |
+| Desk scripting (client + server scripts, system console) | server ✅ / client ❌ Tier 4 / console 🟡 |
+| Reports & printing guides | Query/Script reports ✅, Letter Head ✅; builder UI + HTML execution ❌ recorded |
+| Portal development, Web Pages, website routing | Tier 4 (web edition serves prebuilt sites by design) |
+| Web Forms (`portal-web-form`) | ✅ v1 engine (Tier 2) |
+| Automations (notifications, webhooks, auto-repeat, assignment rules) | notifications/webhooks ✅; auto-repeat + assignment rules Tier 3 |
+| Integrations (Google Workspace, Razorpay, WhatsApp, payment gateways) | Tier 4 scope-out (ecosystem phase) |
+| Database settings (read replicas, tenancy) | ❌ by design (single-file Turso, one site per binary) |
+| Caching, background jobs, scheduler | ✅ in-process equivalents (Tier 0) |
+| Automated testing (bench run-tests, selenium) | 🟡 parity/smoke harnesses; scaffold `cargo test` still red |
+| Deployment (bench, production setup) | ✅ systemd/proxy deployment doc; ❌ bench itself (by design) |
+| Data migration tool, data import/export | 🟡 CSV import/export + bundles; wizard parity pending |
+| Flow (AI agents, `FLOW_*` env, agent harness) | ❌ Tier 4 watch item (doktype MCP is our agent surface today) |
+| OAuth2 / connected apps | ❌ Tier 4 (JWT + API keys only) |
+| SQLite search / full-text search APIs | 🟡 global search shipped; SQLite FTS5 backing not exposed 1:1 |
+| `get_query` / overriding link queries | ✅ as `link_query` script hook (Tier 1) |
+
+## UI improvements shipped from this pass
+
+Found by comparing the KB/JS inventory against the native Desk:
+
+- **List group-by sidebar** — pick a Select field in the filter bar; counts
+  per value render as clickable chips that toggle a server filter
+  (Frappe `ui/group_by` parity, client-aggregated over a 500-row fetch).
+- **Tree expand/collapse all** buttons in the tree view header.
+- **Awesomebar shortcut** — `Ctrl/Cmd+K` focuses global search
+  (matches the official *Keyboard Shortcuts* page).
+
+Recorded backlog from the inventory (not yet built): Files browser page,
+image gallery + map views, inbox page, quick-entry dialog, kanban board
+config persistence, form tour, system console page, print preview embed,
+visual builders (form/workflow/print-format), custom controls API,
+client scripts engine.

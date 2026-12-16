@@ -44,6 +44,7 @@ export default defineConfig({
           { text: 'Frappe compatibility', link: '/frappe-compat' },
           { text: 'DocType matrix', link: '/doctype-matrix' },
           { text: 'Parity matrix (all tiers)', link: '/parity-matrix' },
+          { text: 'Frappe knowledge base', link: '/frappe-kb' },
           { text: 'Frappe basics', link: '/frappe-basics' },
           { text: 'Frappe Framework (full)', link: '/frappe-framework' },
           { text: 'Audit checklist', link: '/frappe-checklist' },

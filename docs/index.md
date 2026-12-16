@@ -46,4 +46,5 @@ features:
 | plan parity work from the deep audit | [Audit checklist](frappe-checklist.md) |
 | know what Frappe features work | [Frappe compatibility](frappe-compat.md) |
 | compare every tier/feature in one place (Rust Anything cross-check) | [All-tiers parity matrix](parity-matrix.md) |
+| learn Frappe from its official docs, mapped to doktype | [Frappe knowledge base](frappe-kb.md) |
 | see what is next | [Roadmap](roadmap.md) |
