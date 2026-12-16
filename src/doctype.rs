@@ -2069,6 +2069,55 @@ pub fn seed_doctypes() -> Vec<DocType> {
     todo.allow_copy = true;
 
 
+
+    let mut workspace = DocType::new("Workspace", "Core");
+    workspace.autoname = "field:label".into();
+    workspace.fields = vec![
+        field("label", "Data", "Label"),
+        field("title", "Data", "Title"),
+        field("icon", "Data", "Icon"),
+        field("type", "Select", "Type"),
+        field("link_type", "Select", "Link Type"),
+        field("link_to", "Data", "Link To"),
+        field("external_link", "Data", "External Link"),
+        field("module", "Link", "Module"),
+        field("content", "Long Text", "Content"),
+        field("public", "Check", "Public"),
+        field("is_hidden", "Check", "Is Hidden"),
+        field("standard", "Check", "Standard"),
+        field("sequence_id", "Float", "Sequence ID"),
+        field("for_user", "Data", "For User"),
+        field("hide_custom", "Check", "Hide Custom"),
+        field("parent_page", "Link", "Parent Page"),
+    ];
+    workspace.fields[0].reqd = true;
+    workspace.fields[0].unique = true;
+    workspace.fields[0].in_list_view = true;
+    workspace.fields[2].options = "Workspace\nLink\nURL".into();
+    workspace.fields[2].default = Some(json!("Workspace"));
+    workspace.fields[3].options = "DocType\nPage\nReport".into();
+    workspace.fields[7].options = "Module Def".into();
+    workspace.fields[8].in_list_view = true;
+    workspace.fields[9].default = Some(json!(1));
+    workspace.fields[15].options = "Workspace".into();
+    workspace.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut workspace_shortcut = DocType::new("Workspace Shortcut", "Core");
+    workspace_shortcut.istable = true;
+    workspace_shortcut.fields = vec![
+        field("label", "Data", "Label"),
+        field("link_to", "Data", "Link To"),
+        field("type", "Select", "Type"),
+        field("doc_view", "Data", "Doc View"),
+        field("icon", "Data", "Icon"),
+        field("color", "Data", "Color"),
+        field("url", "Data", "URL"),
+        field("stats_filter", "Code", "Stats Filter"),
+    ];
+    workspace_shortcut.fields[2].options = "DocType\nReport\nPage\nURL".into();
+    workspace_shortcut.permissions = vec![read_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -2108,5 +2157,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         doctype_action,
         doctype_link,
         view_log,
+        workspace,
+        workspace_shortcut,
     ]
 }

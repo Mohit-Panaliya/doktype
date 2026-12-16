@@ -85,6 +85,7 @@ const userMenu = computed(() => [
 
 const isDoctypesActive = computed(() => route.path.startsWith('/doctypes'))
 const isReportsActive = computed(() => route.path.startsWith('/reports'))
+const isHomeActive = computed(() => route.path === '/home' || route.path === '/')
 const isDevActive = computed(() => route.path.startsWith('/dev'))
 const isSettingsActive = computed(() => route.path.startsWith('/settings'))
 const devEnabled = computed(() => auth.user?.features?.dev === true)
@@ -194,6 +195,7 @@ onMounted(async () => {
 
         <div class="flex-1 overflow-y-auto px-2 py-2">
           <SidebarSection label="Workspaces">
+            <SidebarItem label="Home" icon="lucide-home" :route="{ name: 'home' }" :active="isHomeActive" />
             <SidebarItem label="DocTypes" icon="lucide-layout-grid" :route="{ name: 'doctype-list' }" :active="isDoctypesActive" />
             <SidebarItem label="Reports" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
             <SidebarItem label="Sites" icon="lucide-server" suffix="soon" class="pointer-events-none opacity-50" />

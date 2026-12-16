@@ -238,6 +238,33 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ensure_module_def(conn, &m).await;
         }
     }
+    // Seed the default Home workspace (Frappe ships one per site).
+    if merged.iter().any(|d| d.name == "Workspace") {
+        let now = crate::naming::now_str();
+        let content = serde_json::json!({
+            "header": { "title": "Home" },
+            "shortcuts": [
+                { "label": "To Do", "link_to": "ToDo", "type": "DocType" },
+                { "label": "Users", "link_to": "User", "type": "DocType" },
+                { "label": "DocTypes", "link_to": "DocType", "type": "DocType" },
+                { "label": "Reports", "link_to": "Reports", "type": "Page" }
+            ],
+            "charts": [],
+            "cards": []
+        })
+        .to_string();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabWorkspace\" (\"name\", \"label\", \"title\", \"type\", \"public\", \"content\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('Home', 'Home', 'Home', 'Workspace', 1, ?, 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(content)),
+                    SqlValue::String(Some(now.clone())),
+                    SqlValue::String(Some(now.clone())),
+                ],
+            ))
+            .await;
+    }
     Ok(merged)
 }
 

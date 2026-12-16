@@ -14,6 +14,11 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', redirect: '/doctypes' },
       {
+        path: 'home',
+        name: 'home',
+        component: () => import('./pages/HomePage.vue'),
+      },
+      {
         path: 'doctypes',
         name: 'doctype-list',
         component: () => import('./pages/DoctypeListPage.vue'),
@@ -65,6 +70,7 @@ const routes: RouteRecordRaw[] = [
  * these helpers keep every producer on the same URL shape.
  */
 export const paths = {
+  home: '/home',
   doctypeList: '/doctypes',
   builder: (name?: string) => (name ? `/doctypes/${encodeURIComponent(name)}` : '/doctypes/new'),
   docList: (doctype: string) => `/doctypes/${encodeURIComponent(doctype)}/list`,
