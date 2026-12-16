@@ -329,7 +329,7 @@ the HTTP surface).
   frappe-compat page states this scope explicitly. Entry point for the
   whole model (ER diagram, dependency/start order, reading path):
   docs/frappe-basics.md. Property-level detail:
-  docs/doctype-matrix.md (DocType 25 ✅/36 🟡 rows, DocField 29 ✅/27 🟡,
+  docs/doctype-matrix.md (DocType 29 ✅/32 🟡 rows, DocField 30 ✅/26 🟡,
   DocPerm 17 ✅/1 🟡 after bit gates + masking + print gate — counted from its tables; 🟡 there means
   typed-partial or extra-preserved, nothing is dropped).
 
@@ -516,7 +516,7 @@ virtual DocTypes ✅ shipped (no table sync; `virtual_get_list`/
 `virtual_get_doc` Server Script providers), nested-set ✅ shipped
 (`lft`/`rgt` transactional rebuild on create/move/delete),
 length/precision/password ✅ (length enforced, precision rounding,
-AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions ✅ (Desk form buttons + connections counts), server conditional-field evaluation ✅ shipped client-side (Frappe server checks `reqd` only — deliberate parity), Singles Desk page ✅. **Tier 1.5 complete.** Engine long-tail batch followed: default sort (sort_field/sort_order), max_attachments, allow_import/allow_copy gates, print_hide, oldfieldname column renames, field_order, track_views (View Log), custom-flag delete gate, ignore_user_permissions exemption, Desk default_view/collapsible wiring. Committed harnesses fixed for module/import/report gates (smoke.sh + parity 296/296 green). Next is remaining Tier 2 (Workspace/Dashboard/Web Form).
+AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions ✅ (Desk form buttons + connections counts), server conditional-field evaluation ✅ shipped client-side (Frappe server checks `reqd` only — deliberate parity), Singles Desk page ✅. **Tier 1.5 complete.** Engine long-tail batch followed: default sort (sort_field/sort_order), max_attachments, allow_import/allow_copy gates, print_hide, oldfieldname column renames, field_order, track_views (View Log), custom-flag delete gate, ignore_user_permissions exemption, Desk default_view/collapsible wiring. Committed harnesses fixed for module/import/report gates (smoke.sh + parity 296/296 green). Final engine batch: track_seen (_seen stamp/reset), User Cannot Search skip + show_name gate in global search, in_create Desk gate, oldfieldname row closed (Frappe sync retains columns). **DocType engine semantics complete** — remaining matrix 🟡s are presentation/routing props and Tier-3/4 systems (portal, email-template derivation, auto-repeat, translations, events-in-timeline). Next is remaining Tier 2 (Workspace/Dashboard/Web Form).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

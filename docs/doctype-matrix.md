@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 25 ✅ · 36 🟡** · **DocField properties 29 ✅ · 27 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 29 ✅ · 32 🟡** · **DocField properties 30 ✅ · 26 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -40,7 +40,7 @@ the last row.
 | `editable_grid` | 🟡 | Typed; grid-editing behavior is Desk-side and partial |
 | `quick_entry` | 🟡 | Typed; quick-entry dialog behavior partial |
 | `track_changes` | ✅ | `tabVersion` history + Desk tab |
-| `track_seen` | 🟡 | Typed; seen-tracking not meaningfully enforced |
+| `track_seen` | ✅ | Typed + executed: `_seen` stamped on HTTP loads (Frappe `add_seen`), reset to the saving user on create/update, exposed on reads (row writers pass `_seen` through) |
 | `track_views` | ✅ | Typed + executed: seeded `View Log` doctype; engine records a row on HTTP document loads |
 | `custom` | ✅ | Typed flag with semantics: UI/API-created DocTypes are `custom=1`; standard (seeded) DocTypes cannot be deleted via the API; legacy non-seed DocTypes are marked custom on load |
 | `beta`, `deprecated` | 🟡 | Extra-preserved only |
@@ -66,11 +66,11 @@ the last row.
 | `document_type` | 🟡 | Extra-preserved (module-section classification) |
 | `icon`, `color` | 🟡 | Extra-preserved |
 | `show_preview_popup` | 🟡 | Extra-preserved |
-| `show_name_in_global_search` | 🟡 | Typed; name matching in search is not flag-gated |
+| `show_name_in_global_search` | ✅ | Typed + enforced: `name` joins global-search fields only when set (default off, Frappe parity) |
 | `permissions` (Table → DocPerm) | ✅ | Table below |
 | `restrict_to_domain` | 🟡 | Extra-preserved (no Domain doctype) |
-| `read_only` (DocType-level, "User Cannot Search") | 🟡 | Extra-preserved |
-| `in_create` | 🟡 | Typed ("User Cannot Create"); Desk-side gating only |
+| `read_only` (DocType-level, "User Cannot Search") | ✅ | Extra-preserved + enforced: global search skips these DocTypes |
+| `in_create` | ✅ | Typed ("User Cannot Create"); Desk hides Add actions when set (server insert stays open — Frappe parity, no server check exists there either) |
 | `has_web_view`, `route`, `is_published_field` | 🟡 | Extra-preserved (no portal/web-view engine) |
 | `allow_guest_to_view` | 🟡 | Typed; no guest/portal surface to apply it to |
 | `engine` (InnoDB/MyISAM) | 🟡 | Extra-preserved, ignored (Turso/SQLite storage) |
@@ -139,7 +139,7 @@ the last row.
 | `print_hide`, `print_hide_if_no_value`, `print_width`, `width` | 🟡 | `print_hide`/`print_hide_if_no_value` enforced in `download_pdf`; `print_width`/`width` remain layout hints (Typst templates control print layout) |
 | `columns` | 🟡 | Typed; form column layout in Desk |
 | `description` | 🟡 | Typed help text (Desk tooltip/help) |
-| `oldfieldname`, `oldfieldtype` | 🟡 | `oldfieldname` column renames execute at table sync (data preserved, type drift queued for backfill); column drops are still not executed (orphan columns retained) |
+| `oldfieldname`, `oldfieldtype` | ✅ | `oldfieldname` renames execute at table sync (data preserved, type drift queued for backfill); column retention matches Frappe sync (indexes dropped for deleted fields, columns not dropped) |
 | `alignment`, `hide_days`, `hide_seconds`, `hide_border` | 🟡 | Extra-preserved (Duration/display cosmetics) |
 | `non_negative` | ✅ | Coercion rejects negatives |
 | `max_height` | 🟡 | Extra-preserved |
