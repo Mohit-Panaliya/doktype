@@ -47,7 +47,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **76 ✅ done · 24 🟡 partial · 12 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **77 ✅ done · 24 🟡 partial · 11 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -113,7 +113,7 @@ feature-level roll-up.
 | Query Reports | ✅ Full | SELECT-only raw queries + Desk Reports page |
 | Visual report builder | ❌ Missing | — |
 | Script Reports / Custom Reports / graph reports | ❌ Missing | Frappe report types are Report Builder / Query Report / Script Report / Custom Report (`report.json`); only Query is implemented |
-| Letter Head | ❌ Missing | Print Format templates can embed a static letterhead |
+| Letter Head | ✅ Full | `Letter Head` doctype seeded; applied in `download_pdf` (format-pinned or `is_default`), HTML content converted to text, Typst markup supported, disabled skipped; header/footer images pending |
 | Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
 | Kanban board view | 🟡 Partial | Native Desk list page gains a Kanban view grouped by a Select field (or docstatus), drag cards to move (update via API), click to open; group field is auto-picked (status-like Select first), no per-DocType board config yet |
@@ -170,7 +170,7 @@ feature-level roll-up.
 | Email Queue | ✅ queue + retries + flush + file outbox + Desk Send Now; assignment and @mention notifications; templates pending | user templates |
 | Hooks: `doc_events`, server scripts | 🟡 Sandboxed JS `Server Script` hooks inside the document service (exact + `*` wildcard; mutate/veto docs) + `permission_query_conditions`/`link_query` script hooks + whitelisted `script.*` methods | `frappe.db.*` script queries — Tier 3 |
 | Client scripts / custom HTML | ❌ | #28 (later) |
-| Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation; Print Settings gate draft/cancelled prints with Frappe's messages | #38 |
+| Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation, Letter Head application; Print Settings gate draft/cancelled prints with Frappe's messages. Decision: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine — HTML/Jinja print formats are preserved but not executed | #38 |
 | Query reports / report builder | ✅ Query Reports (`Report` doctype + raw SELECT-only query, `frappe.desk.query_report.run`, Desk Reports page); visual report builder pending | #38 |
 | Data import/export (CSV) | ✅ `frappe.desk.reportview.export_query` writes a filtered CSV to a private File; `data_import.import_file` creates records from CSV with hooks and per-row errors; Desk Export/Import buttons | #38 |
 | Global search | ✅ `frappe.utils.global_search.search` (name/title/`in_global_search` fields, permission-filtered) + Desk palette records section | — |

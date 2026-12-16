@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **78 ✅ done · 10 🟡 partial · 37 ❌ missing** (125 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **79 ✅ done · 11 🟡 partial · 35 ❌ missing** (125 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -142,8 +142,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Email templates | ✅ | Email Template doctype seeded; subject/response/response_html rendered (notifications + `doktype.email.render_template`), HTML part in queue sends |
 | Email accounts (sender selection rules) | ✅ | Email Account doctype seeded; send-time resolution (explicit pin → sender match → default_outgoing → first enabled) with real SMTP (lettre, TLS/SSL/auth); file outbox fallback when no account qualifies |
 | Mail-to-doc (`email_append_to`, subject/sender derivation) | ❌ | no inbound-mail ingestion |
-| Print pipeline: HTML print formats | ❌ | Typst-only today (decision pending: HTML support vs documented difference) |
-| Letter Head | ❌ | Print Format templates can embed static letterheads manually |
+| Print pipeline: HTML print formats | 🟡 | Decision recorded: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine; HTML/Jinja print formats are preserved, not executed (no browser engine in a single binary) |
+| Letter Head | ✅ | Seeded; applied in `download_pdf` (format-pinned or default), HTML→text conversion, Typst markup supported, disabled skipped (images pending) |
 | Report Builder (visual) | ❌ | Query Reports only |
 | Script Reports / Custom Reports | ❌ | only Query Report type implemented |
 | Report permission gating | ✅ | `report` bit enforced (Tier 1) |
