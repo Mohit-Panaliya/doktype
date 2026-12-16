@@ -107,7 +107,7 @@ feature-level roll-up.
 
 | Frappe platform feature | doktype full | Notes |
 | --- | --- | --- |
-| Webhooks | ✅ Full | `Webhook` doctype (prompt-named like Frappe): doc events, conditions, JSON/form bodies from Webhook Data rows or `{{doc.*}}` templates, custom headers, HMAC signature header, fire-and-forget delivery |
+| Webhooks | ✅ Full | `Webhook` doctype (prompt-named like Frappe): doc events, conditions, JSON/form bodies from Webhook Data rows or `doc.*` templates, custom headers, HMAC signature header, fire-and-forget delivery |
 | Email templates | ✅ Full | `Email Template` seeded (subject/response/response_html/use_html); rendered by notifications and `doktype.email.render_template`; HTML part supported in queue/SMTP sends |
 | Notification rules (Notification DocType) | ✅ Full | Event triggers (New/Save/Value Change/Submit/Cancel) with QuickJS conditions; Email + System Notification channels, Email Template rendering, recipient resolution (cc/bcc, document-field, by-role) |
 | Query Reports | ✅ Full | SELECT-only raw queries + Desk Reports page |
