@@ -39,7 +39,7 @@ for the capability matrix per edition.
 | Reports & print/PDF | Query Reports (SELECT-only), Typst PDF, user Print Format DocType | 🟡 Partial | Visual report builder |
 | Data import/export | CSV export_query + import_file with hooks and per-row errors, Desk buttons | 🟡 Partial | Fixtures *export* side (#38) |
 | Search & saved filters | permission-filtered global search, owner-scoped saved filters | ✅ Full | — |
-| Realtime | SSE `doc_update` on every mutation, permission-filtered per subscriber | 🟡 Partial | Realtime notifications |
+| Realtime | SSE `doc_update` + `list_update` on every mutation, targeted `notification` events, progress/custom broadcasts, permission-filtered per subscriber | ✅ Full | In-sandbox `frappe.publish_realtime` (waits on the script bridge) |
 | Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
 | Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, scheduled backups, no bench site management |
 | Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch) | 🟡 Partial | Bench app/patch ecosystem, client scripts |
