@@ -38,7 +38,14 @@ pub async fn global(
     let mut seen: HashSet<(String, String)> = HashSet::new();
 
     'outer: for dt in registry.list().into_iter().take(MAX_DOCTYPES) {
-        if dt.istable || dt.issingle || !permissions::can_read(&dt, user) {
+        // Frappe `read_only` ("User Cannot Search") DocTypes are excluded
+        // from global search.
+        let cannot_search = dt
+            .extra
+            .get("read_only")
+            .and_then(|v| v.as_bool().or_else(|| v.as_i64().map(|n| n != 0)))
+            .unwrap_or(false);
+        if dt.istable || dt.issingle || cannot_search || !permissions::can_read(&dt, user) {
             continue;
         }
         let title = dt.title_field().to_string();
@@ -51,7 +58,9 @@ pub async fn global(
         if !search_fields.iter().any(|f| f == &title) {
             search_fields.push(title.clone());
         }
-        if !search_fields.iter().any(|f| f == "name") {
+        // `name` itself is searchable only with show_name_in_global_search
+        // (Frappe default off); the title field above still searches.
+        if dt.show_name_in_global_search && !search_fields.iter().any(|f| f == "name") {
             search_fields.push("name".to_string());
         }
         search_fields.truncate(MAX_FIELDS);

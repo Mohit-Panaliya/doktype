@@ -820,6 +820,7 @@ onMounted(load)
           @click="router.push(paths.builder(doctypeParam))"
         />
         <Button
+          v-if="!flag(docType?.in_create)"
           theme="gray"
           variant="solid"
           size="sm"
@@ -911,7 +912,7 @@ onMounted(load)
           <p class="max-w-sm text-sm text-ink-gray-5">
             {{ query ? `Nothing matches “${query}”. Try a different search term.` : 'Create your first record to see it listed here.' }}
           </p>
-          <Button v-if="!query" theme="gray" variant="solid" size="sm" icon-left="lucide-plus" :label="`Add ${doctypeParam}`" class="mt-1" @click="newDoc" />
+          <Button v-if="!query && !flag(docType?.in_create)" theme="gray" variant="solid" size="sm" icon-left="lucide-plus" :label="`Add ${doctypeParam}`" class="mt-1" @click="newDoc" />
         </div>
 
         <div v-else-if="viewMode === 'kanban'">

@@ -343,6 +343,12 @@ async fn create_in_tx(
     data.insert("owner".to_string(), Json::String(user.email.clone()));
     data.insert("docstatus".to_string(), json!(0));
     data.insert("idx".to_string(), json!(0));
+    if dt.track_seen {
+        data.insert(
+            "_seen".to_string(),
+            Json::String(json!([user.email.clone()]).to_string()),
+        );
+    }
 
     validate_and_coerce(tx, registry, dt, &mut data, Some(&name), options).await?;
     if !user.is_admin() && !options.ignore_permissions {
@@ -583,6 +589,13 @@ async fn update_in_tx(
     data.insert("modified".to_string(), Json::String(now.clone()));
     data.insert("modified_by".to_string(), Json::String(user.email.clone()));
 
+    if dt.track_seen {
+        // Frappe reset_seen on save: _seen restarts at the saving user.
+        data.insert(
+            "_seen".to_string(),
+            Json::String(json!([user.email.clone()]).to_string()),
+        );
+    }
     validate_and_coerce(tx, registry, dt, &mut data, Some(name), options).await?;
     if !user.is_admin() {
         user_permissions::check(tx, dt, &user.email, &data).await?;
@@ -1577,6 +1590,49 @@ pub async fn get(
     get_with_ctx(db, registry, doctype, name, user, None).await
 }
 
+/// Frappe `track_seen` `add_seen`: stamp the current user into `_seen`
+/// (a JSON array stored in the standard `_seen` column).
+async fn record_seen(db: &TursoConnection, dt: &DocType, name: &str, user: &UserContext) {
+    let rows = match db
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            format!(
+                "SELECT \"_seen\" FROM {} WHERE \"name\" = ? LIMIT 1",
+                quote_ident(&dt.table())
+            ),
+            [Value::String(Some(name.to_string()))],
+        ))
+        .await
+    {
+        Ok(rows) => rows,
+        Err(_) => return,
+    };
+    let Some(row) = rows.first() else {
+        return;
+    };
+    let current = col_string(row, "_seen").unwrap_or_default();
+    let mut seen: Vec<String> = serde_json::from_str(&current).unwrap_or_default();
+    if seen.iter().any(|u| u == &user.email) {
+        return;
+    }
+    seen.push(user.email.clone());
+    let _ = db
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            format!(
+                "UPDATE {} SET \"_seen\" = ? WHERE \"name\" = ?",
+                quote_ident(&dt.table())
+            ),
+            [
+                Value::String(Some(
+                    serde_json::to_string(&seen).unwrap_or_else(|_| "[]".to_string()),
+                )),
+                Value::String(Some(name.to_string())),
+            ],
+        ))
+        .await;
+}
+
 /// Frappe `track_views`: record a View Log row on HTTP document loads
 /// (best-effort; internal `get()` callers without a script context are
 /// not user "views").
@@ -1660,6 +1716,9 @@ pub async fn get_with_ctx(
     }
     if ctx.is_some() && dt.track_views {
         record_view_log(db, &dt, name, user).await;
+    }
+    if ctx.is_some() && dt.track_seen {
+        record_seen(db, &dt, name, user).await;
     }
     Ok(doc)
 }
@@ -2779,6 +2838,14 @@ async fn insert_row(
         Value::BigInt(Some(map_i64(data, "docstatus"))),
         Value::BigInt(Some(map_i64(data, "idx"))),
     ];
+    if let Some(seen) = data.get("_seen") {
+        columns.push("_seen");
+        values.push(Value::String(Some(
+            seen.as_str()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| seen.to_string()),
+        )));
+    }
 
     for field in dt.data_fields() {
         if field.is_virtual {
@@ -2834,6 +2901,14 @@ async fn update_row(
         Value::String(Some(map_str(data, "modified"))),
         Value::String(Some(map_str(data, "modified_by"))),
     ];
+    if let Some(seen) = data.get("_seen") {
+        assignments.push("\"_seen\" = ?".to_string());
+        values.push(Value::String(Some(
+            seen.as_str()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| seen.to_string()),
+        )));
+    }
 
     for field in dt.data_fields() {
         if field.is_virtual {
@@ -3193,6 +3268,12 @@ async fn fetch_full<C: ConnectionTrait>(
         }
         if let Some(rgt) = col_i64(row, "rgt") {
             map.insert("rgt".to_string(), json!(rgt));
+        }
+    }
+    if dt.track_seen {
+        if let Some(seen) = col_string(row, "_seen") {
+            let parsed: Json = serde_json::from_str(&seen).unwrap_or(Json::String(seen));
+            map.insert("_seen".to_string(), parsed);
         }
     }
     Ok(Some(map))
