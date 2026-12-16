@@ -1827,7 +1827,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("doc_type", "Link", "DocType"),
         field("template", "Text", "Typst Template"),
         field("disabled", "Check", "Disabled"),
+        field("letterhead", "Link", "Letterhead"),
     ];
+    print_format.fields[4].options = "Letter Head".into();
     print_format.fields[0].reqd = true;
     print_format.fields[0].unique = true;
     print_format.fields[0].in_list_view = true;
@@ -2399,6 +2401,30 @@ pub fn seed_doctypes() -> Vec<DocType> {
     email_account.permissions = vec![full_perm("System Manager")];
 
 
+
+    let mut letter_head = DocType::new("Letter Head", "Core");
+    letter_head.autoname = "field:letter_head_name".into();
+    letter_head.fields = vec![
+        field("letter_head_name", "Data", "Letter Head Name"),
+        field("source", "Select", "Source"),
+        field("content", "Text", "Content"),
+        field("footer", "Text", "Footer"),
+        field("image", "Data", "Image"),
+        field("footer_image", "Data", "Footer Image"),
+        field("is_default", "Check", "Is Default"),
+        field("disabled", "Check", "Disabled"),
+        field("align", "Select", "Align"),
+    ];
+    letter_head.fields[0].reqd = true;
+    letter_head.fields[0].unique = true;
+    letter_head.fields[0].in_list_view = true;
+    letter_head.fields[1].options = "Image\nHTML".into();
+    letter_head.fields[1].default = Some(json!("HTML"));
+    letter_head.fields[8].options = "Left\nCenter\nRight".into();
+    letter_head.fields[8].default = Some(json!("Left"));
+    letter_head.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -2452,5 +2478,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
         webhook_data,
         email_template,
         email_account,
+        letter_head,
     ]
 }

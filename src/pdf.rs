@@ -83,6 +83,81 @@ fn ident(field: &str) -> String {
 
 /// Compiles Typst markup to PDF in-process: no headless browser, no external
 /// `wkhtmltopdf`. Fonts come from Typst's embedded asset set (plus system fonts).
+/// Convert simple HTML (Frappe Letter Head `content`) to Typst text
+/// paragraphs: tags stripped, common entities unescaped, each non-empty
+/// line emitted as an escaped literal. Lossy by design (v1) — doktype
+/// letterheads written directly in Typst markup avoid the conversion.
+pub fn html_to_typst_text(html: &str) -> String {
+    let mut text = String::with_capacity(html.len());
+    let mut chars = html.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '<' {
+            for skipped in chars.by_ref() {
+                if skipped == '>' {
+                    break;
+                }
+            }
+            text.push('\n');
+        } else {
+            text.push(c);
+        }
+    }
+    let unescaped = text
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
+    unescaped
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .map(|l| format!("#({})", literal(l)))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Render a Letter Head's header/footer markup for Typst injection.
+/// HTML sources are converted to text paragraphs; other sources are
+/// treated as Typst markup verbatim (doktype convention).
+pub fn letterhead_markup(content: &str, source_type: &str, align: &str) -> String {
+    let inner = if source_type.eq_ignore_ascii_case("HTML") {
+        html_to_typst_text(content)
+    } else {
+        content.to_string()
+    };
+    match align {
+        "Center" => format!("#align(center)[{inner}]"),
+        "Right" => format!("#align(right)[{inner}]"),
+        _ => inner,
+    }
+}
+
+/// Prepend header markup (as first-page content) and append footer
+/// markup. Frappe applies letterheads on every page via the PDF page
+/// template; doktype v1 applies them as document content.
+pub fn apply_letterhead(source: &str, header: &str, footer: &str) -> String {
+    let mut out = String::new();
+    if !header.trim().is_empty() {
+        out.push_str(header);
+        if !header.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str("#v(1em)\n");
+    }
+    out.push_str(source);
+    if !footer.trim().is_empty() {
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str("#v(1em)\n");
+        out.push_str(footer);
+        out.push('\n');
+    }
+    out
+}
+
 pub fn render_pdf(source: &str) -> Result<Vec<u8>> {
     let engine = TypstEngine::builder()
         .main_file(source)

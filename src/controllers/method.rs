@@ -1140,6 +1140,7 @@ async fn call(
             }
 
             let title = dt.name.clone();
+            let mut letterhead_name: Option<String> = None;
             let source = if let Some(format_name) = selected_format {
                 let fmt_doc = document_service::get(
                     db.connection(),
@@ -1162,6 +1163,10 @@ async fn call(
                         )));
                     }
                 }
+                letterhead_name = fmt_doc
+                    .get_str("letterhead")
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_string);
                 let template = fmt_doc.get_str("template").unwrap_or("").trim();
                 if template.is_empty() {
                     return Err(Error::BadRequest(format!(
@@ -1171,6 +1176,64 @@ async fn call(
                 crate::pdf::format_template(doctype, name, &pairs, template)
             } else {
                 crate::pdf::document_template(&title, &format!("{} · {}", dt.name, name), &rows)
+            };
+            // Letterhead: format-pinned, else the default Letter Head.
+            let resolved_lh = 'lh: {
+                let mut wanted: Option<String> = letterhead_name;
+                if wanted.is_none() && registry.contains("Letter Head") {
+                    let opts = document_service::ListOptions {
+                        fields: vec!["name".to_string()],
+                        filters: json!([["is_default", "=", 1], ["disabled", "!=", 1]]),
+                        limit: 1,
+                        ..Default::default()
+                    };
+                    if let Ok((rows, _)) = document_service::list(
+                        db.connection(),
+                        &registry,
+                        "Letter Head",
+                        &user,
+                        &opts,
+                    )
+                    .await
+                    {
+                        wanted = rows
+                            .first()
+                            .and_then(|r| r.get("name"))
+                            .and_then(JsonValue::as_str)
+                            .map(str::to_string);
+                    }
+                }
+                let Some(lh_name) = wanted else { break 'lh None };
+                let Ok(lh_doc) = document_service::get_unchecked(
+                    db.connection(),
+                    &registry,
+                    "Letter Head",
+                    &lh_name,
+                )
+                .await
+                else {
+                    break 'lh None;
+                };
+                if lh_doc.get_i64("disabled").unwrap_or(0) != 0 {
+                    break 'lh None;
+                }
+                let src_type = lh_doc.get_str("source").unwrap_or("HTML").to_string();
+                let align = lh_doc.get_str("align").unwrap_or("Left").to_string();
+                let header = crate::pdf::letterhead_markup(
+                    lh_doc.get_str("content").unwrap_or(""),
+                    &src_type,
+                    &align,
+                );
+                let footer = crate::pdf::letterhead_markup(
+                    lh_doc.get_str("footer").unwrap_or(""),
+                    &src_type,
+                    &align,
+                );
+                Some((header, footer))
+            };
+            let source = match &resolved_lh {
+                Some((header, footer)) => crate::pdf::apply_letterhead(&source, header, footer),
+                None => source,
             };
             let bytes = crate::pdf::render_pdf(&source)?;
             let safe = |text: &str| -> String {
