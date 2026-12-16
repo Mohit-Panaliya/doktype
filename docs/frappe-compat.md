@@ -13,6 +13,8 @@ are sample data for exercising the engine, not parity claims.
 
 Task IDs refer to the project plan (the working task list).
 
+Master all-tiers matrix (consolidated + Rust Anything cross-check): [parity-matrix.md](parity-matrix.md).
+
 ## Full edition vs Frappe bench — parity summary
 
 The detailed tables below describe the **full** edition (the default build).

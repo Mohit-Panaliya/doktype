@@ -1,0 +1,251 @@
+# Parity matrix — all tiers, all features
+
+The master map: every Frappe Framework capability, grouped by the tier that
+owns it, with doktype's status and where to verify it. Built by consolidating
+the [DocType matrix](doctype-matrix.md) (property-level), the
+[compatibility map](frappe-compat.md) (feature roll-up), and the
+[audit checklist](frappe-checklist.md), then cross-checked against an
+independent source inventory from **Rust Anything** (see the last section).
+
+Status: ✅ done · 🟡 partial · ❌ missing. Scope is **Frappe Framework core**
+(verified against a fresh `frappe/frappe` version-16 clone, 16.66.0).
+Apps that live in the framework repo but are products of their own
+(Flow agent harness, Studio, integrations) are listed in Tier 4 for
+completeness — covering them with rows is coverage, not a parity claim.
+
+Counted from the tier tables below: **74 ✅ done · 10 🟡 partial · 41 ❌ missing** (125 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+
+## Tier 0 — Foundations
+
+Meta storage, the document engine, and the protocol surface everything else
+stands on. Detail: [DocType matrix](doctype-matrix.md).
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| Meta registry + zero-recompile DocType changes | ✅ | `src/doctype.rs`, runtime registry in `src/initializers/doctype.rs` |
+| `tab<DocType>` sync (online ALTER, no rebuild) | ✅ | `ensure_table` + `schema_migrations` backfill |
+| Document CRUD + lifecycle (submit/cancel/amend/duplicate) | ✅ | `src/document_service.rs`; Desk form |
+| Auth: JWT + `sid`/`csrf_token` sessions + API keys | ✅ | `src/authz.rs`, `src/controllers/auth.rs` |
+| Role/permlevel permissions, shares, user permissions | ✅ | `src/permissions.rs`, `src/shares.rs`, `src/user_permissions.rs` |
+| Naming series + counters | ✅ | `src/naming.rs` (see Tier 1 for modes) |
+| Child tables + Singles storage | ✅ | parent/child rows, `tabSingles` |
+| Files: upload + public/private serving | ✅ | `src/controllers/files.rs` (dedup/thumbnails are Tier 3) |
+| Comments, tags, assignments, timeline | ✅ | `src/comments.rs`, Desk Activity tab |
+| Global search + saved filters | ✅ | `src/search.rs`, `List Filter` doctype |
+| Scheduler (cron) + persistent `RQ Job` queue | ✅ | `src/scheduler.rs`, workers |
+| Cache (TTL, per-user namespaces, tag invalidation) | ✅ | `src/cache.rs` |
+| Email queue + retries + file outbox | ✅ | `src/mail.rs` (templates/accounts are Tier 3) |
+| Realtime SSE (`doc_update`) | ✅ | `src/realtime.rs` (more event types are Tier 3) |
+| Workflow states/transitions/actions | ✅ | `src/workflow.rs`, Desk buttons |
+| Version history (`tabVersion`) + Desk tab | ✅ | engine-written on every mutation |
+| Audit/Activity/Access/Error logs | ✅ | `src/audit.rs` |
+| Rate limiting (Frappe-shaped 429) | ✅ | `DOKTYPE_RATE_LIMIT` |
+| Health endpoint + metrics | ✅ | `/api/health` |
+| CLI tasks (`db:*`, config, `user:create`, logs) | ✅ | Loco tasks (bench parity gaps in Tier 4) |
+| OpenAPI + generated TypeScript client | ✅ | `/api/openapi.json`, `/api/openapi.ts`, `openapi:export` |
+| App bundles (export/import/watch) | ✅ | `src/app_bundle.rs`, `examples/todo-app` |
+| MCP server (generic DocType tools) | ✅ | `POST /mcp` (see Tier 3 note on Frappe's own MCP module) |
+| Vendored Frappe Desk (`/desk`, protocol reference) | 🟡 | boot payload, REST v2, `db.js` methods; synthetic single Home workspace |
+| Feature flags + CORS (runtime toggles) | ✅ | `Feature Flag` doctype, Settings UI |
+| Web edition (minimum-RSS static host) | ✅ | `doktype-web`: Range, sidecars, ETag/304, COOP/COEP |
+| Scaffold `cargo test` integration suite | ❌ | known-red (shared test DB + stale snapshots); lib tests + smokes are the gates |
+
+## Tier 1 — Engine correctness
+
+Lifecycle order, hooks, locking, cascades, naming — the semantics a document
+operation must have regardless of surface. Detail: checklist §§B–F.
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| DocType Event hooks inside `document_service` (all entry points) | ✅ | create/update/submit/cancel/delete, MCP + imports included |
+| Wildcard (`"*"`) doc_events merge | ✅ | `hooks_for` in `src/scripts.rs` |
+| Naming timing (before_save sees generated name) | ✅ | inside create tx, after naming |
+| Optimistic locking (`check_if_latest`, supplied `modified` → 417) | ✅ | update/singles paths |
+| Rename cascades (Link/Dynamic Link + loose refs) | ✅ | registry-wide in `rename_in_tx` |
+| Delete link-guard (417) + `force` + reference cleanup + series revert | ✅ | REST/v2/method/MCP |
+| DocPerm bit gates (report/export/import/print/select) | ✅ | Frappe endpoint semantics per bit |
+| Select-only → shared-docs-only lists | ✅ | `list_with_ctx` |
+| `fetch_from` overwrite/fill-if-empty + `validate_link_and_fetch` | ✅ | validate loop + method |
+| `link_filters` (typed JSON, search + Desk widget) | ✅ | `search_link` (static filters; `eval:` on Desk is Tier 2 leftover) |
+| `search_link` title/search_fields matching + structured filters | ✅ | `src/controllers/method.rs` |
+| Naming modes: autoincrement, UUID v7, prompt, Document Naming Rule | ✅ | `src/naming.rs` (Desk prompt dialog in Tier 2 batch) |
+| Amend copies attachments | ✅ | File rows copied on amend |
+| Masking (`DocPerm.mask`/`DocField.mask`, Frappe patterns) | ✅ | `masked_document` |
+
+## Tier 1.5 — DocType-engine identity
+
+Everything else with engine semantics: the customization overlay, virtual
+and tree DocTypes, field constraints, and every remaining DocType/DocField
+property that changes behavior (property-level truth: [DocType matrix](doctype-matrix.md),
+currently 30 ✅/31 🟡 DocType and 33 ✅/23 🟡 DocField rows — the remaining
+🟡 rows there are presentation/routing props and Tier-3/4 systems).
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| Custom Field / Property Setter overlay (merge at meta load) | ✅ | `load_merged_defs` in `src/initializers/doctype.rs` |
+| Virtual DocTypes (`virtual_get_list`/`get_doc` script providers) | ✅ | no table sync; read-only writes rejected |
+| Nested-set trees (`lft`/`rgt` transactional rebuild) | ✅ | create/move/delete rebuilds |
+| `length` enforcement + `precision` rounding | ✅ | validate loop |
+| Password encryption at rest (AES-256-GCM, key-gated) | ✅ | `src/password_crypto.rs` (`DOKTYPE_PASSWORD_KEY`) |
+| Module Def seeding + module validation | ✅ | strict on save; bundles auto-create |
+| DocType Actions execution + Links connections | ✅ | Desk form buttons + counts panel |
+| `custom` flag semantics (standard undeletable) | ✅ | controller delete gate |
+| `field_order` application at meta load/save | ✅ | `apply_field_order` |
+| Default list sort (`sort_field`/`sort_order`) | ✅ | `order_clause` fallback |
+| `max_attachments` enforcement | ✅ | File save counting |
+| `allow_import` / `allow_copy` gates | ✅ | Frappe messages (import server-side, copy Desk-side) |
+| `print_hide` / `print_hide_if_no_value` in PDF | ✅ | `download_pdf` |
+| `oldfieldname` column renames | ✅ | table sync (column drops match Frappe non-drop behavior) |
+| `track_views` (View Log) + `track_seen` (`_seen` stamp/reset) | ✅ | HTTP loads in `get_with_ctx` |
+| `ignore_user_permissions` field exemption | ✅ | restriction groups skip flagged fields |
+| `read_only` preservation on update | ✅ | update/singles patch loops skip |
+| `search_fields` (DocType) + search gates (`read_only`, `show_name_in_global_search`) | ✅ | `src/search.rs` |
+| `default_print_format` fallback | ✅ | `download_pdf` |
+| Conditional trio (`depends_on`/`mandatory_depends_on`/`read_only_depends_on`) | ✅ | Desk-evaluated (safe parser); server `reqd`-only is Frappe parity |
+| `collapsible_depends_on` initial section state | ✅ | Desk layout watcher |
+| Singles Desk page (list route → form) | ✅ | `DocListPage` redirect |
+| `nsmt_parent_field` resolution | ✅ | `tree_parent_field()` |
+| `default_view` + `allow_bulk_edit` Desk gates | ✅ | list page initial view / bulk bar |
+| `fn:` / function-call depends_on expressions | 🟡 | unsupported by the safe parser (falls back to visible/not-mandatory) |
+| `track_seen` avatar display in Desk | 🟡 | `_seen` exposed on reads; no Desk seen-by UI |
+| Document `states` rendering | 🟡 | rows preserved; workflows carry state semantics instead |
+
+## Tier 2 — Meta-derived surfaces
+
+Renderers over existing Meta + list APIs — no new storage models.
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| List view (filters, saved filters, bulk edit) | ✅ | `DocListPage` |
+| Kanban view (group-by Select/docstatus, drag-to-move) | ✅ | `?view=kanban` |
+| Calendar view (month grid, server range filters) | ✅ | `?view=calendar` |
+| Gantt view (start/end bars, month window) | ✅ | `?view=gantt` |
+| Tree view (self-link hierarchy, collapse) | ✅ | `?view=tree` |
+| Workspace home (shortcuts) | ✅ | `/home`, boot-seeded Home workspace |
+| Number Cards on workspace | ✅ | client aggregation (Count via `get_count`) |
+| Dashboard Charts (group-by bars) | ✅ | top-N groups over list API |
+| Web Form engine (public forms) | ✅ | `/api/webform/*` + `/admin/webform/<name>` (v1 subset) |
+| DocType Action buttons (in Tier 1.5) | ✅ | form header actions |
+| Link widget create-from-link | ❌ | dropdown searches; quick-create not wired |
+| Link widget images | 🟡 | `search_link` returns `image`; Desk dropdown renders label only |
+| Quick Entry dialog (`quick_entry`/`allow_in_quick_entry`) | ❌ | typed flags only |
+| Child-grid advanced modes (`row_format`, compressed rows) | 🟡 | basic child editor; row_format preserved only |
+| Users management page | ❌ | Settings has flags/sessions; no dedicated Users Desk page |
+| Form tour / naming-rename prompt polish | 🟡 | prompt-name dialog shipped; tour not implemented |
+
+## Tier 3 — Services depth
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| Notification rules (event triggers, condition, channels) | ❌ | assignment/@mention emails only today |
+| Webhooks (outbound on doc events) | ❌ | no Webhook doctype/delivery |
+| Email templates | ❌ | queue/outbox/flush exist; no template rendering |
+| Email accounts (sender selection rules) | ❌ | single mailer/outbox path |
+| Mail-to-doc (`email_append_to`, subject/sender derivation) | ❌ | no inbound-mail ingestion |
+| Print pipeline: HTML print formats | ❌ | Typst-only today (decision pending: HTML support vs documented difference) |
+| Letter Head | ❌ | Print Format templates can embed static letterheads manually |
+| Report Builder (visual) | ❌ | Query Reports only |
+| Script Reports / Custom Reports | ❌ | only Query Report type implemented |
+| Report permission gating | ✅ | `report` bit enforced (Tier 1) |
+| File content-hash dedup | ❌ | upload/list exist; no dedup |
+| Image thumbnails | ❌ | no thumbnail generation |
+| Private-file URL expiry tokens | ❌ | owner/link checks only |
+| `frappe.db.*` script APIs (get_value/set_value/sql…) | ❌ | sync QuickJS vs async Turso bridge is the blocker |
+| `get_all` script semantics | ❌ | waits on the script bridge (internal list paths exist) |
+| Realtime beyond `doc_update` (notifications, progress) | ❌ | SSE carries `doc_update` only |
+| Queue separation (short/default/long lanes) | 🟡 | one tick runs due cron + jobs sequentially |
+| Job log retention (TTL/count caps) | ❌ | logs grow unboundedly |
+| Auto Repeat | ❌ | `allow_auto_repeat` parsed only |
+| Assignment Rules (auto-assign on create) | ❌ | manual `assign_to` exists |
+
+## Tier 4 — Customization & ecosystem
+
+| Feature | Status | Evidence / gap |
+| --- | --- | --- |
+| Customize Form UI (visual meta editor) | ❌ | overlay engine shipped (Tier 1.5); builder UI pending |
+| Client Scripts (browser form scripts) | ❌ | server scripts only |
+| Fixtures sync (app-declared records, both ways) | ❌ | bundles carry doctypes+scripts, no records |
+| Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |
+| Portal/website engine (`has_web_view`, Web Page, routes) | ❌ | static web edition serves prebuilt sites by design |
+| Translations / i18n (`translatable`, per-user locale) | ❌ | flags preserved only |
+| Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
+| Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |
+| Release engineering (Docker image, signed binaries, checksums) | ❌ | docs site deploys via GitHub Actions; no release artifacts |
+| Crate split (`doktype-core/engine/api`) | ❌ | monolith by current design |
+| FDroid-style app ecosystem (marketplace, app installs) | ❌ | bundles are the v1 vehicle |
+| Flow agent harness (`frappe/flow`, incl. `FLOW_*` env, session/provider services) | ❌ | new in v16; scope-out for now (doktype MCP is our agent surface) |
+| Studio (`frappe/studio`, Studio App) | ❌ | scope-out (Desk builder is our low-code surface) |
+| Automation Engine (`frappe/automation_engine`) | ❌ | new v16 declarative automation; watch item vs Tier-3 Notification/Webhook work |
+| Frappe MCP module (`frappe/mcp`) parity depth | 🟡 | doktype MCP ships generic tools; tool-surface parity not audited |
+| Integrations (Google, Razorpay, WhatsApp, …) | ❌ | scope-out until ecosystem phase |
+| Contacts/geo data doctypes (Contact, Address, Country, Currency) | ❌ | not seeded (demo data uses ERPNext-shaped names as samples only) |
+| OAuth2 provider (`frappe/oauth.py`) | ❌ | JWT + API keys only |
+| Sentry wiring (`FRAPPE_SENTRY_DSN` etc.) | ❌ | logs/metrics exist; no Sentry reporter |
+| Backup encryption (`FRAPPE_BACKUP_ENCRYPTION_KEY`) | ❌ | `db:backup` writes plaintext Turso files |
+| `restrict_to_domain` / Domains | ❌ | no Domain doctype |
+## Cross-check: Rust Anything inventory vs this matrix
+
+Method (2026-12-16): [Rust Anything](https://github.com/erkamyaman/rust-anything)
+6.1.0 is installed as a dev-side tool (registered with OpenCode via
+`rust-anything setup --agent opencode`; never a runtime dependency).
+Two of its views were run over a fresh `frappe/frappe` version-16 clone
+(16.66.0, 1,628 source files, 170,436 LOC) and compared against the tables
+above. Repeatable via `scripts/rust-anything-audit.sh`.
+
+### `analyze --whole-app` — 314 units by area, mapped to tiers
+
+| Analyze unit group (count) | Tier here | Coverage verdict |
+| --- | --- | --- |
+| core (67) | Tiers 0–1.5 | covered — the engine/meta surface this matrix rates per-row |
+| website (57) + www (5) | Tier 4 | portal/website engine — deliberate scope-out (static web edition) |
+| desk (40) | Tier 2 + Tier 0 vendored | native surfaces shipped; vendored Desk is protocol reference |
+| flow (25) | Tier 4 | new v16 agent harness (`FLOW_*` env, provider/session services) — not previously named in our tiers; now tracked |
+| printing (19) | Tier 3 | HTML print pipeline decision pending |
+| integrations (16) | Tier 4 | ecosystem scope-out until app phase |
+| automation (15) | Tier 3 | Notification/Webhook/Auto Repeat — next Tier-3 items |
+| email (12) | Tier 3 | templates/accounts pending |
+| workflow (10) | Tier 0 | shipped |
+| custom (9) | Tier 1.5 + Tier 4 | overlay engine shipped; Customize Form UI pending |
+| patches (9) | Tier 4 | no patch runner (documented) |
+| studio (8) | Tier 4 | scope-out (Desk builder is our low-code surface) |
+| templates (7) | Tier 3 | email/print templates pending |
+| contacts (6) | Tier 4 | Contact/Address doctypes not seeded |
+| geo (2) | Tier 4 | Country/Currency data doctypes not seeded |
+
+Every analyze group maps to at least one tier row above — no unmapped
+Frappe subsystem remains (the `flow` group was the one genuine find:
+previously unnamed, now Tier 4). Analyze also reports 96 external
+dependencies; the runtime-relevant ones (gunicorn→axum/loops, croniter,
+pypika-style query building, Markdown/HTML processors) all have native
+doktype equivalents in the shipped tiers.
+
+### `obligations` — detector families vs matrix coverage
+
+| Family (detected) | Completeness | What it means against this matrix |
+| --- | --- | --- |
+| export (11,583) | partial — 30 sites unenumerated | symbol-level Python surface; our rows are feature-level. No action beyond confirming scale |
+| command (14) | partial — 323 sites unenumerated | detected commands are mostly the `flow` harness CLI; Frappe's real bench surface (`frappe/commands/`, ~60 commands) is tracked in Tier 4 bench-parity row |
+| flag (312) | partial | bench/CLI flags; doktype equivalents are Loco tasks + `DOKTYPE_*` env (below) |
+| route (53) | partial — 136 sites unenumerated | **blind spot:** all 53 are `flow/harness` FastAPI routes. Frappe's real HTTP surface is dynamic (`/api/method/<fn>`, `/api/resource`, website routing via hooks) and invisible to the detector — the 296-check parity sweep is the route/method evidence here |
+| env (82) | partial | ~25 `FLOW_*` (Tier 4), ~20 `FRAPPE_*` bench/site config (DB/Redis externalization is by-design different: Turso file + in-process queue; genuine gaps: `FRAPPE_SENTRY_DSN`, `FRAPPE_BACKUP_ENCRYPTION_KEY` → Tier 4 rows), rest generic CI/editor vars. Doktype documents 26 `DOKTYPE_*` variables + `LOCO_*`/`PORT`/`DATABASE_URL`/`BINDING` |
+| error-path (1,143) | partial | throw-site inventory; doktype parity is envelope-level (`exc_type`/`_server_messages`) verified by parity.py, not per-throw-site |
+
+Detector limits to keep in mind: families are marked partial wherever
+sites could not be enumerated (first failure at a JS config file in a
+Python repo), and only `export` is ever called complete by the tool.
+Treat obligations as a completeness *cross-check* (did we miss a whole
+subsystem?), not as a feature list — the tier tables above, read from
+Frappe source, remain the parity authority.
+
+### `app capture` / `replay` — recorded-behavior check
+
+Capturing live doktype traffic through the proxy (`--save-cases`):
+unauthenticated requests save plaintext replay cases; every
+authenticated request (Bearer token, login password body) is marked
+`sensitive` and skipped by design — only metadata (method/status/sizes/
+timing) lands in `trace.jsonl`. Replaying the one saved case against a
+fresh build diffed only volatile fields (`x-request-id`, `db.path`).
+Verdict: capture/replay is not a viable authenticated-API regression
+corpus here; `scripts/parity.py` (296 checks) + smoke scripts remain
+the harness. The capture metadata trace is still useful as a traffic
+shape record during debugging.
