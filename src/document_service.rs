@@ -1577,6 +1577,29 @@ pub async fn get(
     get_with_ctx(db, registry, doctype, name, user, None).await
 }
 
+/// Frappe `track_views`: record a View Log row on HTTP document loads
+/// (best-effort; internal `get()` callers without a script context are
+/// not user "views").
+async fn record_view_log(db: &TursoConnection, dt: &DocType, name: &str, user: &UserContext) {
+    let now = now_str();
+    let _ = db
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "INSERT INTO \"tabView Log\" (\"name\", \"viewed_by\", \"reference_doctype\", \"reference_name\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)",
+            [
+                Value::String(Some(naming::hash_name())),
+                Value::String(Some(user.email.clone())),
+                Value::String(Some(dt.name.clone())),
+                Value::String(Some(name.to_string())),
+                Value::String(Some(user.email.clone())),
+                Value::String(Some(now.clone())),
+                Value::String(Some(now.clone())),
+                Value::String(Some(user.email.clone())),
+            ],
+        ))
+        .await;
+}
+
 /// Like `get`, but with an optional script context so virtual DocTypes
 /// can resolve through their Server Script providers. HTTP-facing
 /// callers pass `Some(ctx)`; internal callers use `get`.
@@ -1634,6 +1657,9 @@ pub async fn get_with_ctx(
     let children = load_children(db, registry, &dt, name, owner.as_deref(), view_user).await?;
     for (key, value) in children {
         doc.data.insert(key, value);
+    }
+    if ctx.is_some() && dt.track_views {
+        record_view_log(db, &dt, name, user).await;
     }
     Ok(doc)
 }
@@ -2223,6 +2249,28 @@ fn decrypt_if_password(field: &DocField, s: String) -> String {
     }
 }
 
+async fn count_attachments(
+    tx: &TursoTransaction,
+    doctype: &str,
+    name: &str,
+    exclude: Option<&str>,
+) -> EngineResult<i64> {
+    let rows = tx
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT \"name\" FROM \"tabFile\" WHERE \"attached_to_doctype\" = ? AND \"attached_to_name\" = ?",
+            [
+                Value::String(Some(doctype.to_string())),
+                Value::String(Some(name.to_string())),
+            ],
+        ))
+        .await?;
+    Ok(rows
+        .iter()
+        .filter(|row| col_string(row, "name").as_deref() != exclude)
+        .count() as i64)
+}
+
 async fn validate_and_coerce(
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
@@ -2270,6 +2318,33 @@ async fn validate_and_coerce(
             let mut coerced = coerce_value(field, &value)?;
             apply_field_constraints(field, &mut coerced)?;
             data.insert(field.fieldname.clone(), coerced);
+        }
+    }
+
+    // max_attachments (Frappe validate_attach): File documents count
+    // against the target DocType's limit.
+    if dt.name == "File" && !options.ignore_mandatory {
+        let target_dt_name = data
+            .get("attached_to_doctype")
+            .and_then(Json::as_str)
+            .unwrap_or("");
+        let target_name = data
+            .get("attached_to_name")
+            .and_then(Json::as_str)
+            .unwrap_or("");
+        if !target_dt_name.is_empty() && !target_name.is_empty() {
+            if let Some(target_dt) = registry.get(target_dt_name) {
+                if target_dt.max_attachments > 0 {
+                    let count =
+                        count_attachments(tx, target_dt_name, target_name, current_name).await?;
+                    if count >= target_dt.max_attachments {
+                        return Err(EngineError::Validation(format!(
+                            "Maximum attachments allowed to {} {} is {}",
+                            target_dt_name, target_name, target_dt.max_attachments
+                        )));
+                    }
+                }
+            }
         }
     }
 
@@ -3379,6 +3454,19 @@ fn order_clause(dt: &DocType, order_by: &str) -> String {
         }
     }
     if parts.is_empty() {
+        // Frappe default ordering from DocType sort_field/sort_order.
+        let sf = dt.sort_field.trim();
+        if !sf.is_empty()
+            && (is_standard_field(sf)
+                || dt.field(sf).map(|f| f.is_data()).unwrap_or(false))
+        {
+            let dir = if dt.sort_order.eq_ignore_ascii_case("desc") {
+                "DESC"
+            } else {
+                "ASC"
+            };
+            return format!("{} {}", quote_ident(sf), dir);
+        }
         "\"modified\" DESC, \"name\" ASC".to_string()
     } else {
         parts.join(", ")

@@ -69,6 +69,11 @@ async fn save(
     dt.ensure_table(&db)
         .await
         .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
+    if !registry.contains(&dt.name) {
+        // UI/API-created DocTypes are custom (Frappe `custom` flag).
+        dt.custom = true;
+    }
+    dt.apply_field_order();
     dt.save_meta(db.connection())
         .await
         .map_err(|err| Error::Message(format!("save doctype {}: {err}", dt.name)))?;
@@ -107,6 +112,9 @@ async fn remove(
         return not_found();
     };
 
+    if !dt.custom {
+        return bad_request("Standard DocType cannot be deleted");
+    }
     let db = shared::turso_db(&ctx)?;
     if query.get("drop").map(|v| v == "true").unwrap_or(false) {
         db.connection()

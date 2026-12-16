@@ -45,6 +45,11 @@ const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt' | 'tree'>(
 const kanbanField = ref('')
 const dragName = ref<string | null>(null)
 const dragOverCol = ref('')
+const defaultViewApplied = ref(false)
+const allowBulkEdit = computed(() => {
+  const v = docType.value?.allow_bulk_edit
+  return v !== 0 && v !== false
+})
 const calField = ref('')
 const calCursor = ref(new Date())
 const ganttCursor = ref(new Date())
@@ -517,6 +522,15 @@ async function load() {
     if (!docType.value || docType.value.name !== name) {
       docType.value = await ensureLoaded(name)
     }
+    if (!route.query.view && !defaultViewApplied.value && docType.value) {
+      // Frappe default_view: open the DocType in its default list view.
+      defaultViewApplied.value = true
+      const dv = String(docType.value.default_view || '').toLowerCase()
+      if (dv === 'kanban') viewMode.value = 'kanban'
+      else if (dv === 'calendar') viewMode.value = 'calendar'
+      else if (dv === 'gantt') viewMode.value = 'gantt'
+      else if (dv === 'tree') viewMode.value = 'tree'
+    }
     // Singles have exactly one document (named after the DocType): the
     // Desk opens its form directly, like Frappe (no list).
     if (docType.value && flag(docType.value.issingle)) {
@@ -818,7 +832,7 @@ onMounted(load)
 
     <div class="mx-auto w-full max-w-[1400px] px-6 py-5">
       <div
-        v-if="selectedNames.length"
+        v-if="selectedNames.length && allowBulkEdit"
         class="mb-2 flex flex-wrap items-center gap-2 rounded-6 border border-outline-gray-2 bg-surface-gray-1 px-3 py-2"
       >
         <span class="text-sm font-medium text-ink-gray-8">

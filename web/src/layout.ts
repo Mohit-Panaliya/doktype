@@ -13,6 +13,7 @@ export interface FieldSection {
   label: string
   collapsible: boolean
   /** true when Frappe marks the section collapsible via `collapsible` flag */
+  collapsibleDependsOn?: string
   columns: FieldColumn[]
 }
 
@@ -83,6 +84,10 @@ export function planLayout(fields: DocField[]): FieldTab[] {
           key: `sec-${f.fieldname || secSeq++}`,
           label: f.label || '',
           collapsible: asRec(f).collapsible === 1 || asRec(f).collapsible === true,
+          collapsibleDependsOn:
+            typeof asRec(f).collapsible_depends_on === 'string'
+              ? (asRec(f).collapsible_depends_on as string)
+              : undefined,
           columns: [],
         }
         tab!.sections.push(section)

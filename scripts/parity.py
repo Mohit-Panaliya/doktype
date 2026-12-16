@@ -183,10 +183,14 @@ st, lite = call("POST", "/api/auth/login", {"email": "low@example.com", "passwor
 check("low user login", st == 200 and "token" in lite, (st, lite))
 low = lite.get("token")
 
+# Module Def records are required before DocType creation (Frappe parity).
+call("POST", "/api/resource/Module%20Def", {"module_name": "Test", "app_name": "parity"}, token=token)
+
 # ---------------- DocType engine ----------------
 note = {
     "name": "Note",
     "module": "Test",
+    "allow_import": 1,
     "autoname": "field:title",
     "fields": [
         {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1},
@@ -224,6 +228,7 @@ check("altered field persisted", any(f["fieldname"] == "remarks" for f in r["fie
 inv = {
     "name": "Invoice",
     "module": "Test",
+    "allow_import": 1,
     "autoname": "format:INV-{YYYY}-{#####}",
     "is_submittable": 1,
     "fields": [
@@ -517,6 +522,7 @@ for customer in ("Acme", "Globex"):
 ticket = {
     "name": "Ticket",
     "module": "Test",
+    "allow_import": 1,
     "autoname": "field:subject",
     "fields": [
         {"fieldname": "subject", "fieldtype": "Data", "label": "Subject", "reqd": 1},
@@ -675,6 +681,7 @@ call("DELETE", "/api/doctype/Mig?drop=true", token=token)
 mig_dt = {
     "name": "Mig",
     "module": "Core",
+    "allow_import": 1,
     "autoname": "format:MIG-{#####}",
     "fields": [
         {"fieldname": "title", "fieldtype": "Data", "label": "Title", "in_list_view": 1},
@@ -768,6 +775,7 @@ check("print pdf unknown doctype is 400", st == 400, (st, str(r)[:200]))
 js_dt = {
     "name": "JsNote",
     "module": "Core",
+    "allow_import": 1,
     "fields": [{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
 }
 st, r = call("POST", "/api/doctype", js_dt, token=token)
@@ -1478,7 +1486,16 @@ check("query report returns typed rows",
 
 st, r = call("POST", "/api/method/frappe.desk.query_report.run",
              {"report_name": report_name}, token=low)
-check("query report readable by low user", st == 200, (st, str(r)[:150]))
+denied_st = st
+# Frappe gate: the report DocPerm bit on ref_doctype is required (no read
+# fallback) — grant it, then the same low user can run the report.
+st, r = call("GET", "/api/doctype/Note", token=token)
+note_dt = r.get("data", r) if isinstance(r, dict) else {}
+note_dt["permissions"] = (note_dt.get("permissions") or []) + [{"role": "All", "read": 1, "report": 1}]
+call("POST", "/api/doctype", note_dt, token=token)
+st, r = call("POST", "/api/method/frappe.desk.query_report.run",
+             {"report_name": report_name}, token=low)
+check("query report readable by low user", denied_st == 403 and st == 200, (denied_st, st, str(r)[:150]))
 
 st, _ = call("POST", "/api/resource/Report", {
     "report_name": "Bad " + email_tag,

@@ -1102,6 +1102,15 @@ async fn call(
                     Some(JsonValue::String(text)) => text.clone(),
                     Some(other) => other.to_string(),
                 };
+                let ph = field.extra.get("print_hide");
+                let print_hidden = matches!(ph, Some(JsonValue::Bool(true)))
+                    || matches!(ph, Some(JsonValue::Number(n)) if n.as_i64().map(|v| v != 0).unwrap_or(false));
+                let phnv = field.extra.get("print_hide_if_no_value");
+                let hide_no_value = matches!(phnv, Some(JsonValue::Bool(true)))
+                    || matches!(phnv, Some(JsonValue::Number(n)) if n.as_i64().map(|v| v != 0).unwrap_or(false));
+                if print_hidden || (hide_no_value && value.trim().is_empty()) {
+                    continue;
+                }
                 let label = if field.label.is_empty() {
                     field.fieldname.clone()
                 } else {
@@ -1769,6 +1778,11 @@ async fn call(
                 return Err(Error::BadRequest(
                     "Child tables cannot be imported on their own".into(),
                 ));
+            }
+            if !dt.allow_import {
+                return Err(Error::BadRequest(format!(
+                    "Data Import is not allowed for {doctype}. Enable 'Allow Import' in DocType settings."
+                )));
             }
             if !can_import(&user, &dt) {
                 return Err(engine_error(EngineError::Permission(format!(

@@ -123,6 +123,7 @@ interface RenderedSection {
   key: string
   label: string
   collapsible: boolean
+  collapsibleDependsOn?: string
   columns: RenderedColumn[]
 }
 interface RenderedTab {
@@ -170,7 +171,7 @@ const layout = computed<RenderedTab[]>(() => {
             return { key: `${s.key}-c${i}`, fields: flds, span: flds.length === 0 ? 0 : columnSpan(c) }
           })
           .filter((c) => c.fields.length > 0)
-        return { key: s.key, label: s.label, collapsible: s.collapsible, columns: cols }
+        return { key: s.key, label: s.label, collapsible: s.collapsible, collapsibleDependsOn: s.collapsibleDependsOn, columns: cols }
       })
       .filter((s) => s.columns.length > 0),
   }))
@@ -181,6 +182,19 @@ const activeLayoutTab = computed(() => layout.value[0] ?? { key: 'x', label: '',
 const activeDocTab = ref(0)
 watch(layout, () => {
   if (activeDocTab.value >= layout.value.length) activeDocTab.value = 0
+})
+
+const collapseInitDone = new Set<string>()
+watch(layout, (tabs) => {
+  for (const t of tabs) {
+    for (const s of t.sections) {
+      if (s.collapsibleDependsOn && !collapseInitDone.has(s.key)) {
+        collapseInitDone.add(s.key)
+        collapsedSections[s.key] =
+          evalCondition(s.collapsibleDependsOn, doc.value as Record<string, unknown>) === false
+      }
+    }
+  }
 })
 
 /* ---------------- field state helpers ---------------- */
@@ -357,6 +371,10 @@ async function doWorkflow(action: string) {
 
 async function duplicate() {
   if (busy.value) return
+  if (docType.value?.allow_copy === 0 || docType.value?.allow_copy === false) {
+    toast.error('Duplication is not allowed for this DocType')
+    return
+  }
   busy.value = 'duplicate'
   try {
     const skip = new Set([
@@ -1044,7 +1062,7 @@ watch(
           @click="doWorkflow(wf.action)"
         />
         <Button
-          v-if="isExisting"
+          v-if="isExisting && docType?.allow_copy !== 0 && docType?.allow_copy !== false"
           theme="gray"
           variant="subtle"
           size="sm"

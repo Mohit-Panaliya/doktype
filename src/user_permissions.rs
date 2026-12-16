@@ -61,6 +61,9 @@ fn groups(conn_perms: &[UserPermission], dt: &DocType) -> Vec<(String, Vec<Strin
             continue;
         }
         for field in dt.data_fields() {
+            if field.ignore_user_permissions {
+                continue;
+            }
             if !field.fieldtype.is_link() || field.options != perm.allow {
                 continue;
             }

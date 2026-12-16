@@ -807,6 +807,24 @@ impl DocType {
         parse_extra_rows(self.extra.get("links"))
     }
 
+    /// Frappe `Meta.process`: reorder `fields` per `field_order` (listed
+    /// fields first in that order, the rest keep their relative order).
+    pub fn apply_field_order(&mut self) {
+        if self.field_order.is_empty() || self.fields.len() < 2 {
+            return;
+        }
+        let order = &self.field_order;
+        let mut indexed: Vec<(usize, DocField)> = self.fields.drain(..).enumerate().collect();
+        indexed.sort_by_key(|(idx, f)| {
+            order
+                .iter()
+                .position(|name| name == &f.fieldname)
+                .map(|pos| pos)
+                .unwrap_or(usize::MAX - idx)
+        });
+        self.fields = indexed.into_iter().map(|(_, f)| f).collect();
+    }
+
     /// Parent link field for tree DocTypes: `nsmt_parent_field` when set
     /// (Frappe), else the self-Link field preferring a `parent`-named one.
     pub fn tree_parent_field(&self) -> Option<String> {
@@ -1091,6 +1109,34 @@ impl DocType {
             }
         }
 
+        // Column renames via `oldfieldname` (Frappe sync migration):
+        // rename the stored column instead of adding a new empty one.
+        for field in self.data_fields() {
+            let Some(old) = field
+                .extra
+                .get("oldfieldname")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            if old != field.fieldname
+                && declared.contains_key(old)
+                && !declared.contains_key(&field.fieldname)
+            {
+                conn.execute_unprepared(&format!(
+                    "ALTER TABLE {} RENAME COLUMN {} TO {}",
+                    quote_ident(&self.table()),
+                    quote_ident(old),
+                    quote_ident(&field.fieldname)
+                ))
+                .await
+                .map_err(EngineError::from)?;
+                if let Some(ty) = declared.remove(old) {
+                    declared.insert(field.fieldname.clone(), ty);
+                }
+            }
+        }
         for (name, ty) in self.column_pairs() {
             if declared.contains_key(&name) {
                 continue;
@@ -2000,6 +2046,29 @@ pub fn seed_doctypes() -> Vec<DocType> {
     doctype_link.permissions = vec![full_perm("System Manager")];
 
 
+
+    let mut view_log = DocType::new("View Log", "Core");
+    view_log.autoname = "format:VL-{#####}".into();
+    view_log.allow_rename = false;
+    view_log.fields = vec![
+        field("viewed_by", "Data", "Viewed By"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("reference_name", "Dynamic Link", "Reference Name"),
+    ];
+    view_log.fields[1].options = "DocType".into();
+    view_log.fields[2].options = "reference_doctype".into();
+    view_log.fields[1].in_list_view = true;
+    view_log.fields[2].in_list_view = true;
+    view_log.permissions = vec![full_perm("System Manager")];
+
+    customer.allow_import = true;
+    customer.allow_copy = true;
+    item.allow_import = true;
+    item.allow_copy = true;
+    todo.allow_import = true;
+    todo.allow_copy = true;
+
+
     vec![
         customer,
         item,
@@ -2038,5 +2107,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
         module_def,
         doctype_action,
         doctype_link,
+        view_log,
     ]
 }

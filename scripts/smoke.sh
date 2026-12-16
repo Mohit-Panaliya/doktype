@@ -89,7 +89,7 @@ assert "get_logged_user" "admin@example.com" \
 # --- runtime DocType + CRUD through /api/method -----------------------------
 DT_STATUS="$(curl -s -o "$WORK/dt.json" -w '%{http_code}' -X POST "$BASE/api/doctype" -H "$AUTH" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Smoke Note","fields":[{"fieldname":"title","label":"Title","fieldtype":"Data","reqd":1},{"fieldname":"body","label":"Body","fieldtype":"Text"}],"permissions":[{"role":"System Manager","read":1,"write":1,"create":1,"delete":1}]}')"
+  -d '{"name":"Smoke Note","module":"Core","fields":[{"fieldname":"title","label":"Title","fieldtype":"Data","reqd":1},{"fieldname":"body","label":"Body","fieldtype":"Text"}],"permissions":[{"role":"System Manager","read":1,"write":1,"create":1,"delete":1}]}')"
 assert "create DocType" "200" "$DT_STATUS"
 
 NAME="$(curl -s -X POST "$BASE/api/method/frappe.client.insert" -H "$AUTH" \

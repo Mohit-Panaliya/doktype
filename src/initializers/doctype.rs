@@ -155,6 +155,18 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         }
     }
 
+    // Anything not in the seed list is a user-created (custom) DocType;
+    // Frappe marks those `custom = 1` (standard DocTypes stay
+    // undeletable). Field order applies here so every consumer sees
+    // fields in DocType order (Frappe `Meta.process`).
+    let seed_names: Vec<String> = seed_doctypes().iter().map(|d| d.name.clone()).collect();
+    for dt in &mut defs {
+        if !seed_names.contains(&dt.name) {
+            dt.custom = true;
+        }
+        dt.apply_field_order();
+    }
+
     // Standard definitions first: validate against the full set, sync
     // tables (this creates tabCustom Field / tabProperty Setter on first
     // boot), and persist the standard JSON.
