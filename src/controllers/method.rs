@@ -419,7 +419,7 @@ async fn call(
                 .or_else(|| args.str("name"))
                 .ok_or_else(|| missing("docname"))?;
             let source_doc =
-                document_service::get_with_ctx(db.connection(), &registry, doctype, &docname, &user, Some(&ctx))
+                document_service::get_with_ctx(db.connection(), &registry, doctype, docname, &user, Some(&ctx))
                     .await
                     .map_err(engine_error)?;
             let mut out = Map::new();
@@ -1371,7 +1371,7 @@ async fn call(
                 map.insert("localname".to_string(), json!(local));
             }
             let status = if action == "Submit" { "Submitted" } else { "Saved" };
-            let indicator = if action == "Submit" { "green" } else { "green" };
+            let indicator = "green";
             format::json(json!({
                 "docs": [out],
                 "docinfo": info,
@@ -1584,7 +1584,7 @@ async fn call(
                     .map_err(engine_error)?;
             for row in rows {
                 if let Some(link_name) = row.get("name").and_then(|v| v.as_str()) {
-                    document_service::delete(&ctx, 
+                    document_service::delete(&ctx,
                         db.connection(),
                         &registry,
                         "Tag Link",
@@ -2162,7 +2162,7 @@ async fn call(
             for name in &names {
                 let mut patch = Document::new();
                 patch.set(&fieldname, value.clone());
-                match document_service::update(&ctx, 
+                match document_service::update(&ctx,
                     db.connection(),
                     &registry,
                     &doctype,

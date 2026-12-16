@@ -10,16 +10,15 @@ fn require_admin(user: &UserContext) -> Result<()> {
     } else {
         Err(Error::CustomError(
             StatusCode::FORBIDDEN,
-            ErrorDetail::with_reason("Only System Manager or Administrator can manage feature flags"),
+            ErrorDetail::with_reason(
+                "Only System Manager or Administrator can manage feature flags",
+            ),
         ))
     }
 }
 
 /// `GET /api/feature-flags` — catalog with effective (override ?? default) state.
-async fn list(
-    auth: authz::Authenticated,
-    State(ctx): State<AppContext>,
-) -> Result<Response> {
+async fn list(auth: authz::Authenticated, State(ctx): State<AppContext>) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     require_admin(&user)?;
     let flags = feature_flags::list_flags(&ctx)

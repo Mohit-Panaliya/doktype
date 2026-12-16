@@ -100,10 +100,9 @@ fn sanitize_download_name(name: &str) -> String {
 fn blob_path_from_url(ctx: &AppContext, url: &str) -> Option<PathBuf> {
     let (base, rest) = if let Some(rest) = url.strip_prefix("/private/files/") {
         (private_dir(ctx), rest)
-    } else if let Some(rest) = url.strip_prefix("/files/") {
-        (public_dir(ctx), rest)
     } else {
-        return None;
+        let rest = url.strip_prefix("/files/")?;
+        (public_dir(ctx), rest)
     };
     if rest.is_empty() || rest.contains('/') || rest.contains('\\') || rest.contains("..") {
         return None;
@@ -183,8 +182,8 @@ async fn serve_public(State(ctx): State<AppContext>, Path(name): Path<String>) -
             if row.is_private {
                 return Err(not_found("File not found"));
             }
-            let path =
-                blob_path_from_url(&ctx, &row.file_url).ok_or_else(|| not_found("File not found"))?;
+            let path = blob_path_from_url(&ctx, &row.file_url)
+                .ok_or_else(|| not_found("File not found"))?;
             file_response(path, &row.file_name).await
         }
         None => {
@@ -250,7 +249,6 @@ async fn serve_private(
         blob_path_from_url(&ctx, &row.file_url).ok_or_else(|| not_found("File not found"))?;
     file_response(path, &row.file_name).await
 }
-
 
 /// Content dedup hash (Frappe uses MD5; SHA-256 here — the hash only
 /// needs to be stable within one doktype database).
@@ -458,16 +456,24 @@ async fn upload(
         doc.set("attached_to_name", json!(parsed.attached_to_name));
     }
 
-    let created =
-        match document_service::create(&ctx, db.connection(), &registry, "File", doc, &user).await {
-            Ok(created) => created,
-            Err(err) => {
-                if let Some(written) = &wrote_path {
-                    let _ = tokio::fs::remove_file(written).await;
-                }
-                return Err(engine_error(err));
+    let created = match document_service::create(
+        &ctx,
+        db.connection(),
+        &registry,
+        "File",
+        doc,
+        &user,
+    )
+    .await
+    {
+        Ok(created) => created,
+        Err(err) => {
+            if let Some(written) = &wrote_path {
+                let _ = tokio::fs::remove_file(written).await;
             }
-        };
+            return Err(engine_error(err));
+        }
+    };
 
     format::json(json!({ "message": created.as_json() }))
 }
@@ -483,9 +489,7 @@ pub async fn store_private_file(
     let db = shared::turso_db(ctx)?;
     let registry = shared::registry(ctx)?;
     let hash = content_hash(bytes);
-    if let Some((url, _)) =
-        find_duplicate(ctx, &db, &registry, &hash, true, "", "").await
-    {
+    if let Some((url, _)) = find_duplicate(ctx, &db, &registry, &hash, true, "", "").await {
         return Ok(url);
     }
     let stored = format!("{}.{}", Uuid::new_v4().simple(), extension(display_name));
@@ -514,7 +518,8 @@ pub async fn store_private_file(
             .first_or_octet_stream()
             .to_string()),
     );
-    if let Err(err) = document_service::create(&ctx, db.connection(), &registry, "File", doc, user).await
+    if let Err(err) =
+        document_service::create(ctx, db.connection(), &registry, "File", doc, user).await
     {
         let _ = tokio::fs::remove_file(&path).await;
         return Err(engine_error(err));

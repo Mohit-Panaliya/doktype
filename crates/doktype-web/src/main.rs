@@ -144,7 +144,10 @@ fn main() {
         root
     });
     if !root.exists() {
-        eprintln!("doktype-web: warning: '{}' does not exist yet", root.display());
+        eprintln!(
+            "doktype-web: warning: '{}' does not exist yet",
+            root.display()
+        );
     }
 
     let addr = format!("{host}:{port}");
@@ -367,9 +370,8 @@ fn push_coop_coep(headers: &mut Vec<Header>, enabled: bool) {
     if !enabled {
         return;
     }
-    headers.push(
-        Header::from_bytes(&b"Cross-Origin-Opener-Policy"[..], &b"same-origin"[..]).unwrap(),
-    );
+    headers
+        .push(Header::from_bytes(&b"Cross-Origin-Opener-Policy"[..], &b"same-origin"[..]).unwrap());
     headers.push(
         Header::from_bytes(&b"Cross-Origin-Embedder-Policy"[..], &b"require-corp"[..]).unwrap(),
     );
@@ -398,11 +400,12 @@ fn is_hashed_asset(path: &Path) -> bool {
         Some((stem, _ext)) => stem,
         None => file_name,
     };
-    stem.split(['.', '-'])
-        .any(|token| token.len() >= 8
+    stem.split(['.', '-']).any(|token| {
+        token.len() >= 8
             && token.chars().all(|c| c.is_ascii_alphanumeric())
             && (token.chars().any(|c| c.is_ascii_digit())
-                || token.chars().all(|c| c.is_ascii_hexdigit())))
+                || token.chars().all(|c| c.is_ascii_hexdigit()))
+    })
 }
 
 enum RangeSpec {
@@ -511,7 +514,8 @@ fn respond_with_headers(
 ) -> io::Result<()> {
     let mut response = Response::from_data(body).with_status_code(status);
     response.add_header(Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap());
-    response.add_header(Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]).unwrap());
+    response
+        .add_header(Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]).unwrap());
     for (name, value) in &extra {
         response.add_header(Header::from_bytes(name.as_bytes(), value.as_bytes()).unwrap());
     }
@@ -594,7 +598,15 @@ fn send_page(
 ) -> io::Result<()> {
     const MIME: &str = "text/html; charset=utf-8";
     if head {
-        respond_head(request, MIME, body.len() as u64, etag, "no-cache", None, false)
+        respond_head(
+            request,
+            MIME,
+            body.len() as u64,
+            etag,
+            "no-cache",
+            None,
+            false,
+        )
     } else {
         respond(request, status, MIME, body, Some(etag))
     }
@@ -749,33 +761,69 @@ mod tests {
         assert_eq!(mime_for(Path::new("env.hdr")), "image/vnd.rgbehdr");
         assert_eq!(mime_for(Path::new("tex.ktx2")), "image/ktx2");
         assert_eq!(mime_for(Path::new("mod.wasm")), "application/wasm");
-        assert_eq!(mime_for(Path::new("app.mjs")), "text/javascript; charset=utf-8");
+        assert_eq!(
+            mime_for(Path::new("app.mjs")),
+            "text/javascript; charset=utf-8"
+        );
         assert_eq!(mime_for(Path::new("font.ttf")), "font/ttf");
         assert_eq!(mime_for(Path::new("photo.avif")), "image/avif");
     }
 
     #[test]
     fn range_parsing() {
-        assert!(matches!(parse_range("bytes=0-99", 100), RangeSpec::Range(0, 99)));
-        assert!(matches!(parse_range("bytes=90-", 100), RangeSpec::Range(90, 99)));
-        assert!(matches!(parse_range("bytes=-10", 100), RangeSpec::Range(90, 99)));
-        assert!(matches!(parse_range("bytes=0-9999", 100), RangeSpec::Range(0, 99)));
-        assert!(matches!(parse_range("bytes=100-200", 100), RangeSpec::Unsatisfiable));
-        assert!(matches!(parse_range("bytes=50-40", 100), RangeSpec::Unsatisfiable));
+        assert!(matches!(
+            parse_range("bytes=0-99", 100),
+            RangeSpec::Range(0, 99)
+        ));
+        assert!(matches!(
+            parse_range("bytes=90-", 100),
+            RangeSpec::Range(90, 99)
+        ));
+        assert!(matches!(
+            parse_range("bytes=-10", 100),
+            RangeSpec::Range(90, 99)
+        ));
+        assert!(matches!(
+            parse_range("bytes=0-9999", 100),
+            RangeSpec::Range(0, 99)
+        ));
+        assert!(matches!(
+            parse_range("bytes=100-200", 100),
+            RangeSpec::Unsatisfiable
+        ));
+        assert!(matches!(
+            parse_range("bytes=50-40", 100),
+            RangeSpec::Unsatisfiable
+        ));
         assert!(matches!(parse_range("items=0-1", 100), RangeSpec::Ignore));
-        assert!(matches!(parse_range("bytes=0-1,5-6", 100), RangeSpec::Ignore));
-        assert!(matches!(parse_range("bytes=abc-def", 100), RangeSpec::Ignore));
+        assert!(matches!(
+            parse_range("bytes=0-1,5-6", 100),
+            RangeSpec::Ignore
+        ));
+        assert!(matches!(
+            parse_range("bytes=abc-def", 100),
+            RangeSpec::Ignore
+        ));
     }
 
     #[test]
     fn cache_policy_by_path() {
-        assert_eq!(cache_for(Path::new("index.html"), "text/html; charset=utf-8"), "no-cache");
         assert_eq!(
-            cache_for(Path::new("assets/app.Bd1Emp9h.js"), "text/javascript; charset=utf-8"),
+            cache_for(Path::new("index.html"), "text/html; charset=utf-8"),
+            "no-cache"
+        );
+        assert_eq!(
+            cache_for(
+                Path::new("assets/app.Bd1Emp9h.js"),
+                "text/javascript; charset=utf-8"
+            ),
             "public, max-age=31536000, immutable"
         );
         assert_eq!(
-            cache_for(Path::new("assets/index-DLMekTo5.js"), "text/javascript; charset=utf-8"),
+            cache_for(
+                Path::new("assets/index-DLMekTo5.js"),
+                "text/javascript; charset=utf-8"
+            ),
             "public, max-age=31536000, immutable"
         );
         assert_eq!(
@@ -827,7 +875,15 @@ mod tests {
         assert!(cfg.coop_coep);
 
         let mut cfg = Config::default();
-        apply_args(&mut cfg, &["--port".to_string(), "7070".to_string(), "--host".to_string(), "127.0.0.1".to_string()]);
+        apply_args(
+            &mut cfg,
+            &[
+                "--port".to_string(),
+                "7070".to_string(),
+                "--host".to_string(),
+                "127.0.0.1".to_string(),
+            ],
+        );
         assert_eq!(cfg.port, 7070);
         assert_eq!(cfg.host, "127.0.0.1");
     }

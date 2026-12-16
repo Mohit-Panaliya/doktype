@@ -156,7 +156,16 @@ pub async fn create(
     doc: Document,
     user: &UserContext,
 ) -> EngineResult<Document> {
-    create_with_options(ctx, db, registry, doctype, doc, user, SaveOptions::default()).await
+    create_with_options(
+        ctx,
+        db,
+        registry,
+        doctype,
+        doc,
+        user,
+        SaveOptions::default(),
+    )
+    .await
 }
 
 pub async fn create_with_options(
@@ -192,8 +201,16 @@ pub async fn create_with_options(
     }
     maybe_reload_registry(ctx, &dt).await;
     let doc_json = result.as_json();
-    Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "New", &doc_json, &user.email))
-        .await;
+    Box::pin(crate::notifications::on_event(
+        ctx,
+        db,
+        registry,
+        &dt.name,
+        "New",
+        &doc_json,
+        &user.email,
+    ))
+    .await;
     Ok(result)
 }
 
@@ -207,8 +224,16 @@ pub async fn create_no_hooks(
     doc: Document,
     user: &UserContext,
 ) -> EngineResult<Document> {
-    create_no_hooks_with_options(ctx, db, registry, doctype, doc, user, SaveOptions::default())
-        .await
+    create_no_hooks_with_options(
+        ctx,
+        db,
+        registry,
+        doctype,
+        doc,
+        user,
+        SaveOptions::default(),
+    )
+    .await
 }
 
 pub async fn create_no_hooks_with_options(
@@ -393,9 +418,20 @@ pub async fn update(
     patch: Document,
     user: &UserContext,
 ) -> EngineResult<Document> {
-    update_with_options(ctx, db, registry, doctype, name, patch, user, SaveOptions::default()).await
+    update_with_options(
+        ctx,
+        db,
+        registry,
+        doctype,
+        name,
+        patch,
+        user,
+        SaveOptions::default(),
+    )
+    .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn update_with_options(
     ctx: &AppContext,
     db: &TursoConnection,
@@ -419,8 +455,16 @@ pub async fn update_with_options(
         }
         maybe_reload_registry(ctx, &dt).await;
         let doc_json = saved.as_json();
-        Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "Save", &doc_json, &user.email))
-            .await;
+        Box::pin(crate::notifications::on_event(
+            ctx,
+            db,
+            registry,
+            &dt.name,
+            "Save",
+            &doc_json,
+            &user.email,
+        ))
+        .await;
         return Ok(saved);
     }
     if dt.istable {
@@ -447,8 +491,16 @@ pub async fn update_with_options(
                     }
                     maybe_reload_registry(ctx, &dt).await;
                     let doc_json = saved.as_json();
-                    Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "Save", &doc_json, &user.email))
-                        .await;
+                    Box::pin(crate::notifications::on_event(
+                        ctx,
+                        db,
+                        registry,
+                        &dt.name,
+                        "Save",
+                        &doc_json,
+                        &user.email,
+                    ))
+                    .await;
                     return Ok(saved);
                 }
                 Err(err) => {
@@ -520,7 +572,10 @@ async fn update_in_tx(
         .ok_or_else(|| EngineError::NotFound(format!("{} {} not found", dt.name, name)))?;
     let owner = map_str(&old, "owner");
     let role_write = permissions::check(dt, user, Action::Write, 0, Some(&owner)).is_ok();
-    if !options.ignore_permissions && !role_write && !shares::can_write(tx, &dt.name, name, user).await? {
+    if !options.ignore_permissions
+        && !role_write
+        && !shares::can_write(tx, &dt.name, name, user).await?
+    {
         return Err(EngineError::Permission(format!(
             "Not permitted to write {}",
             dt.name
@@ -618,7 +673,17 @@ async fn update_in_tx(
     rebuild_tree(tx, dt).await?;
 
     if !touched_tables.is_empty() {
-        save_children_fields(tx, registry, dt, &mut data, user, &now, &touched_tables, options).await?;
+        save_children_fields(
+            tx,
+            registry,
+            dt,
+            &mut data,
+            user,
+            &now,
+            &touched_tables,
+            options,
+        )
+        .await?;
     }
 
     let mut changes: Vec<Json> = Vec::new();
@@ -813,9 +878,9 @@ pub async fn delete(
         ));
     }
     ensure_not_virtual(&dt)?;
-    let full = fetch_full(db, &dt, name).await?.ok_or_else(|| {
-        EngineError::NotFound(format!("{} {} not found", dt.name, name))
-    })?;
+    let full = fetch_full(db, &dt, name)
+        .await?
+        .ok_or_else(|| EngineError::NotFound(format!("{} {} not found", dt.name, name)))?;
     let mut existing = Document::from_value(Json::Object(full));
     crate::scripts::before(ctx, &dt.name, "on_trash", &mut existing)?;
 
@@ -834,8 +899,16 @@ pub async fn delete(
                     }
                     maybe_reload_registry(ctx, &dt).await;
                     let doc_json = existing.as_json();
-                    Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "Delete", &doc_json, &user.email))
-                        .await;
+                    Box::pin(crate::notifications::on_event(
+                        ctx,
+                        db,
+                        registry,
+                        &dt.name,
+                        "Delete",
+                        &doc_json,
+                        &user.email,
+                    ))
+                    .await;
                     return Ok(());
                 }
                 Err(err) => {
@@ -1200,7 +1273,11 @@ async fn set_docstatus(
                     crate::scripts::after(
                         ctx,
                         &dt.name,
-                        if step.target == 1 { "on_submit" } else { "on_cancel" },
+                        if step.target == 1 {
+                            "on_submit"
+                        } else {
+                            "on_cancel"
+                        },
                         &saved,
                     );
                     let doc_json = saved.as_json();
@@ -1372,7 +1449,15 @@ pub async fn amend(
         if let Ok((files, _)) = list(db, registry, "File", user, &options).await {
             for mut file_doc in files {
                 if let Json::Object(ref mut map) = file_doc {
-                    for key in ["name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"] {
+                    for key in [
+                        "name",
+                        "owner",
+                        "creation",
+                        "modified",
+                        "modified_by",
+                        "docstatus",
+                        "idx",
+                    ] {
                         map.remove(key);
                     }
                     map.insert(
@@ -1380,7 +1465,15 @@ pub async fn amend(
                         Json::String(new_name.clone()),
                     );
                 }
-                let _ = create(ctx, db, registry, "File", Document::from_value(file_doc), user).await;
+                let _ = create(
+                    ctx,
+                    db,
+                    registry,
+                    "File",
+                    Document::from_value(file_doc),
+                    user,
+                )
+                .await;
             }
         }
     }
@@ -1848,19 +1941,11 @@ fn virtual_ctx<'a>(ctx: Option<&'a AppContext>, dt: &DocType) -> EngineResult<&'
 }
 
 /// Mask + permlevel-filter one provider row object for the caller.
-fn virtual_row(
-    dt: &DocType,
-    user: &UserContext,
-    value: Json,
-    fields: &[String],
-) -> Option<Json> {
+fn virtual_row(dt: &DocType, user: &UserContext, value: Json, fields: &[String]) -> Option<Json> {
     let Json::Object(map) = value else {
         return None;
     };
-    let owner = map
-        .get("owner")
-        .and_then(Json::as_str)
-        .map(str::to_string);
+    let owner = map.get("owner").and_then(Json::as_str).map(str::to_string);
     let masked = masked_document(dt, &map, user, owner.as_deref()).as_json();
     let Json::Object(mut out) = masked else {
         return None;
@@ -1946,10 +2031,7 @@ fn get_virtual(
                 .or_insert_with(|| Json::String(name.to_string()));
             map.entry("doctype".to_string())
                 .or_insert_with(|| Json::String(dt.name.clone()));
-            let owner = map
-                .get("owner")
-                .and_then(Json::as_str)
-                .map(str::to_string);
+            let owner = map.get("owner").and_then(Json::as_str).map(str::to_string);
             Ok(masked_document(dt, &map, user, owner.as_deref()))
         }
         Some(_) => Err(EngineError::Validation(format!(
@@ -2043,13 +2125,13 @@ pub async fn list_with_ctx(
         values.push(Value::String(Some(user.email.clone())));
         values.extend(share_values);
     }
-        if let Some(fragment) = &permission_fragment {
-            where_sql = if where_sql.is_empty() {
-                format!("WHERE ({fragment})")
-            } else {
-                format!("{where_sql} AND ({fragment})")
-            };
-        }
+    if let Some(fragment) = &permission_fragment {
+        where_sql = if where_sql.is_empty() {
+            format!("WHERE ({fragment})")
+        } else {
+            format!("{where_sql} AND ({fragment})")
+        };
+    }
     list_with_where(db, &dt, user, options, where_sql, values, owner_scope).await
 }
 
@@ -2095,8 +2177,8 @@ async fn list_with_where(
     } else {
         None
     };
-    let columns = select_columns(&dt, &options.fields, user, field_owner);
-    let order = order_clause(&dt, &options.order_by);
+    let columns = select_columns(dt, &options.fields, user, field_owner);
+    let order = order_clause(dt, &options.order_by);
     let limit = if options.limit <= 0 {
         DEFAULT_LIMIT
     } else {
@@ -2128,7 +2210,7 @@ async fn list_with_where(
 
     let docs: Vec<Json> = rows
         .iter()
-        .map(|row| row_to_list_json(&dt, row, &columns))
+        .map(|row| row_to_list_json(dt, row, &columns))
         .collect();
     Ok((docs, total))
 }
@@ -2434,13 +2516,8 @@ async fn validate_and_coerce(
                     data.insert("is_private".to_string(), json!(0));
                 }
                 if target_dt.max_attachments > 0 {
-                    let count = count_attachments(
-                        tx,
-                        &target_dt_name,
-                        &target_name,
-                        current_name,
-                    )
-                    .await?;
+                    let count =
+                        count_attachments(tx, &target_dt_name, &target_name, current_name).await?;
                     if count >= target_dt.max_attachments {
                         return Err(EngineError::Validation(format!(
                             "Maximum attachments allowed to {} {} is {}",
@@ -3006,6 +3083,7 @@ async fn save_children(
     save_children_fields(tx, registry, dt, data, user, now, &tables, options).await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn save_children_fields(
     tx: &TursoTransaction,
     registry: &DocTypeRegistry,
@@ -3102,7 +3180,15 @@ async fn save_children_fields(
             child_data.insert("parenttype".to_string(), Json::String(dt.name.clone()));
             child_data.insert("parentfield".to_string(), Json::String(fieldname.clone()));
 
-            validate_and_coerce(tx, registry, &child, &mut child_data, Some(&row_name), options).await?;
+            validate_and_coerce(
+                tx,
+                registry,
+                &child,
+                &mut child_data,
+                Some(&row_name),
+                options,
+            )
+            .await?;
             insert_child_row(tx, &child, &child_data).await?;
             normalized.push(Json::Object(child_data));
         }
@@ -3271,8 +3357,7 @@ fn json_from_col(field: &DocField, row: &QueryResult) -> Option<Json> {
         }
         "JSON" => col_string(row, &field.fieldname)
             .map(|text| serde_json::from_str(&text).unwrap_or(Json::String(text))),
-        _ => col_string(row, &field.fieldname)
-            .map(|s| Json::String(decrypt_if_password(field, s))),
+        _ => col_string(row, &field.fieldname).map(|s| Json::String(decrypt_if_password(field, s))),
     }
 }
 
@@ -3595,8 +3680,7 @@ fn order_clause(dt: &DocType, order_by: &str) -> String {
         // Frappe default ordering from DocType sort_field/sort_order.
         let sf = dt.sort_field.trim();
         if !sf.is_empty()
-            && (is_standard_field(sf)
-                || dt.field(sf).map(|f| f.is_data()).unwrap_or(false))
+            && (is_standard_field(sf) || dt.field(sf).map(|f| f.is_data()).unwrap_or(false))
         {
             let dir = if dt.sort_order.eq_ignore_ascii_case("desc") {
                 "DESC"
@@ -3846,7 +3930,6 @@ fn json_loose_eq(left: &Json, right: &Json) -> bool {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3863,19 +3946,47 @@ mod tests {
         let err = check_modified(Some("2026-12-15 10:00:01.000001"), &patch, &dt, "ABC")
             .expect_err("stale modified must fail");
         assert!(matches!(err, EngineError::TimestampMismatch(_)), "{err}");
-        assert!(err.to_string().contains("modified after you have opened it"), "{err}");
+        assert!(
+            err.to_string()
+                .contains("modified after you have opened it"),
+            "{err}"
+        );
     }
 
     #[test]
     fn modified_check_skips_when_unsupplied_or_unknown() {
         let dt = DocType::new("ToDo", "Core");
         // No modified in patch (partial update): always passes.
-        assert!(check_modified(Some("2026-12-15 10:00:00"), &doc(json!({"x": 1})), &dt, "ABC").is_ok());
+        assert!(check_modified(
+            Some("2026-12-15 10:00:00"),
+            &doc(json!({"x": 1})),
+            &dt,
+            "ABC"
+        )
+        .is_ok());
         // Empty / non-string modified is treated as unsupplied.
-        assert!(check_modified(Some("2026-12-15 10:00:00"), &doc(json!({"modified": ""})), &dt, "ABC").is_ok());
-        assert!(check_modified(Some("2026-12-15 10:00:00"), &doc(json!({"modified": 42})), &dt, "ABC").is_ok());
+        assert!(check_modified(
+            Some("2026-12-15 10:00:00"),
+            &doc(json!({"modified": ""})),
+            &dt,
+            "ABC"
+        )
+        .is_ok());
+        assert!(check_modified(
+            Some("2026-12-15 10:00:00"),
+            &doc(json!({"modified": 42})),
+            &dt,
+            "ABC"
+        )
+        .is_ok());
         // No current timestamp (e.g. singles without a stored modified): skip.
         assert!(check_modified(None, &doc(json!({"modified": "2026-01-01"})), &dt, "ABC").is_ok());
-        assert!(check_modified(Some(""), &doc(json!({"modified": "2026-01-01"})), &dt, "ABC").is_ok());
+        assert!(check_modified(
+            Some(""),
+            &doc(json!({"modified": "2026-01-01"})),
+            &dt,
+            "ABC"
+        )
+        .is_ok());
     }
 }

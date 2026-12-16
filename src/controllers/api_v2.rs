@@ -113,12 +113,18 @@ async fn document_collection(
             if options.fields.is_empty() {
                 options.fields = vec!["*".to_string()];
             }
-            let (rows, total) =
-                document_service::list_with_ctx(db.connection(), &registry, &doctype, &user, &options, Some(&ctx))
-                    .await
-                    .map_err(engine_error)?;
-            let has_next_page = options.limit > 0
-                && total > options.limit_start + rows.len() as i64;
+            let (rows, total) = document_service::list_with_ctx(
+                db.connection(),
+                &registry,
+                &doctype,
+                &user,
+                &options,
+                Some(&ctx),
+            )
+            .await
+            .map_err(engine_error)?;
+            let has_next_page =
+                options.limit > 0 && total > options.limit_start + rows.len() as i64;
             format::json(json!({
                 "data": rows,
                 "has_next_page": has_next_page,
@@ -129,15 +135,9 @@ async fn document_collection(
             let value: JsonValue = serde_json::from_slice(&body)
                 .map_err(|_| Error::BadRequest("expected a JSON document body".into()))?;
             let mut doc = Document::from_value(value);
-            crate::comments::prepare_create(
-                db.connection(),
-                &registry,
-                &user,
-                &doctype,
-                &mut doc,
-            )
-            .await
-            .map_err(engine_error)?;
+            crate::comments::prepare_create(db.connection(), &registry, &user, &doctype, &mut doc)
+                .await
+                .map_err(engine_error)?;
             let created = create_with_hooks(&ctx, &db, &registry, &user, &doctype, doc).await?;
             format::json(json!({ "data": created.as_json() }))
         }
@@ -163,10 +163,9 @@ async fn create_with_hooks(
         crate::users_sync::validate_create(&doc)?;
     }
     let password = doc.get_str("new_password").map(str::to_string);
-    let created =
-        document_service::create(&ctx, db.connection(), registry, doctype, doc, user)
-            .await
-            .map_err(engine_error)?;
+    let created = document_service::create(ctx, db.connection(), registry, doctype, doc, user)
+        .await
+        .map_err(engine_error)?;
     crate::realtime::publish(
         ctx,
         "create",
@@ -196,9 +195,16 @@ async fn document_item(
     let Stores { db, registry } = stores(&ctx)?;
     match method.as_str() {
         "GET" => {
-            let doc = document_service::get_with_ctx(db.connection(), &registry, &doctype, &name, &user, Some(&ctx))
-                .await
-                .map_err(engine_error)?;
+            let doc = document_service::get_with_ctx(
+                db.connection(),
+                &registry,
+                &doctype,
+                &name,
+                &user,
+                Some(&ctx),
+            )
+            .await
+            .map_err(engine_error)?;
             let _ = query;
             format::json(json!({ "data": doc.as_json() }))
         }
@@ -213,7 +219,8 @@ async fn document_item(
                 }
                 patch = Document::from_value(JsonValue::Object(map));
             }
-            let updated = document_service::update(&ctx, 
+            let updated = document_service::update(
+                &ctx,
                 db.connection(),
                 &registry,
                 &doctype,
@@ -229,12 +236,23 @@ async fn document_item(
         }
         "DELETE" => {
             let force = matches!(
-                query.get("force").map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+                query
+                    .get("force")
+                    .map(|v| v.trim().to_ascii_lowercase())
+                    .as_deref(),
                 Some("1" | "true" | "yes" | "on")
             );
-            document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user, force)
-                .await
-                .map_err(engine_error)?;
+            document_service::delete(
+                &ctx,
+                db.connection(),
+                &registry,
+                &doctype,
+                &name,
+                &user,
+                force,
+            )
+            .await
+            .map_err(engine_error)?;
             let mut response = format::json(json!({ "data": "ok" }))?;
             *response.status_mut() = StatusCode::ACCEPTED;
             Ok(response)
@@ -263,10 +281,16 @@ async fn count_docs(
     if options.fields.is_empty() {
         options.fields = vec!["name".to_string()];
     }
-    let (_, total) =
-        document_service::list_with_ctx(db.connection(), &registry, &doctype, &user, &options, Some(&ctx))
-            .await
-            .map_err(engine_error)?;
+    let (_, total) = document_service::list_with_ctx(
+        db.connection(),
+        &registry,
+        &doctype,
+        &user,
+        &options,
+        Some(&ctx),
+    )
+    .await
+    .map_err(engine_error)?;
     format::json(json!({ "data": total }))
 }
 
@@ -277,9 +301,11 @@ async fn doctype_meta(
 ) -> Result<Response> {
     let _user = authz::user_context(&ctx, &auth).await?;
     let registry = shared::registry(&ctx)?;
-    let dt = registry
-        .get(&doctype)
-        .ok_or_else(|| engine_error(crate::error::EngineError::NotFound(format!("DocType '{doctype}' not found"))))?;
+    let dt = registry.get(&doctype).ok_or_else(|| {
+        engine_error(crate::error::EngineError::NotFound(format!(
+            "DocType '{doctype}' not found"
+        )))
+    })?;
     format::json(json!({ "data": crate::desk::meta_doc(&dt) }))
 }
 

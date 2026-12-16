@@ -97,7 +97,9 @@ pub fn build_spec(registry: &DocTypeRegistry) -> Json {
         }
         let schema = schema_names[&dt.name].clone();
         let reference = format!("#/components/schemas/{schema}");
-        tags.push(json!({"name": dt.name, "description": format!("Documents of DocType {}.", dt.name)}));
+        tags.push(
+            json!({"name": dt.name, "description": format!("Documents of DocType {}.", dt.name)}),
+        );
 
         let base = format!("/api/resource/{}", dt.name);
         paths.insert(
@@ -119,7 +121,7 @@ pub fn build_spec(registry: &DocTypeRegistry) -> Json {
                         "401": error_response(), "403": error_response(), "404": error_response()
                     }
                 },
-                "post": operation(&[dt.name.clone()], &format!("create{}", schema),
+                "post": operation(std::slice::from_ref(&dt.name), &format!("create{}", schema),
                     &format!("Create a {} document (autoname applied).", dt.name),
                     Some(json!({"$ref": reference})),
                     &[("200", ref_response(&reference))])
@@ -127,20 +129,25 @@ pub fn build_spec(registry: &DocTypeRegistry) -> Json {
         );
 
         let one = format!("{base}/{{name}}");
-        let name_param = json!([{"name": "name", "in": "path", "required": true, "schema": {"type": "string"}}]);
+        let name_param =
+            json!([{"name": "name", "in": "path", "required": true, "schema": {"type": "string"}}]);
         paths.insert(
             one.clone(),
             json!({
-                "get": operation(&[dt.name.clone()], &format!("get{}", schema), &format!("Read one {} document.", dt.name), None, &[("200", ref_response(&reference))]),
-                "put": operation(&[dt.name.clone()], &format!("update{}", schema), &format!("Update a {} document.", dt.name), Some(json!({"$ref": reference})), &[("200", ref_response(&reference))]),
-                "delete": operation(&[dt.name.clone()], &format!("delete{}", schema), &format!("Soft-delete a {} document.", dt.name), None, &[("200", object_response("Deleted."))])
+                "get": operation(std::slice::from_ref(&dt.name), &format!("get{}", schema), &format!("Read one {} document.", dt.name), None, &[("200", ref_response(&reference))]),
+                "put": operation(std::slice::from_ref(&dt.name), &format!("update{}", schema), &format!("Update a {} document.", dt.name), Some(json!({"$ref": reference})), &[("200", ref_response(&reference))]),
+                "delete": operation(std::slice::from_ref(&dt.name), &format!("delete{}", schema), &format!("Soft-delete a {} document.", dt.name), None, &[("200", object_response("Deleted."))])
             }),
         );
         // Path-level parameter shared by every operation on {name}.
         if let Some(item) = paths.get_mut(&one) {
             item["parameters"] = json!(name_param);
         }
-        for (action, verb) in [("submit", "Submit"), ("cancel", "Cancel"), ("amend", "Amend")] {
+        for (action, verb) in [
+            ("submit", "Submit"),
+            ("cancel", "Cancel"),
+            ("amend", "Amend"),
+        ] {
             paths.insert(
                 format!("{one}/{action}"),
                 json!({
@@ -278,12 +285,18 @@ fn unique_schema_name(dt: &DocType, taken: &mut Vec<String>) -> String {
 fn doctype_schema(dt: &DocType, schema_names: &BTreeMap<String, String>) -> Json {
     let mut properties = Map::new();
     let std_props = [
-        ("name", json!({"type": "string", "description": "Document name (primary key)."})),
+        (
+            "name",
+            json!({"type": "string", "description": "Document name (primary key)."}),
+        ),
         ("owner", json!({"type": "string"})),
         ("creation", json!({"type": "string", "format": "date-time"})),
         ("modified", json!({"type": "string", "format": "date-time"})),
         ("modified_by", json!({"type": "string"})),
-        ("docstatus", json!({"type": "integer", "description": "0=draft, 1=submitted, 2=cancelled."})),
+        (
+            "docstatus",
+            json!({"type": "integer", "description": "0=draft, 1=submitted, 2=cancelled."}),
+        ),
         ("idx", json!({"type": "integer"})),
     ];
     for (key, value) in std_props {
@@ -298,10 +311,7 @@ fn doctype_schema(dt: &DocType, schema_names: &BTreeMap<String, String>) -> Json
         if field.reqd {
             required.push(field.fieldname.clone());
         }
-        properties.insert(
-            field.fieldname.clone(),
-            field_schema(field, schema_names),
-        );
+        properties.insert(field.fieldname.clone(), field_schema(field, schema_names));
     }
 
     let mut schema = json!({
@@ -352,7 +362,9 @@ fn field_schema(field: &DocField, schema_names: &BTreeMap<String, String>) -> Js
                     "items": {"$ref": format!("#/components/schemas/{name}")},
                     "x-doktype-child-type": child
                 }),
-                None => json!({"type": "array", "items": {"type": "object", "additionalProperties": true}}),
+                None => {
+                    json!({"type": "array", "items": {"type": "object", "additionalProperties": true}})
+                }
             }
         }
         "Link" | "Dynamic Link" => {
@@ -390,7 +402,9 @@ fn field_schema(field: &DocField, schema_names: &BTreeMap<String, String>) -> Js
 pub fn generate_ts_client(spec: &Json) -> String {
     let mut out = String::new();
     out.push_str("// Generated by doktype from its OpenAPI spec. Do not edit by hand.\n");
-    out.push_str("// Regenerate with: cargo run task openapi:export to:openapi.json ts:doktype-client.ts\n");
+    out.push_str(
+        "// Regenerate with: cargo run task openapi:export to:openapi.json ts:doktype-client.ts\n",
+    );
     out.push_str("// or fetch GET /openapi.ts from a running instance.\n\n");
     out.push_str("export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };\n\n");
 
@@ -416,12 +430,16 @@ pub fn generate_ts_client(spec: &Json) -> String {
     out.push_str("export class DoktypeClient {\n");
     out.push_str("  constructor(private baseUrl: string = \"\", private token?: string) {}\n\n");
     out.push_str("  private headers(): Record<string, string> {\n");
-    out.push_str("    const h: Record<string, string> = { \"Content-Type\": \"application/json\" };\n");
+    out.push_str(
+        "    const h: Record<string, string> = { \"Content-Type\": \"application/json\" };\n",
+    );
     out.push_str("    if (this.token) h[\"Authorization\"] = `Bearer ${this.token}`;\n");
     out.push_str("    return h;\n  }\n\n");
     out.push_str("  private async request<T>(path: string, init?: RequestInit): Promise<T> {\n");
     out.push_str("    const res = await fetch(`${this.baseUrl}${path}`, { ...init, headers: { ...this.headers(), ...(init?.headers as Record<string, string> | undefined) } });\n");
-    out.push_str("    if (!res.ok) throw new Error(`doktype request failed: ${res.status} ${path}`);\n");
+    out.push_str(
+        "    if (!res.ok) throw new Error(`doktype request failed: ${res.status} ${path}`);\n",
+    );
     out.push_str("    return res.json() as Promise<T>;\n  }\n");
     for (dt_name, schema) in &doc_types {
         let enc_dt = format!("\"{}\"", dt_name.replace('"', "\\\""));
@@ -442,12 +460,23 @@ fn ts_interface(name: &str, schema: &Json) -> String {
         .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
         .unwrap_or_default();
     let empty = Map::new();
-    let props = schema.get("properties").and_then(|p| p.as_object()).unwrap_or(&empty);
+    let props = schema
+        .get("properties")
+        .and_then(|p| p.as_object())
+        .unwrap_or(&empty);
     let mut keys: Vec<&String> = props.keys().collect();
     keys.sort();
     for key in keys {
-        let optional = if required.contains(&key.as_str()) { "" } else { "?" };
-        out.push_str(&format!("  \"{}\"{optional}: {};\n", key.replace('"', "\\\""), ts_type(&props[key])));
+        let optional = if required.contains(&key.as_str()) {
+            ""
+        } else {
+            "?"
+        };
+        out.push_str(&format!(
+            "  \"{}\"{optional}: {};\n",
+            key.replace('"', "\\\""),
+            ts_type(&props[key])
+        ));
     }
     if schema.get("additionalProperties") == Some(&json!(true)) {
         out.push_str("  [key: string]: unknown;\n");
@@ -502,7 +531,9 @@ mod tests {
         let mut todo = DocType::new("ToDo", "Core");
         todo.fields = vec![
             field(json!({"fieldname": "description", "fieldtype": "Text", "reqd": 1})),
-            field(json!({"fieldname": "status", "fieldtype": "Select", "options": "Open\nClosed", "default": "Open"})),
+            field(
+                json!({"fieldname": "status", "fieldtype": "Select", "options": "Open\nClosed", "default": "Open"}),
+            ),
             field(json!({"fieldname": "due", "fieldtype": "Date"})),
             field(json!({"fieldname": "items", "fieldtype": "Table", "options": "ToDo Item"})),
             field(json!({"fieldname": "detail", "fieldtype": "Section Break"})),
@@ -516,13 +547,25 @@ mod tests {
     fn spec_has_resource_paths_and_schemas() {
         let spec = build_spec(&sample_registry());
         let paths = spec["paths"].as_object().expect("paths");
-        assert!(paths.contains_key("/api/resource/ToDo"), "list path missing");
-        assert!(paths.contains_key("/api/resource/ToDo/{name}"), "document path missing");
+        assert!(
+            paths.contains_key("/api/resource/ToDo"),
+            "list path missing"
+        );
+        assert!(
+            paths.contains_key("/api/resource/ToDo/{name}"),
+            "document path missing"
+        );
         assert!(paths.contains_key("/api/resource/ToDo/{name}/submit"));
-        assert!(!paths.contains_key("/api/resource/ToDo Item"), "child tables are not resources");
+        assert!(
+            !paths.contains_key("/api/resource/ToDo Item"),
+            "child tables are not resources"
+        );
         let schemas = spec["components"]["schemas"].as_object().expect("schemas");
         assert!(schemas.contains_key("ToDo"));
-        assert!(schemas.contains_key("ToDo_Item"), "sanitized child schema name");
+        assert!(
+            schemas.contains_key("ToDo_Item"),
+            "sanitized child schema name"
+        );
         assert_eq!(spec["openapi"], "3.1.0");
     }
 
@@ -535,7 +578,10 @@ mod tests {
         assert_eq!(props["due"]["format"], "date");
         assert_eq!(props["status"]["enum"], json!(["Open", "Closed"]));
         assert_eq!(props["status"]["default"], "Open");
-        assert_eq!(props["items"]["items"]["$ref"], "#/components/schemas/ToDo_Item");
+        assert_eq!(
+            props["items"]["items"]["$ref"],
+            "#/components/schemas/ToDo_Item"
+        );
         assert!(!props.contains_key("detail"), "layout fields are skipped");
         assert_eq!(todo["required"], json!(["description"]));
         assert_eq!(todo["x-doktype-name"], "ToDo");
@@ -548,7 +594,10 @@ mod tests {
         assert!(ts.contains("\"description\": string;"), "{ts}");
         assert!(ts.contains("\"qty\"?: number;"), "{ts}");
         assert!(ts.contains("createToDo(doc: ToDo)"), "{ts}");
-        assert!(ts.contains("updateToDo(name: string, doc: Partial<ToDo>)"), "{ts}");
+        assert!(
+            ts.contains("updateToDo(name: string, doc: Partial<ToDo>)"),
+            "{ts}"
+        );
         assert!(ts.contains("listToDo("), "{ts}");
         assert!(ts.contains("export class DoktypeClient"), "{ts}");
     }

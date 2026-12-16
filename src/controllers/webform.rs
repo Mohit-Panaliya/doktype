@@ -17,8 +17,9 @@ use loco_rs::{controller::ErrorDetail, prelude::*};
 use serde_json::{json, Map, Value as Json};
 
 use crate::{
-    authz, document_service,
+    authz,
     doctype::{DocTypeRegistry, Document},
+    document_service,
     permissions::UserContext,
     shared,
 };
@@ -26,7 +27,10 @@ use crate::{
 use super::resource::engine_error;
 
 fn not_found(reason: impl Into<String>) -> Error {
-    Error::CustomError(StatusCode::NOT_FOUND, ErrorDetail::with_reason(reason.into()))
+    Error::CustomError(
+        StatusCode::NOT_FOUND,
+        ErrorDetail::with_reason(reason.into()),
+    )
 }
 
 fn flag(doc: &Document, key: &str) -> bool {
@@ -189,7 +193,11 @@ async fn submit_web_form(
         };
         let read_only = obj
             .get("read_only")
-            .map(|v| v.as_i64().map(|n| n != 0).unwrap_or(v.as_bool().unwrap_or(false)))
+            .map(|v| {
+                v.as_i64()
+                    .map(|n| n != 0)
+                    .unwrap_or(v.as_bool().unwrap_or(false))
+            })
             .unwrap_or(false);
         if read_only {
             continue;

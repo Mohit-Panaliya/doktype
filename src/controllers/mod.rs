@@ -1,4 +1,5 @@
 pub mod api_v2;
+pub mod app_bundle;
 pub mod auth;
 pub mod doctype;
 pub mod feature_flags;
@@ -6,7 +7,6 @@ pub mod files;
 pub mod health;
 pub mod mcp;
 pub mod method;
-pub mod app_bundle;
 pub mod openapi;
 pub mod resource;
 pub mod webform;

@@ -62,10 +62,16 @@ async fn list_docs(
     if options.fields.is_empty() {
         options.fields = vec!["*".to_string()];
     }
-    let (docs, total) =
-        document_service::list_with_ctx(db.connection(), &registry, &doctype, &user, &options, Some(&ctx))
-            .await
-            .map_err(engine_error)?;
+    let (docs, total) = document_service::list_with_ctx(
+        db.connection(),
+        &registry,
+        &doctype,
+        &user,
+        &options,
+        Some(&ctx),
+    )
+    .await
+    .map_err(engine_error)?;
     format::json(json!({ "data": docs, "total": total }))
 }
 
@@ -76,9 +82,16 @@ async fn get_doc(
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let (db, registry) = stores(&ctx)?;
-    let doc = document_service::get_with_ctx(db.connection(), &registry, &doctype, &name, &user, Some(&ctx))
-        .await
-        .map_err(engine_error)?;
+    let doc = document_service::get_with_ctx(
+        db.connection(),
+        &registry,
+        &doctype,
+        &name,
+        &user,
+        Some(&ctx),
+    )
+    .await
+    .map_err(engine_error)?;
     format::json(json!({ "data": doc }))
 }
 
@@ -132,9 +145,17 @@ async fn update_doc(
     let (db, registry) = stores(&ctx)?;
     let is_user = doctype.eq_ignore_ascii_case("User");
     let source = doc.clone();
-    let doc = document_service::update(&ctx, db.connection(), &registry, &doctype, &name, doc, &user)
-        .await
-        .map_err(engine_error)?;
+    let doc = document_service::update(
+        &ctx,
+        db.connection(),
+        &registry,
+        &doctype,
+        &name,
+        doc,
+        &user,
+    )
+    .await
+    .map_err(engine_error)?;
     crate::cache::touch(&ctx, &doctype, &name);
     crate::realtime::publish(&ctx, "update", &doctype, &name, Some(&doc.as_json()));
     if is_user {
@@ -157,12 +178,23 @@ async fn delete_doc(
     }
     let blob = crate::controllers::files::blob_url(&ctx, &doctype, &name).await;
     let force = matches!(
-        query.get("force").map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        query
+            .get("force")
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref(),
         Some("1" | "true" | "yes" | "on")
     );
-    document_service::delete(&ctx, db.connection(), &registry, &doctype, &name, &user, force)
-        .await
-        .map_err(engine_error)?;
+    document_service::delete(
+        &ctx,
+        db.connection(),
+        &registry,
+        &doctype,
+        &name,
+        &user,
+        force,
+    )
+    .await
+    .map_err(engine_error)?;
     crate::cache::touch(&ctx, &doctype, &name);
     crate::realtime::publish(&ctx, "delete", &doctype, &name, None);
     if let Some(url) = blob {

@@ -29,7 +29,8 @@ async fn insert_log(
     data: serde_json::Value,
 ) {
     let doc = Document::from_value(data);
-    if let Err(err) = Box::pin(document_service::create_no_hooks(None, 
+    if let Err(err) = Box::pin(document_service::create_no_hooks(
+        None,
         db,
         registry,
         doctype,

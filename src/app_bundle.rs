@@ -113,15 +113,10 @@ async fn list_all_scripts(ctx: &AppContext, user: &UserContext) -> Result<Vec<Js
             fields: vec!["*".to_string()],
             ..Default::default()
         };
-        let (docs, total) = document_service::list(
-            db.connection(),
-            &registry,
-            "Server Script",
-            user,
-            &options,
-        )
-        .await
-        .map_err(|err| err.to_string())?;
+        let (docs, total) =
+            document_service::list(db.connection(), &registry, "Server Script", user, &options)
+                .await
+                .map_err(|err| err.to_string())?;
         let count = docs.len() as i64;
         for mut doc in docs {
             if let Json::Object(ref mut map) = doc {
@@ -138,11 +133,7 @@ async fn list_all_scripts(ctx: &AppContext, user: &UserContext) -> Result<Vec<Js
 }
 
 /// Export every DocType plus all Server Scripts into one bundle document.
-pub async fn export_bundle(
-    ctx: &AppContext,
-    name: &str,
-    version: &str,
-) -> Result<Json, String> {
+pub async fn export_bundle(ctx: &AppContext, name: &str, version: &str) -> Result<Json, String> {
     let registry = crate::initializers::doctype::ensure_registry(ctx)
         .await
         .map_err(|err| err.to_string())?;
@@ -219,7 +210,8 @@ pub async fn import_bundle(
         let mut dt: DocType = match serde_json::from_value(raw.clone()) {
             Ok(dt) => dt,
             Err(err) => {
-                failed.push(json!({"item": item_name, "kind": "doctype", "error": err.to_string()}));
+                failed
+                    .push(json!({"item": item_name, "kind": "doctype", "error": err.to_string()}));
                 continue;
             }
         };
@@ -302,8 +294,12 @@ pub async fn import_bundle(
             let identity = script_identity(&doc);
             let found_name = existing_scripts.iter().find_map(|existing_doc| {
                 let map = existing_doc.as_object()?;
-                (script_identity(map) == identity)
-                    .then(|| map.get("name").and_then(|v| v.as_str()).unwrap_or_default().to_string())
+                (script_identity(map) == identity).then(|| {
+                    map.get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string()
+                })
             });
             let label = found_name
                 .clone()
@@ -315,7 +311,8 @@ pub async fn import_bundle(
                     continue;
                 }
                 "fail" => {
-                    failed.push(json!({"item": label, "kind": "script", "error": "already exists"}));
+                    failed
+                        .push(json!({"item": label, "kind": "script", "error": "already exists"}));
                     continue;
                 }
                 action => {
@@ -323,7 +320,8 @@ pub async fn import_bundle(
                         let existing_name = found_name.expect("update implies existing");
                         doc.insert("name".to_string(), json!(existing_name));
                         let document = Document::from_value(Json::Object(doc));
-                        document_service::update(ctx, 
+                        document_service::update(
+                            ctx,
                             db.connection(),
                             &registry,
                             "Server Script",
@@ -334,7 +332,8 @@ pub async fn import_bundle(
                         .await
                     } else {
                         let document = Document::from_value(Json::Object(doc));
-                        document_service::create(ctx, 
+                        document_service::create(
+                            ctx,
                             db.connection(),
                             &registry,
                             "Server Script",
@@ -372,7 +371,9 @@ pub async fn import_bundle(
                             }
                         }
                         Err(err) => {
-                            failed.push(json!({"item": label, "kind": "script", "error": err.to_string()}));
+                            failed.push(
+                                json!({"item": label, "kind": "script", "error": err.to_string()}),
+                            );
                         }
                     }
                 }
@@ -431,10 +432,7 @@ pub fn write_bundle_dir(dir: &Path, bundle: &Json) -> Result<(), String> {
         .iter()
         .enumerate()
     {
-        let name = dt
-            .get("name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("doctype");
+        let name = dt.get("name").and_then(|v| v.as_str()).unwrap_or("doctype");
         let file = if index == 0 && name == "doctype" {
             "doctype.json".to_string()
         } else {
@@ -478,7 +476,10 @@ pub fn read_bundle_dir(dir: &Path) -> Result<Json, String> {
                 .and_then(|v| v.as_str())
                 .unwrap_or(BUNDLE_FORMAT)
                 .to_string(),
-            manifest_raw.get("version").and_then(|v| v.as_u64()).unwrap_or(BUNDLE_VERSION),
+            manifest_raw
+                .get("version")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(BUNDLE_VERSION),
             manifest_raw.get("manifest").cloned().unwrap_or(json!({})),
         )
     } else {
@@ -499,8 +500,8 @@ pub fn read_bundle_dir(dir: &Path) -> Result<Json, String> {
 }
 
 pub fn read_bundle_file(path: &Path) -> Result<Json, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|err| format!("read {}: {err}", path.display()))?;
+    let text =
+        std::fs::read_to_string(path).map_err(|err| format!("read {}: {err}", path.display()))?;
     let bundle: Json =
         serde_json::from_str(&text).map_err(|err| format!("parse {}: {err}", path.display()))?;
     validate_bundle(&bundle)?;
@@ -541,8 +542,7 @@ fn read_json_dir(dir: &Path) -> Result<Vec<Json>, String> {
 }
 
 fn write_json(path: &Path, value: &Json) -> Result<(), String> {
-    let text =
-        serde_json::to_string_pretty(value).map_err(|err| format!("serialize: {err}"))?;
+    let text = serde_json::to_string_pretty(value).map_err(|err| format!("serialize: {err}"))?;
     std::fs::write(path, format!("{text}\n"))
         .map_err(|err| format!("write {}: {err}", path.display()))
 }
@@ -553,7 +553,8 @@ mod tests {
 
     #[test]
     fn validate_accepts_v1_and_rejects_other_formats() {
-        let bundle = json!({"format": "doktype-bundle", "version": 1, "doctypes": [], "scripts": []});
+        let bundle =
+            json!({"format": "doktype-bundle", "version": 1, "doctypes": [], "scripts": []});
         assert!(validate_bundle(&bundle).is_ok());
         let wrong = json!({"format": "other", "version": 1});
         assert!(validate_bundle(&wrong).is_err());

@@ -1,6 +1,6 @@
+use doktype::app::App;
 use loco_rs::cli;
 use migration::Migrator;
-use doktype::app::App;
 
 fn main() -> loco_rs::Result<()> {
     // Debug builds produce very large axum router futures; the Windows

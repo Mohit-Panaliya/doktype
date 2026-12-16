@@ -31,14 +31,16 @@ impl Task for AppExport {
     }
 
     async fn run(&self, app_context: &AppContext, vars: &task::Vars) -> Result<()> {
-        let to = arg(vars, "to").ok_or_else(|| err("to is mandatory (e.g. to:dist/my-app or to:bundle.json)"))?;
+        let to = arg(vars, "to")
+            .ok_or_else(|| err("to is mandatory (e.g. to:dist/my-app or to:bundle.json)"))?;
         let name = arg(vars, "name").unwrap_or_else(|| "app".to_string());
         let version = arg(vars, "version").unwrap_or_else(|| "0.1.0".to_string());
         let bundle = app_bundle::export_bundle(app_context, &name, &version)
             .await
             .map_err(err)?;
         if to.ends_with(".json") {
-            let text = serde_json::to_string_pretty(&bundle).map_err(|e| err(format!("serialize: {e}")))?;
+            let text = serde_json::to_string_pretty(&bundle)
+                .map_err(|e| err(format!("serialize: {e}")))?;
             std::fs::write(&to, format!("{text}\n"))
                 .map_err(|e| err(format!("write {to}: {e}")))?;
             println!("bundle written to {to}");
@@ -63,7 +65,8 @@ impl Task for AppImport {
     }
 
     async fn run(&self, app_context: &AppContext, vars: &task::Vars) -> Result<()> {
-        let from = arg(vars, "from").ok_or_else(|| err("from is mandatory (e.g. from:examples/todo-app)"))?;
+        let from = arg(vars, "from")
+            .ok_or_else(|| err("from is mandatory (e.g. from:examples/todo-app)"))?;
         let conflict = arg(vars, "conflict").unwrap_or_else(|| "overwrite".to_string());
         let path = Path::new(&from);
         let bundle = if path.is_dir() {
@@ -75,7 +78,11 @@ impl Task for AppImport {
         let report = app_bundle::import_bundle(app_context, &bundle, &conflict)
             .await
             .map_err(err)?;
-        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| err(format!("serialize report: {e}")))?);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report)
+                .map_err(|e| err(format!("serialize report: {e}")))?
+        );
         Ok(())
     }
 }
@@ -152,14 +159,17 @@ impl Task for AppWatch {
     }
 
     async fn run(&self, app_context: &AppContext, vars: &task::Vars) -> Result<()> {
-        let dir_text = arg(vars, "dir").ok_or_else(|| err("dir is mandatory (e.g. dir:examples/todo-app)"))?;
+        let dir_text =
+            arg(vars, "dir").ok_or_else(|| err("dir is mandatory (e.g. dir:examples/todo-app)"))?;
         let dir = PathBuf::from(&dir_text);
 
         match app_bundle::read_bundle_dir(&dir) {
-            Ok(bundle) => match app_bundle::import_bundle(app_context, &bundle, "overwrite").await {
-                Ok(report) => println!("initial import: {}", report),
-                Err(e) => eprintln!("initial import failed: {e}"),
-            },
+            Ok(bundle) => {
+                match app_bundle::import_bundle(app_context, &bundle, "overwrite").await {
+                    Ok(report) => println!("initial import: {}", report),
+                    Err(e) => eprintln!("initial import failed: {e}"),
+                }
+            }
             Err(e) => eprintln!("initial bundle read failed: {e}"),
         }
 
@@ -185,7 +195,7 @@ impl Task for AppWatch {
                         .collect();
                     if !changed.is_empty() || !removed.is_empty() {
                         println!("detected {} changed file(s)", changed.len());
-                        let manifest_changed = changed.iter().chain(removed.iter().map(|p| *p)).any(|p| {
+                        let manifest_changed = changed.iter().chain(removed.iter().copied()).any(|p| {
                             p.file_name().is_some_and(|n| n == "manifest.json")
                         });
                         if manifest_changed {

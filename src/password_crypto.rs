@@ -63,11 +63,20 @@ pub fn encrypt(plain: &str) -> Option<String> {
         .unwrap_or(0);
     let mut hasher = Sha256::new();
     hasher.update(
-        format!("{}:{}:{}:{}", std::process::id(), nanos, counter, plain.len()).as_bytes(),
+        format!(
+            "{}:{}:{}:{}",
+            std::process::id(),
+            nanos,
+            counter,
+            plain.len()
+        )
+        .as_bytes(),
     );
     let digest = hasher.finalize();
     let nonce_bytes: [u8; 12] = digest[..12].try_into().ok()?;
-    let ct = cipher.encrypt(Nonce::from_slice(&nonce_bytes), plain.as_bytes()).ok()?;
+    let ct = cipher
+        .encrypt(Nonce::from_slice(&nonce_bytes), plain.as_bytes())
+        .ok()?;
     let mut blob = Vec::with_capacity(12 + ct.len());
     blob.extend_from_slice(&nonce_bytes);
     blob.extend_from_slice(&ct);

@@ -100,10 +100,10 @@ impl Hooks for App {
         // the process_supervisor feature flag (default on in full, off in
         // lite — enable it from Settings → Feature flags), the
         // DOKTYPE_PROCESS_CONTROL env switch, and the admin role check.
-        let routes = routes
-            .add_route(crate::devtools::routes())
-            .add_route(crate::devtools::admin_routes());
+
         routes
+            .add_route(crate::devtools::routes())
+            .add_route(crate::devtools::admin_routes())
     }
 
     fn middlewares(

@@ -167,9 +167,7 @@ pub async fn make_name(
             return uuid::Uuid::parse_str(&name)
                 .map(|u| u.to_string())
                 .map_err(|_| {
-                    EngineError::Validation(format!(
-                        "Invalid value specified for UUID: {name}"
-                    ))
+                    EngineError::Validation(format!("Invalid value specified for UUID: {name}"))
                 });
         }
         return Ok(name);
@@ -407,14 +405,13 @@ pub async fn revert_series_if_last(
         return Ok(());
     }
     let pattern = if autoname == "naming_series:" || autoname == "naming_series" {
-        match doc_field_string(old, "naming_series")
-            .or_else(|| {
-                if dt.naming_series.is_empty() {
-                    None
-                } else {
-                    Some(dt.naming_series.clone())
-                }
-            }) {
+        match doc_field_string(old, "naming_series").or_else(|| {
+            if dt.naming_series.is_empty() {
+                None
+            } else {
+                Some(dt.naming_series.clone())
+            }
+        }) {
             Some(series) => series,
             None => return Ok(()),
         }

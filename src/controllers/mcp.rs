@@ -134,9 +134,7 @@ fn arg_str(args: &Value, key: &str) -> Result<String, String> {
 }
 
 fn arg_i64(args: &Value, key: &str, default: i64) -> i64 {
-    args.get(key)
-        .and_then(|v| v.as_i64())
-        .unwrap_or(default)
+    args.get(key).and_then(|v| v.as_i64()).unwrap_or(default)
 }
 
 async fn call_tool(
@@ -186,18 +184,31 @@ async fn call_tool(
                 fields: vec!["*".to_string()],
                 filters: args.get("filters").cloned().unwrap_or(Value::Null),
             };
-            let (docs, total) =
-                document_service::list_with_ctx(db.connection(), &registry, &doctype, user, &options, Some(ctx))
-                    .await
-                    .map_err(|err| err.to_string())?;
+            let (docs, total) = document_service::list_with_ctx(
+                db.connection(),
+                &registry,
+                &doctype,
+                user,
+                &options,
+                Some(ctx),
+            )
+            .await
+            .map_err(|err| err.to_string())?;
             Ok(json!({"data": docs, "total": total}))
         }
         "get_document" => {
             let doctype = arg_str(args, "doctype")?;
             let doc_name = arg_str(args, "name")?;
-            let doc = document_service::get_with_ctx(db.connection(), &registry, &doctype, &doc_name, user, Some(ctx))
-                .await
-                .map_err(|err| err.to_string())?;
+            let doc = document_service::get_with_ctx(
+                db.connection(),
+                &registry,
+                &doctype,
+                &doc_name,
+                user,
+                Some(ctx),
+            )
+            .await
+            .map_err(|err| err.to_string())?;
             Ok(doc.as_json())
         }
         "create_document" => {
@@ -206,7 +217,8 @@ async fn call_tool(
                 .get("doc")
                 .cloned()
                 .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
-            let created = document_service::create(ctx, 
+            let created = document_service::create(
+                ctx,
                 db.connection(),
                 &registry,
                 &doctype,
@@ -224,7 +236,8 @@ async fn call_tool(
                 .get("doc")
                 .cloned()
                 .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
-            let updated = document_service::update(ctx, 
+            let updated = document_service::update(
+                ctx,
                 db.connection(),
                 &registry,
                 &doctype,
@@ -239,9 +252,17 @@ async fn call_tool(
         "delete_document" => {
             let doctype = arg_str(args, "doctype")?;
             let doc_name = arg_str(args, "name")?;
-            document_service::delete(ctx, db.connection(), &registry, &doctype, &doc_name, user, args.get("force").and_then(|v| v.as_bool()).unwrap_or(false))
-                .await
-                .map_err(|err| err.to_string())?;
+            document_service::delete(
+                ctx,
+                db.connection(),
+                &registry,
+                &doctype,
+                &doc_name,
+                user,
+                args.get("force").and_then(|v| v.as_bool()).unwrap_or(false),
+            )
+            .await
+            .map_err(|err| err.to_string())?;
             Ok(json!({"deleted": doc_name, "doctype": doctype}))
         }
         other => Err(format!("unknown tool '{other}'")),

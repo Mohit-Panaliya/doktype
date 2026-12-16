@@ -154,7 +154,7 @@ where
             // by polling (IO completes on runtime workers meanwhile).
             let mut fut = Box::pin(fut);
             let waker = std::task::Waker::noop();
-            let mut cx = std::task::Context::from_waker(&waker);
+            let mut cx = std::task::Context::from_waker(waker);
             loop {
                 match fut.as_mut().poll(&mut cx) {
                     std::task::Poll::Ready(v) => break v,
@@ -184,15 +184,16 @@ fn register_bridge(ctx: &rquickjs::Ctx<'_>, bridge: &DbBridge) -> Result<(), Str
     let func = Function::new(
         ctx.clone(),
         move |name: String, args_json: String| -> Result<String, rquickjs::Error> {
-        let args: Vec<Json> = serde_json::from_str(&args_json).unwrap_or_default();
-        let b = bridge.clone();
-        let fut = async move { b.dispatch(&name, args).await };
-        match block_on_bridge(fut) {
-            Ok(Ok(v)) => Ok(serde_json::to_string(&v).unwrap_or_else(|_| "null".to_string())),
-            Ok(Err(msg)) => Ok(format!("__doktype_error__:{msg}")),
-            Err(msg) => Ok(format!("__doktype_error__:{msg}")),
-        }
-    })
+            let args: Vec<Json> = serde_json::from_str(&args_json).unwrap_or_default();
+            let b = bridge.clone();
+            let fut = async move { b.dispatch(&name, args).await };
+            match block_on_bridge(fut) {
+                Ok(Ok(v)) => Ok(serde_json::to_string(&v).unwrap_or_else(|_| "null".to_string())),
+                Ok(Err(msg)) => Ok(format!("__doktype_error__:{msg}")),
+                Err(msg) => Ok(format!("__doktype_error__:{msg}")),
+            }
+        },
+    )
     .map_err(|e| e.to_string())?;
     ctx.globals()
         .set("__doktype_bridge", func)
@@ -249,7 +250,10 @@ impl DbBridge {
                     let mut obj = serde_json::Map::new();
                     for f in fields {
                         if let Some(fname) = f.as_str() {
-                            obj.insert(fname.to_string(), doc.get(fname).cloned().unwrap_or(Json::Null));
+                            obj.insert(
+                                fname.to_string(),
+                                doc.get(fname).cloned().unwrap_or(Json::Null),
+                            );
                         }
                     }
                     Json::Object(obj)
@@ -267,9 +271,7 @@ impl DbBridge {
                     )
                 }
             }
-            Some(Json::String(fname)) => {
-                doc.get(fname).cloned().unwrap_or(Json::Null)
-            }
+            Some(Json::String(fname)) => doc.get(fname).cloned().unwrap_or(Json::Null),
             Some(_) => Json::Null,
         }
     }
@@ -280,9 +282,10 @@ impl DbBridge {
         let dt = Self::arg_str(args, 0)?;
         match args.get(1) {
             Some(Json::String(name)) => {
-                let doc = crate::document_service::get(db.connection(), &registry, &dt, name, &user)
-                    .await
-                    .map_err(|e| e.to_string())?;
+                let doc =
+                    crate::document_service::get(db.connection(), &registry, &dt, name, &user)
+                        .await
+                        .map_err(|e| e.to_string())?;
                 Ok(doc.as_json())
             }
             Some(filters) => {
@@ -308,10 +311,7 @@ impl DbBridge {
             return Ok(Json::Null);
         }
         let field = args.get(2).cloned();
-        let as_dict = args
-            .get(3)
-            .and_then(Json::as_bool)
-            .unwrap_or(false);
+        let as_dict = args.get(3).and_then(Json::as_bool).unwrap_or(false);
         Ok(Self::extract_field(&doc, &field, as_dict))
     }
 
@@ -359,7 +359,7 @@ impl DbBridge {
             }
             Some(Json::String(field)) => {
                 let value = args.get(3).cloned().unwrap_or(Json::Null);
-                patch.set(&field, value);
+                patch.set(field, value);
             }
             _ => return Err("set_value needs a fieldname or an object of fields".to_string()),
         }
@@ -412,10 +412,17 @@ impl DbBridge {
         let mut limit: i64 = 0;
         let parse_fields = |v: &Json, out: &mut Vec<String>| match v {
             Json::String(s) => {
-                *out = s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
+                *out = s
+                    .split(',')
+                    .map(|x| x.trim().to_string())
+                    .filter(|x| !x.is_empty())
+                    .collect()
             }
             Json::Array(arr) => {
-                *out = arr.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()
+                *out = arr
+                    .iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
             }
             _ => {}
         };
@@ -431,7 +438,11 @@ impl DbBridge {
                 if let Some(f) = obj.get("fields") {
                     parse_fields(f, &mut fields);
                 }
-                order_by = obj.get("order_by").and_then(Json::as_str).unwrap_or("").to_string();
+                order_by = obj
+                    .get("order_by")
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 start = obj.get("limit_start").and_then(Json::as_i64).unwrap_or(0);
                 limit = obj
                     .get("limit_page_length")
@@ -456,7 +467,6 @@ impl DbBridge {
             order_by,
             limit_start: start,
             limit,
-            ..Default::default()
         };
         let (rows, _) =
             crate::document_service::list(db.connection(), &registry, &dt, &user, &options)
@@ -468,7 +478,11 @@ impl DbBridge {
     async fn sql(&self, args: &[Json]) -> Result<Json, String> {
         let (db, registry) = self.parts()?;
         let _ = registry;
-        let query = Self::arg_str(args, 0)?.trim().trim_end_matches(';').trim().to_string();
+        let query = Self::arg_str(args, 0)?
+            .trim()
+            .trim_end_matches(';')
+            .trim()
+            .to_string();
         let first = query
             .split_whitespace()
             .next()
@@ -580,7 +594,9 @@ impl DbBridge {
             .trim()
             .to_string();
         if event.is_empty() || event == "doc_update" || event == "notification" {
-            return Err("invalid realtime event name (doc_update/notification are reserved)".to_string());
+            return Err(
+                "invalid realtime event name (doc_update/notification are reserved)".to_string(),
+            );
         }
         let mut payload = serde_json::Map::new();
         payload.insert("event".to_string(), Json::String(event));
@@ -865,7 +881,6 @@ pub fn args_object(params: &HashMap<String, String>, body: Option<&Map<String, J
     Json::Object(out)
 }
 
-
 /// Frappe `permission_query_conditions` app-hook equivalent: Server Scripts
 /// registered for `permission_query_conditions` (exact doctype or `"*"`)
 /// return a SQL fragment string, AND-ed into list queries in
@@ -894,7 +909,9 @@ pub fn permission_query(ctx: &AppContext, doctype: &str, user_email: &str) -> Op
         ) {
             Ok(Json::String(s)) if !s.trim().is_empty() => parts.push(s),
             Ok(_) => {}
-            Err(e) => tracing::warn!(script = %hook.name, error = %e, "permission_query_conditions script failed"),
+            Err(e) => {
+                tracing::warn!(script = %hook.name, error = %e, "permission_query_conditions script failed")
+            }
         }
     }
     if parts.is_empty() {
@@ -908,12 +925,7 @@ pub fn permission_query(ctx: &AppContext, doctype: &str, user_email: &str) -> Op
 /// registered for `link_query` on the target DocType receives
 /// `(doctype, txt, filters)` and may return additional filters (array of
 /// triples or a filters object) merged into the search.
-pub fn link_query(
-    ctx: &AppContext,
-    doctype: &str,
-    txt: &str,
-    filters: &Json,
-) -> Option<Json> {
+pub fn link_query(ctx: &AppContext, doctype: &str, txt: &str, filters: &Json) -> Option<Json> {
     let store = store(ctx);
     let bridge = DbBridge::new(ctx);
     let hooks = hooks_for(&store, doctype, "link_query");
@@ -941,7 +953,6 @@ pub fn link_query(
     }
     None
 }
-
 
 /// Virtual DocType list provider (Frappe controller `get_list`
 /// equivalent): a Server Script registered for `virtual_get_list` on the
@@ -975,7 +986,9 @@ pub fn virtual_get_list(
             Err(e) => {
                 return Err(EngineError::Validation(format!(
                     "Server Script '{}' (virtual_get_list on {}): {}",
-                    hook.name, doctype, err_text(e)
+                    hook.name,
+                    doctype,
+                    err_text(e)
                 )))
             }
         }
@@ -1013,7 +1026,9 @@ pub fn virtual_get_doc(
             Err(e) => {
                 return Err(EngineError::Validation(format!(
                     "Server Script '{}' (virtual_get_doc on {}): {}",
-                    hook.name, doctype, err_text(e)
+                    hook.name,
+                    doctype,
+                    err_text(e)
                 )))
             }
         }
@@ -1024,7 +1039,6 @@ pub fn virtual_get_doc(
 fn err_text(e: String) -> String {
     e
 }
-
 
 /// Evaluate a Frappe `condition` expression (Notification/Webhook) against
 /// a document with the QuickJS sandbox. Frappe conditions are Python
@@ -1038,6 +1052,8 @@ pub fn eval_condition(expr: &str, doc: &Json) -> bool {
         return true;
     }
     let program = format!("JSON.stringify(!!({e}))");
-    matches!(execute(&program, &[("doc", doc.clone())]), Ok(Json::Bool(true)))
+    matches!(
+        execute(&program, &[("doc", doc.clone())]),
+        Ok(Json::Bool(true))
+    )
 }
-

@@ -124,14 +124,14 @@ async fn list_full_docs(
         limit: 500,
         ..Default::default()
     };
-    let (rows, _) = match crate::document_service::list(db, registry, doctype, &admin, &options).await
-    {
-        Ok(pair) => pair,
-        Err(err) => {
-            tracing::warn!(error = %err, doctype, "notification/webhook list failed");
-            return Vec::new();
-        }
-    };
+    let (rows, _) =
+        match crate::document_service::list(db, registry, doctype, &admin, &options).await {
+            Ok(pair) => pair,
+            Err(err) => {
+                tracing::warn!(error = %err, doctype, "notification/webhook list failed");
+                return Vec::new();
+            }
+        };
     let mut out = Vec::new();
     for row in &rows {
         let Some(name) = row.get("name").and_then(Json::as_str) else {
@@ -139,7 +139,9 @@ async fn list_full_docs(
         };
         match crate::document_service::get_unchecked(db, registry, doctype, name).await {
             Ok(doc) => out.push(doc.as_json()),
-            Err(err) => tracing::warn!(error = %err, doctype, name, "notification/webhook load failed"),
+            Err(err) => {
+                tracing::warn!(error = %err, doctype, name, "notification/webhook load failed")
+            }
         }
     }
     out
@@ -231,7 +233,9 @@ pub async fn on_event(
     let _ = admin; // list_full_docs builds its own admin context
 
     for n in list_full_docs(db, registry, "Notification", "document_type", doctype).await {
-        if let Err(err) = handle_notification(ctx, db, registry, &n, doctype, event, doc, actor).await {
+        if let Err(err) =
+            handle_notification(ctx, db, registry, &n, doctype, event, doc, actor).await
+        {
             tracing::warn!(error = %err, doctype, event, "notification handling failed");
         }
     }
@@ -278,9 +282,14 @@ async fn handle_notification(
 
     let channel = {
         let c = str_of(obj, "channel");
-        if c.is_empty() { "Email".to_string() } else { c }
+        if c.is_empty() {
+            "Email".to_string()
+        } else {
+            c
+        }
     };
-    let want_system = channel == "System Notification" || flag_of(obj, "send_system_notification", false);
+    let want_system =
+        channel == "System Notification" || flag_of(obj, "send_system_notification", false);
     let want_email = channel == "Email";
     if !want_email && !want_system {
         tracing::debug!(channel = %channel, "notification channel not supported in v1; skipped");
@@ -293,9 +302,13 @@ async fn handle_notification(
     if want_email {
         let template_name = str_of(obj, "email_template");
         if !template_name.trim().is_empty() {
-            if let Ok(tpl) =
-                crate::document_service::get_unchecked(db, registry, "Email Template", &template_name)
-                    .await
+            if let Ok(tpl) = crate::document_service::get_unchecked(
+                db,
+                registry,
+                "Email Template",
+                &template_name,
+            )
+            .await
             {
                 if let Some(s) = tpl.get_str("subject") {
                     subject = s.to_string();
@@ -317,14 +330,24 @@ async fn handle_notification(
     let sender_raw = str_of(obj, "sender_email");
     let sender = if sender_raw.contains('@') {
         let s = substitute(&sender_raw, doc);
-        if s.contains('@') { Some(s) } else { None }
+        if s.contains('@') {
+            Some(s)
+        } else {
+            None
+        }
     } else if !sender_raw.trim().is_empty() {
-        lookup(doc, sender_raw.trim()).map(|v| scalar_string(v)).filter(|s| s.contains('@'))
+        lookup(doc, sender_raw.trim())
+            .map(scalar_string)
+            .filter(|s| s.contains('@'))
     } else {
         None
     };
     let recipients = resolve_recipients(db, obj, doc).await;
-    let docname = doc.get("name").and_then(Json::as_str).unwrap_or("").to_string();
+    let docname = doc
+        .get("name")
+        .and_then(Json::as_str)
+        .unwrap_or("")
+        .to_string();
 
     if want_email && !recipients.is_empty() {
         if let Err(err) = crate::mail::enqueue_with_sender(
@@ -416,7 +439,7 @@ fn hmac_sha256(key: &[u8], msg: &[u8]) -> Vec<u8> {
     let inner = h1.finalize();
     let mut h2 = Sha256::new();
     h2.update(&opad);
-    h2.update(&inner);
+    h2.update(inner);
     h2.finalize().to_vec()
 }
 
@@ -452,7 +475,11 @@ fn dispatch_webhook(w: &Json, doctype: &str, event: &str, doc: &Json) {
     }
     let method = {
         let m = str_of(obj, "request_method");
-        if m.is_empty() { "POST".to_string() } else { m.to_uppercase() }
+        if m.is_empty() {
+            "POST".to_string()
+        } else {
+            m.to_uppercase()
+        }
     };
     let timeout_secs = obj
         .get("timeout")

@@ -49,7 +49,10 @@ pub async fn enqueue(
     reference: Option<(&str, &str)>,
     send_after: Option<&str>,
 ) -> EngineResult<Json> {
-    enqueue_with_sender(ctx, recipients, None, subject, message, None, reference, send_after).await
+    enqueue_with_sender(
+        ctx, recipients, None, subject, message, None, reference, send_after,
+    )
+    .await
 }
 
 /// Enqueue with explicit sender and optional HTML body (Email Account
@@ -95,7 +98,8 @@ pub async fn enqueue_with_sender(
         doc.set("reference_name", name.to_string());
     }
     let created =
-        document_service::create(ctx, db.connection(), &registry, QUEUE_DOCTYPE, doc, &user).await?;
+        document_service::create(ctx, db.connection(), &registry, QUEUE_DOCTYPE, doc, &user)
+            .await?;
     let name = created.name().unwrap_or_default().to_string();
     cache::touch(ctx, QUEUE_DOCTYPE, &name);
     realtime::publish(
@@ -189,7 +193,15 @@ async fn send_one(ctx: &AppContext, name: &str) -> EngineResult<String> {
     let account = resolve_account(&db, &registry, &doc).await;
     let outcome = match &account {
         Some(acct) => {
-            send_smtp(acct, &sender, &recipients, &subject, &message, message_html.as_deref()).await
+            send_smtp(
+                acct,
+                &sender,
+                &recipients,
+                &subject,
+                &message,
+                message_html.as_deref(),
+            )
+            .await
         }
         None => write_eml(name, &recipients, &subject, &message, now),
     };
@@ -225,7 +237,8 @@ async fn send_one(ctx: &AppContext, name: &str) -> EngineResult<String> {
             ("Error".to_string(), err)
         }
     };
-    let updated = document_service::update(ctx, 
+    let updated = document_service::update(
+        ctx,
         db.connection(),
         &registry,
         QUEUE_DOCTYPE,
@@ -286,14 +299,18 @@ async fn resolve_account(
     }
     let sender = queue_doc.get_str("sender").unwrap_or("");
     if !sender.is_empty() {
-        if let Some(a) = enabled
-            .iter()
-            .find(|a| a.get_str("email_id").map(|e| e.eq_ignore_ascii_case(sender)).unwrap_or(false))
-        {
+        if let Some(a) = enabled.iter().find(|a| {
+            a.get_str("email_id")
+                .map(|e| e.eq_ignore_ascii_case(sender))
+                .unwrap_or(false)
+        }) {
             return Some(a.clone());
         }
     }
-    if let Some(a) = enabled.iter().find(|a| acct_flag(a, "default_outgoing", false)) {
+    if let Some(a) = enabled
+        .iter()
+        .find(|a| acct_flag(a, "default_outgoing", false))
+    {
         return Some(a.clone());
     }
     enabled.into_iter().next()
@@ -312,7 +329,11 @@ async fn send_smtp(
     use lettre::transport::smtp::client::{Tls, TlsParameters};
     use lettre::{AsyncSmtpTransport, AsyncTransport, Message};
 
-    let host = account.get_str("smtp_server").unwrap_or("").trim().to_string();
+    let host = account
+        .get_str("smtp_server")
+        .unwrap_or("")
+        .trim()
+        .to_string();
     if host.is_empty() {
         return Err("email account has no SMTP server".to_string());
     }
@@ -332,7 +353,9 @@ async fn send_smtp(
         .parse()
         .map_err(|e| format!("invalid sender {from_str}: {e}"))?;
 
-    let mut builder = Message::builder().from(from.clone()).subject(subject.to_string());
+    let mut builder = Message::builder()
+        .from(from.clone())
+        .subject(subject.to_string());
     for part in recipients.split(',') {
         let part = part.trim();
         if part.is_empty() {
@@ -351,7 +374,9 @@ async fn send_smtp(
             ))
             .map_err(|e| e.to_string())?
     } else {
-        builder.body(message.to_string()).map_err(|e| e.to_string())?
+        builder
+            .body(message.to_string())
+            .map_err(|e| e.to_string())?
     };
 
     let login_id = account
@@ -364,7 +389,9 @@ async fn send_smtp(
     let mut transport_builder =
         AsyncSmtpTransport::<lettre::Tokio1Executor>::builder_dangerous(&host).port(port);
     if acct_flag(account, "use_ssl", false) {
-        transport_builder = transport_builder.tls(Tls::Wrapper(TlsParameters::new(host.clone()).map_err(|e| e.to_string())?));
+        transport_builder = transport_builder.tls(Tls::Wrapper(
+            TlsParameters::new(host.clone()).map_err(|e| e.to_string())?,
+        ));
     } else if acct_flag(account, "use_tls", false) {
         transport_builder = transport_builder.tls(Tls::Required(
             TlsParameters::new(host.clone()).map_err(|e| e.to_string())?,
@@ -400,7 +427,8 @@ fn write_eml(
             }
         })
         .collect();
-    let from = std::env::var("DOKTYPE_MAIL_FROM").unwrap_or_else(|_| "doktype@localhost".to_string());
+    let from =
+        std::env::var("DOKTYPE_MAIL_FROM").unwrap_or_else(|_| "doktype@localhost".to_string());
     let date = now.and_utc().to_rfc2822();
     let body = format!(
         "Date: {date}\r\nFrom: {from}\r\nTo: {recipients}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{message}"

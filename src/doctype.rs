@@ -819,7 +819,6 @@ impl DocType {
             order
                 .iter()
                 .position(|name| name == &f.fieldname)
-                .map(|pos| pos)
                 .unwrap_or(usize::MAX - idx)
         });
         self.fields = indexed.into_iter().map(|(_, f)| f).collect();
@@ -828,11 +827,7 @@ impl DocType {
     /// Parent link field for tree DocTypes: `nsmt_parent_field` when set
     /// (Frappe), else the self-Link field preferring a `parent`-named one.
     pub fn tree_parent_field(&self) -> Option<String> {
-        if let Some(v) = self
-            .extra
-            .get("nsmt_parent_field")
-            .and_then(|v| v.as_str())
-        {
+        if let Some(v) = self.extra.get("nsmt_parent_field").and_then(|v| v.as_str()) {
             if !v.is_empty() && self.field(v).is_some() {
                 return Some(v.to_string());
             }
@@ -1881,7 +1876,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     feature_flag.fields[3].default = Some(json!(0));
     feature_flag.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
-
     let mut document_naming_rule = DocType::new("Document Naming Rule", "Core");
     document_naming_rule.autoname = "format:DNR-{#####}".into();
     document_naming_rule.allow_rename = false;
@@ -1903,8 +1897,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     document_naming_rule.permissions =
         vec![read_perm("System Manager"), full_perm("System Manager")];
 
-    let mut document_naming_rule_condition =
-        DocType::new("Document Naming Rule Condition", "Core");
+    let mut document_naming_rule_condition = DocType::new("Document Naming Rule Condition", "Core");
     document_naming_rule_condition.istable = true;
     document_naming_rule_condition.fields = vec![
         field("field", "Data", "Field"),
@@ -1916,19 +1909,20 @@ pub fn seed_doctypes() -> Vec<DocType> {
     document_naming_rule_condition.fields[1].options = "=\n!=\n>\n<\n>=\n<=".into();
     document_naming_rule_condition.permissions = vec![read_perm("System Manager")];
 
-
     let mut print_settings = DocType::new("Print Settings", "Core");
     print_settings.issingle = true;
     print_settings.allow_rename = false;
     print_settings.fields = vec![
         field("allow_print_for_draft", "Check", "Allow Print for Draft"),
-        field("allow_print_for_cancelled", "Check", "Allow Print for Cancelled"),
+        field(
+            "allow_print_for_cancelled",
+            "Check",
+            "Allow Print for Cancelled",
+        ),
     ];
     print_settings.fields[0].default = Some(json!(1));
     print_settings.fields[1].default = Some(json!(0));
     print_settings.permissions = vec![read_perm("All"), full_perm("System Manager")];
-
-
 
     // Frappe customization overlays (merged into every meta load).
     let mut custom_field = DocType::new("Custom Field", "Core");
@@ -1964,7 +1958,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("bold", "Check", "Bold"),
         field("translatable", "Check", "Translatable"),
         field("is_virtual", "Check", "Is Virtual"),
-        field("ignore_user_permissions", "Check", "Ignore User Permissions"),
+        field(
+            "ignore_user_permissions",
+            "Check",
+            "Ignore User Permissions",
+        ),
         field("print_hide", "Check", "Print Hide"),
         field("search_index", "Check", "Search Index"),
         field("mask", "Check", "Mask"),
@@ -2001,13 +1999,12 @@ pub fn seed_doctypes() -> Vec<DocType> {
     property_setter.fields[0].options = "DocType".into();
     property_setter.fields[0].reqd = true;
     property_setter.fields[0].in_list_view = true;
-    property_setter.fields[1].options = "DocField\nDocType\nDocType Link\nDocType Action\nDocType State".into();
+    property_setter.fields[1].options =
+        "DocField\nDocType\nDocType Link\nDocType Action\nDocType State".into();
     property_setter.fields[1].default = Some(json!("DocField"));
     property_setter.fields[3].reqd = true;
     property_setter.fields[4].reqd = true;
     property_setter.permissions = vec![full_perm("System Manager")];
-
-
 
     let mut module_def = DocType::new("Module Def", "Core");
     module_def.autoname = "field:module_name".into();
@@ -2022,8 +2019,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     module_def.fields[0].in_list_view = true;
     module_def.fields[1].in_list_view = true;
     module_def.permissions = vec![read_perm("All"), full_perm("System Manager")];
-
-
 
     let mut doctype_action = DocType::new("DocType Action", "Core");
     doctype_action.istable = true;
@@ -2055,8 +2050,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     doctype_link.fields[5].options = "DocType".into();
     doctype_link.permissions = vec![full_perm("System Manager")];
 
-
-
     let mut view_log = DocType::new("View Log", "Core");
     view_log.autoname = "format:VL-{#####}".into();
     view_log.allow_rename = false;
@@ -2077,8 +2070,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     item.allow_copy = true;
     todo.allow_import = true;
     todo.allow_copy = true;
-
-
 
     let mut workspace = DocType::new("Workspace", "Core");
     workspace.autoname = "field:label".into();
@@ -2126,8 +2117,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     ];
     workspace_shortcut.fields[2].options = "DocType\nReport\nPage\nURL".into();
     workspace_shortcut.permissions = vec![read_perm("System Manager")];
-
-
 
     let mut number_card = DocType::new("Number Card", "Core");
     number_card.fields = vec![
@@ -2188,8 +2177,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     dashboard_chart.fields[7].default = Some(json!(10));
     dashboard_chart.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
-
-
     let mut web_form = DocType::new("Web Form", "Core");
     web_form.fields = vec![
         field("title", "Data", "Title"),
@@ -2206,7 +2193,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("button_label", "Data", "Button Label"),
         field("success_message", "Text", "Success Message"),
         field("success_url", "Data", "Success URL"),
-        field("apply_document_permissions", "Check", "Apply Document Permissions"),
+        field(
+            "apply_document_permissions",
+            "Check",
+            "Apply Document Permissions",
+        ),
         field("anonymous", "Check", "Anonymous"),
     ];
     web_form.fields[0].reqd = true;
@@ -2244,8 +2235,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     web_form_field.fields[2].default = Some(json!("Data"));
     web_form_field.permissions = vec![read_perm("System Manager")];
 
-
-
     let mut notification = DocType::new("Notification", "Core");
     notification.fields = vec![
         field("enabled", "Check", "Enabled"),
@@ -2262,7 +2251,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("recipients", "Table", "Recipients"),
         field("sender_email", "Data", "Sender Email"),
         field("email_template", "Link", "Email Template"),
-        field("send_system_notification", "Check", "Send System Notification"),
+        field(
+            "send_system_notification",
+            "Check",
+            "Send System Notification",
+        ),
         field("module", "Link", "Module"),
         field("is_standard", "Check", "Is Standard"),
     ];
@@ -2287,7 +2280,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("cc", "Code", "Cc"),
         field("bcc", "Code", "Bcc"),
         field("condition", "Data", "Condition"),
-        field("receiver_by_document_field", "Data", "Receiver By Document Field"),
+        field(
+            "receiver_by_document_field",
+            "Data",
+            "Receiver By Document Field",
+        ),
         field("receiver_by_role", "Link", "Receiver By Role"),
     ];
     notification_recipient.fields[4].options = "Role".into();
@@ -2349,10 +2346,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
 
     let mut webhook_header = DocType::new("Webhook Header", "Core");
     webhook_header.istable = true;
-    webhook_header.fields = vec![
-        field("key", "Data", "Key"),
-        field("value", "Data", "Value"),
-    ];
+    webhook_header.fields = vec![field("key", "Data", "Key"), field("value", "Data", "Value")];
     webhook_header.permissions = vec![read_perm("System Manager")];
 
     let mut webhook_data = DocType::new("Webhook Data", "Core");
@@ -2375,8 +2369,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     email_template.fields[0].in_list_view = true;
     email_template.fields[1].options = "DocType".into();
     email_template.permissions = vec![read_perm("All"), full_perm("System Manager")];
-
-
 
     let mut email_account = DocType::new("Email Account", "Core");
     email_account.autoname = "field:email_account_name".into();
@@ -2404,8 +2396,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     email_account.fields[11].options = "Module Def".into();
     email_account.permissions = vec![full_perm("System Manager")];
 
-
-
     let mut letter_head = DocType::new("Letter Head", "Core");
     letter_head.autoname = "field:letter_head_name".into();
     letter_head.fields = vec![
@@ -2427,7 +2417,6 @@ pub fn seed_doctypes() -> Vec<DocType> {
     letter_head.fields[8].options = "Left\nCenter\nRight".into();
     letter_head.fields[8].default = Some(json!("Left"));
     letter_head.permissions = vec![read_perm("All"), full_perm("System Manager")];
-
 
     vec![
         customer,

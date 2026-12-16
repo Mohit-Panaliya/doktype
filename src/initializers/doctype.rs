@@ -192,7 +192,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     // Upgraded databases: Email Queue gained sender/message_html/
     // email_account in the Email Accounts slice — seed them as Custom
     // Fields (the overlay) when the stored definition predates them.
-    if defs.iter().any(|d| d.name == "Report" && d.field("script").is_none()) {
+    if defs
+        .iter()
+        .any(|d| d.name == "Report" && d.field("script").is_none())
+    {
         let now_rp = crate::naming::now_str();
         let _ = conn
             .execute_raw(Statement::from_sql_and_values(
@@ -205,7 +208,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ))
             .await;
     }
-    if defs.iter().any(|d| d.name == "File" && d.field("content_hash").is_none()) {
+    if defs
+        .iter()
+        .any(|d| d.name == "File" && d.field("content_hash").is_none())
+    {
         let now_ff = crate::naming::now_str();
         for (cname, fname, label) in [
             ("File-content_hash", "content_hash", "Content Hash"),
@@ -226,11 +232,20 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
-    if defs.iter().any(|d| d.name == "Email Queue" && d.field("sender").is_none()) {
+    if defs
+        .iter()
+        .any(|d| d.name == "Email Queue" && d.field("sender").is_none())
+    {
         let now_cf = crate::naming::now_str();
         for (cname, fname, label, ftype, options) in [
             ("Email Queue-sender", "sender", "Sender", "Data", ""),
-            ("Email Queue-message_html", "message_html", "Message HTML", "Text", ""),
+            (
+                "Email Queue-message_html",
+                "message_html",
+                "Message HTML",
+                "Text",
+                "",
+            ),
             (
                 "Email Queue-email_account",
                 "email_account",
@@ -421,12 +436,17 @@ fn col_json(row: &sea_orm::QueryResult, column: &str, kind: &str) -> Option<Json
         if let Ok(Some(v)) = row.try_get::<Option<i64>>("", column) {
             return Some(v.to_string());
         }
-        row.try_get::<Option<f64>>("", column).ok().flatten().map(|v| v.to_string())
+        row.try_get::<Option<f64>>("", column)
+            .ok()
+            .flatten()
+            .map(|v| v.to_string())
     };
     match kind {
         "int" => match row.try_get::<Option<i64>>("", column) {
             Ok(Some(v)) => Some(Json::Number(v.into())),
-            _ => as_text(row).and_then(|s| s.trim().parse::<i64>().ok()).map(|v| Json::Number(v.into())),
+            _ => as_text(row)
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .map(|v| Json::Number(v.into())),
         },
         "float" => match row.try_get::<Option<f64>>("", column) {
             Ok(Some(v)) => serde_json::Number::from_f64(v).map(Json::Number),
@@ -439,9 +459,8 @@ fn col_json(row: &sea_orm::QueryResult, column: &str, kind: &str) -> Option<Json
             if let Ok(Some(v)) = row.try_get::<Option<i64>>("", column) {
                 return Some(Json::Bool(v != 0));
             }
-            as_text(row).map(|s| {
-                Json::Bool(s.trim() == "1" || s.trim().eq_ignore_ascii_case("true"))
-            })
+            as_text(row)
+                .map(|s| Json::Bool(s.trim() == "1" || s.trim().eq_ignore_ascii_case("true")))
         }
         "json" => as_text(row).map(|s| {
             let trimmed = s.trim();
@@ -495,7 +514,9 @@ async fn read_custom_fields(turso: &crate::turso_db::TursoDb) -> Vec<CustomField
         }
         match serde_json::from_value::<DocField>(Json::Object(map)) {
             Ok(mut field) => {
-                field.extra.insert("is_custom_field".to_string(), Json::Number(1.into()));
+                field
+                    .extra
+                    .insert("is_custom_field".to_string(), Json::Number(1.into()));
                 out.push((dt, insert_after, field));
             }
             Err(err) => {

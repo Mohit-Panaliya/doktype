@@ -193,7 +193,6 @@ pub fn has_action(dt: &DocType, user: &UserContext, action: Action) -> bool {
     access(dt, user, action, 0) != Access::Deny
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,8 +221,17 @@ mod tests {
         let user = limited();
         assert!(check(&dt, &user, Action::Read, 0, None).is_ok());
         assert!(check(&dt, &user, Action::Select, 0, None).is_ok());
-        for action in [Action::Export, Action::Import, Action::Report, Action::Print, Action::Email] {
-            assert!(check(&dt, &user, action, 0, None).is_err(), "{action:?} must be denied");
+        for action in [
+            Action::Export,
+            Action::Import,
+            Action::Report,
+            Action::Print,
+            Action::Email,
+        ] {
+            assert!(
+                check(&dt, &user, action, 0, None).is_err(),
+                "{action:?} must be denied"
+            );
         }
     }
 
@@ -240,7 +248,13 @@ mod tests {
             ..Default::default()
         }]);
         let sm = UserContext::new("sm@example.com", vec!["System Manager".to_string()]);
-        for action in [Action::Report, Action::Export, Action::Import, Action::Print, Action::Select] {
+        for action in [
+            Action::Report,
+            Action::Export,
+            Action::Import,
+            Action::Print,
+            Action::Select,
+        ] {
             assert!(check(&dt, &sm, action, 0, None).is_ok(), "{action:?}");
         }
         let admin = UserContext {

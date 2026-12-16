@@ -43,8 +43,7 @@ const APP_INCLUDE_ICONS: &[&str] = &[
 /// checkout on disk (the `DOKTYPE_DESK_ROOT` override below still wins when
 /// set, for live-editing the vendored tree without a rebuild).
 static DESK_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/desk/sites/assets");
-static DESK_INDEX: &str =
-    include_str!("../desk/apps/frappe/frappe/www/desk.html");
+static DESK_INDEX: &str = include_str!("../desk/apps/frappe/frappe/www/desk.html");
 static DESK_SPLASH: &str =
     include_str!("../desk/apps/frappe/frappe/templates/includes/splash_screen.html");
 static DESK_GA: &str = include_str!(
@@ -136,10 +135,12 @@ impl fmt::Display for DeskTheme {
 }
 
 fn orjson_dumps(value: JinjaValue, _kwargs: Kwargs) -> Result<JinjaValue, minijinja::Error> {
-    let json: Json = serde_json::to_value(&value)
-        .map_err(|err| minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, err.to_string()))?;
-    let text = serde_json::to_string(&json)
-        .map_err(|err| minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, err.to_string()))?;
+    let json: Json = serde_json::to_value(&value).map_err(|err| {
+        minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, err.to_string())
+    })?;
+    let text = serde_json::to_string(&json).map_err(|err| {
+        minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, err.to_string())
+    })?;
     Ok(JinjaValue::from_safe_string(text))
 }
 
@@ -281,7 +282,7 @@ fn metadata_version(ctx: &AppContext) -> String {
 
 /// The `can_*` lists Frappe's `User.build_permissions` sends with the boot.
 fn permission_lists(ctx: &AppContext, user: &crate::permissions::UserContext) -> Json {
-    use crate::permissions::{access, Action, Access};
+    use crate::permissions::{access, Access, Action};
 
     let mut read = Vec::new();
     let mut write = Vec::new();
@@ -360,13 +361,18 @@ pub fn meta_doc(dt: &DocType) -> Json {
             json!(dt.sort_order)
         },
     );
-    map.entry("title_field".to_string()).or_insert_with(|| json!(""));
-    map.entry("search_fields".to_string()).or_insert_with(|| json!("name"));
-    map.entry("image_field".to_string()).or_insert_with(|| json!(""));
+    map.entry("title_field".to_string())
+        .or_insert_with(|| json!(""));
+    map.entry("search_fields".to_string())
+        .or_insert_with(|| json!("name"));
+    map.entry("image_field".to_string())
+        .or_insert_with(|| json!(""));
     map.entry("states".to_string()).or_insert_with(|| json!([]));
-    map.entry("actions".to_string()).or_insert_with(|| json!([]));
+    map.entry("actions".to_string())
+        .or_insert_with(|| json!([]));
     map.entry("links".to_string()).or_insert_with(|| json!([]));
-    map.entry("owner".to_string()).or_insert_with(|| json!("Administrator"));
+    map.entry("owner".to_string())
+        .or_insert_with(|| json!("Administrator"));
     map.entry("modified_by".to_string())
         .or_insert_with(|| json!("Administrator"));
     map.entry("creation".to_string())
