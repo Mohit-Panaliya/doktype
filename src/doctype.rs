@@ -2235,6 +2235,138 @@ pub fn seed_doctypes() -> Vec<DocType> {
     web_form_field.permissions = vec![read_perm("System Manager")];
 
 
+
+    let mut notification = DocType::new("Notification", "Core");
+    notification.fields = vec![
+        field("enabled", "Check", "Enabled"),
+        field("channel", "Select", "Channel"),
+        field("document_type", "Link", "Document Type"),
+        field("event", "Select", "Event"),
+        field("value_changed", "Data", "Value Changed"),
+        field("condition", "Code", "Condition"),
+        field("condition_type", "Select", "Condition Type"),
+        field("filters", "Code", "Filters"),
+        field("subject", "Data", "Subject"),
+        field("message", "Text", "Message"),
+        field("message_type", "Select", "Message Type"),
+        field("recipients", "Table", "Recipients"),
+        field("sender_email", "Data", "Sender Email"),
+        field("email_template", "Link", "Email Template"),
+        field("send_system_notification", "Check", "Send System Notification"),
+        field("module", "Link", "Module"),
+        field("is_standard", "Check", "Is Standard"),
+    ];
+    notification.fields[0].default = Some(json!(1));
+    notification.fields[1].options = "Email\nSlack\nSystem Notification\nSMS".into();
+    notification.fields[1].default = Some(json!("Email"));
+    notification.fields[2].options = "DocType".into();
+    notification.fields[2].reqd = true;
+    notification.fields[2].in_list_view = true;
+    notification.fields[3].options = "\nNew\nSave\nSubmit\nCancel\nDays After\nDays Before\nMinutes After\nMinutes Before\nValue Change\nMethod\nCustom".into();
+    notification.fields[6].options = "Python\nFilters".into();
+    notification.fields[6].default = Some(json!("Python"));
+    notification.fields[10].options = "Markdown\nHTML\nPlain Text".into();
+    notification.fields[11].options = "Notification Recipient".into();
+    notification.fields[13].options = "Email Template".into();
+    notification.fields[15].options = "Module Def".into();
+    notification.permissions = vec![full_perm("System Manager")];
+
+    let mut notification_recipient = DocType::new("Notification Recipient", "Core");
+    notification_recipient.istable = true;
+    notification_recipient.fields = vec![
+        field("cc", "Code", "Cc"),
+        field("bcc", "Code", "Bcc"),
+        field("condition", "Data", "Condition"),
+        field("receiver_by_document_field", "Data", "Receiver By Document Field"),
+        field("receiver_by_role", "Link", "Receiver By Role"),
+    ];
+    notification_recipient.fields[4].options = "Role".into();
+    notification_recipient.permissions = vec![read_perm("System Manager")];
+
+    let mut notification_log = DocType::new("Notification Log", "Core");
+    notification_log.fields = vec![
+        field("type", "Data", "Type"),
+        field("title", "Data", "Title"),
+        field("description", "Text", "Description"),
+        field("document_type", "Link", "Document Type"),
+        field("document_name", "Data", "Document Name"),
+        field("for_user", "Link", "For User"),
+        field("from_user", "Link", "From User"),
+        field("read", "Check", "Read"),
+        field("subject", "Data", "Subject"),
+        field("email_content", "Text", "Email Content"),
+        field("email_header", "Data", "Email Header"),
+    ];
+    notification_log.fields[0].in_list_view = true;
+    notification_log.fields[1].in_list_view = true;
+    notification_log.fields[3].options = "DocType".into();
+    notification_log.fields[5].options = "User".into();
+    notification_log.fields[6].options = "User".into();
+    notification_log.permissions = vec![full_perm("System Manager"), read_perm("All")];
+
+    let mut webhook = DocType::new("Webhook", "Core");
+    webhook.autoname = "prompt".into();
+    webhook.fields = vec![
+        field("webhook_doctype", "Data", "Webhook DocType"),
+        field("webhook_docevent", "Select", "DocEvent"),
+        field("condition", "Data", "Condition"),
+        field("request_url", "Data", "Request URL"),
+        field("webhook_headers", "Table", "Webhook Headers"),
+        field("webhook_data", "Table", "Webhook Data"),
+        field("request_structure", "Select", "Request Structure"),
+        field("webhook_json", "Code", "Webhook JSON"),
+        field("enable_security", "Check", "Enable Security"),
+        field("webhook_secret", "Password", "Webhook Secret"),
+        field("enabled", "Check", "Enabled"),
+        field("request_method", "Select", "Request Method"),
+        field("is_dynamic_url", "Check", "Is Dynamic URL"),
+        field("timeout", "Int", "Timeout"),
+    ];
+    webhook.fields[0].reqd = true;
+    webhook.fields[0].in_list_view = true;
+    webhook.fields[1].options = "after_insert\non_update\non_submit\non_cancel\non_trash\non_update_after_submit\non_change\nworkflow_transition".into();
+    webhook.fields[1].default = Some(json!("after_insert"));
+    webhook.fields[3].reqd = true;
+    webhook.fields[4].options = "Webhook Header".into();
+    webhook.fields[5].options = "Webhook Data".into();
+    webhook.fields[6].options = "\nForm URL-Encoded\nJSON".into();
+    webhook.fields[6].default = Some(json!("JSON"));
+    webhook.fields[10].default = Some(json!(1));
+    webhook.fields[11].options = "POST\nPUT\nDELETE".into();
+    webhook.fields[11].default = Some(json!("POST"));
+    webhook.fields[13].default = Some(json!(5));
+    webhook.permissions = vec![full_perm("System Manager")];
+
+    let mut webhook_header = DocType::new("Webhook Header", "Core");
+    webhook_header.istable = true;
+    webhook_header.fields = vec![
+        field("key", "Data", "Key"),
+        field("value", "Data", "Value"),
+    ];
+    webhook_header.permissions = vec![read_perm("System Manager")];
+
+    let mut webhook_data = DocType::new("Webhook Data", "Core");
+    webhook_data.istable = true;
+    webhook_data.fields = vec![
+        field("key", "Data", "Key"),
+        field("fieldname", "Data", "Fieldname"),
+    ];
+    webhook_data.permissions = vec![read_perm("System Manager")];
+
+    let mut email_template = DocType::new("Email Template", "Core");
+    email_template.fields = vec![
+        field("subject", "Data", "Subject"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("response", "Text", "Response"),
+        field("response_html", "Code", "Response HTML"),
+        field("use_html", "Check", "Use HTML"),
+    ];
+    email_template.fields[0].reqd = true;
+    email_template.fields[0].in_list_view = true;
+    email_template.fields[1].options = "DocType".into();
+    email_template.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -2280,5 +2412,12 @@ pub fn seed_doctypes() -> Vec<DocType> {
         dashboard_chart,
         web_form,
         web_form_field,
+        notification,
+        notification_recipient,
+        notification_log,
+        webhook,
+        webhook_header,
+        webhook_data,
+        email_template,
     ]
 }

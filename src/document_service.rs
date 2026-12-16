@@ -191,6 +191,9 @@ pub async fn create_with_options(
         }
     }
     maybe_reload_registry(ctx, &dt).await;
+    let doc_json = result.as_json();
+    Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "New", &doc_json, &user.email))
+        .await;
     Ok(result)
 }
 
@@ -415,6 +418,9 @@ pub async fn update_with_options(
             }
         }
         maybe_reload_registry(ctx, &dt).await;
+        let doc_json = saved.as_json();
+        Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "Save", &doc_json, &user.email))
+            .await;
         return Ok(saved);
     }
     if dt.istable {
@@ -440,6 +446,9 @@ pub async fn update_with_options(
                         }
                     }
                     maybe_reload_registry(ctx, &dt).await;
+                    let doc_json = saved.as_json();
+                    Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "Save", &doc_json, &user.email))
+                        .await;
                     return Ok(saved);
                 }
                 Err(err) => {
@@ -824,6 +833,9 @@ pub async fn delete(
                         }
                     }
                     maybe_reload_registry(ctx, &dt).await;
+                    let doc_json = existing.as_json();
+                    Box::pin(crate::notifications::on_event(ctx, db, registry, &dt.name, "Delete", &doc_json, &user.email))
+                        .await;
                     return Ok(());
                 }
                 Err(err) => {
@@ -1191,6 +1203,17 @@ async fn set_docstatus(
                         if step.target == 1 { "on_submit" } else { "on_cancel" },
                         &saved,
                     );
+                    let doc_json = saved.as_json();
+                    Box::pin(crate::notifications::on_event(
+                        ctx,
+                        db,
+                        registry,
+                        &dt.name,
+                        if step.target == 1 { "Submit" } else { "Cancel" },
+                        &doc_json,
+                        &user.email,
+                    ))
+                    .await;
                     return Ok(saved);
                 }
                 Err(err) => {

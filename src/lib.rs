@@ -21,6 +21,7 @@ pub mod mailers;
 pub mod metrics;
 pub mod models;
 pub mod naming;
+pub mod notifications;
 pub mod app_bundle;
 pub mod feature_flags;
 pub mod openapi;

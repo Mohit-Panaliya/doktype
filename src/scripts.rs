@@ -493,3 +493,19 @@ fn err_text(e: String) -> String {
     e
 }
 
+
+/// Evaluate a Frappe `condition` expression (Notification/Webhook) against
+/// a document with the QuickJS sandbox. Frappe conditions are Python
+/// snippets evaluated with `doc` in scope; the JS-subset used by most
+/// conditions (`doc.status == 'Open'`, boolean/&&/|| logic) works as-is.
+/// Anything unsupported or throwing evaluates to false.
+pub fn eval_condition(expr: &str, doc: &Json) -> bool {
+    let e = expr.trim();
+    let e = e.strip_prefix("eval:").unwrap_or(e).trim();
+    if e.is_empty() {
+        return true;
+    }
+    let program = format!("JSON.stringify(!!({e}))");
+    matches!(execute(&program, &[("doc", doc.clone())]), Ok(Json::Bool(true)))
+}
+
