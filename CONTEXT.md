@@ -475,6 +475,19 @@ harness for now. Bench pilot user `pilot@example.com` (System Manager,
 test credentials in its User doc) was created on the ds.localhost bench
 for the capture test; mint/rotate its keys before any shared use.
 
+Rust Anything follow-up (2026-12-16): registered with OpenCode
+(`rust-anything setup --agent opencode` — MCP server + skill; doctor ok).
+`obligations` on the Frappe clone: exports 11583, commands 14, flags 312,
+env 82, error-paths 1143 (all partial); its route detector found only the
+vendored `flow/harness` FastAPI routes (53) — Frappe's dynamic
+`/api/method` dispatch is invisible to it, so the source-read matrix
+remains authoritative. `app capture` vs doktype: unauthenticated traffic
+saves plaintext cases; authenticated requests are sensitive-skipped by
+design (metadata trace still recorded); replay of the saved health case
+diffed only volatile fields (x-request-id, db.path). Verdict: keep as a
+dev-side cross-check (analyze/obligations/doctor), not a runtime
+dependency and not a replacement for parity.py/smoke scripts.
+
 Tier 1 remainder + docs iteration (same session, later): `b82df85`
 docs Mermaid→SVG fix (vitepress-plugin-mermaid injected mermaid 11.17.2
 on every Pages page and threw "Syntax error in text"; diagrams are now
@@ -518,7 +531,7 @@ virtual DocTypes ✅ shipped (no table sync; `virtual_get_list`/
 length/precision/password ✅ (length enforced, precision rounding,
 AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions ✅ (Desk form buttons + connections counts), server conditional-field evaluation ✅ shipped client-side (Frappe server checks `reqd` only — deliberate parity), Singles Desk page ✅. **Tier 1.5 complete.** Engine long-tail batch followed: default sort (sort_field/sort_order), max_attachments, allow_import/allow_copy gates, print_hide, oldfieldname column renames, field_order, track_views (View Log), custom-flag delete gate, ignore_user_permissions exemption, Desk default_view/collapsible wiring. Committed harnesses fixed for module/import/report gates (smoke.sh + parity 296/296 green). Final engine batch: track_seen (_seen stamp/reset), User Cannot Search skip + show_name gate in global search, in_create Desk gate, oldfieldname row closed (Frappe sync retains columns). Parity-audit batch followed (read_only preservation, default_print_format fallback, search_fields honoring, make_attachments_public, Desk bold/filter/bulk gates; matrix stale texts corrected).
 
-Rust Anything (erkamyaman/rust-anything 6.1.0, dev tool only — never a runtime dependency): registered with OpenCode 2026-12-16 (`rust-anything setup --agent opencode`; doctor MCP+skill ok). `obligations` inventory on the Frappe clone: exports 11583, flags 312, env 82, error-paths 1143 (all partial); route detector found only the vendored `flow/harness` FastAPI routes (53) — Frappe's dynamic /api/method dispatch is invisible to it, so our source-read matrix remains authoritative. `app capture` vs doktype: unauthenticated traffic saves cases; authenticated requests are sensitive-skipped by design (metadata trace still recorded); replay of the saved health case diffed only volatile fields (x-request-id, db.path). Keep using it for analyze/obligations cross-checks; parity.py stays the HTTP regression harness. **DocType engine semantics complete** — remaining matrix 🟡s are presentation/routing props and Tier-3/4 systems (portal, email-template derivation, auto-repeat, translations, events-in-timeline). Next is remaining Tier 2 (Workspace/Dashboard/Web Form).
+Rust Anything (erkamyaman/rust-anything 6.1.0, dev tool only — never a runtime dependency): registered with OpenCode 2026-12-16 (`rust-anything setup --agent opencode`; doctor MCP+skill ok). `obligations` inventory on the Frappe clone: exports 11583, flags 312, env 82, error-paths 1143 (all partial); route detector found only the vendored `flow/harness` FastAPI routes (53) — Frappe's dynamic /api/method dispatch is invisible to it, so our source-read matrix remains authoritative. `app capture` vs doktype: unauthenticated traffic saves cases; authenticated requests are sensitive-skipped by design (metadata trace still recorded); replay of the saved health case diffed only volatile fields (x-request-id, db.path). Keep using it for analyze/obligations cross-checks; parity.py stays the HTTP regression harness. **DocType engine semantics complete** — remaining matrix 🟡s are presentation/routing props and Tier-3/4 systems (portal, email-template derivation, auto-repeat, translations, events-in-timeline). Next is remaining Tier 2 (Workspace/Dashboard/Web Form) — Workspace slice 1 shipped (seeded doctype + boot Home + native /home shortcuts page).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
