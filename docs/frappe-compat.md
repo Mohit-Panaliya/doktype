@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **73 ✅ done · 24 🟡 partial · 15 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **73 ✅ done · 25 🟡 partial · 14 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -120,7 +120,7 @@ feature-level roll-up.
 | Auto Repeat | ❌ Missing | `allow_auto_repeat` parsed only; no recurrence engine |
 | Assignment Rule (auto-assign on create) | ❌ Missing | Manual `assign_to` ✅; rule-based auto-assignment ❌ |
 | Web Page / portal | ❌ Missing | Static web edition serves prebuilt sites; no portal engine |
-| Web Forms | ❌ Missing | Website forms are DIY against the lite API (see Deployment); no Web Form doctype/engine |
+| Web Forms | 🟡 Partial | `Web Form`/`Web Form Field` seeded; public page at `/admin/webform/<name>` (published gate, whitelisted fields, read-only stripping, `login_required`, `apply_document_permissions` honoured); allow_edit/multiple/print/comments/attachments pending |
 
 ## Desk UI (Frappe's own frontend)
 

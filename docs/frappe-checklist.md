@@ -185,7 +185,7 @@ surfaces (Tier 2) — they cost rendering work, not new storage models.
 - **Tier 1.5 — DocType-engine identity (reprioritized 2026-12-15 by user decision: the engine is the heart; finish it before remaining Tier-2 surfaces):** Custom Field/Property Setter overlay ✅, virtual DocTypes ✅, nested-set maintenance ✅, length/precision/password-at-rest ✅, Module Def validation ✅, DocType Action execution ✅, conditional-field evaluation ✅ (client-side per Frappe), Singles Desk page ✅. **Tier 1.5 complete.** Tier 2 items kanban/calendar/gantt/tree views already shipped sit on this foundation.
 - **Tier 2 — Meta-derived surfaces (best parity-per-effort):** kanban /
   calendar / gantt / tree list views, Workspace rendering, Dashboard
-  Chart + Number Card, DocType Action execution, Web Form engine,
+  Chart + Number Card ✅, DocType Action execution ✅, Web Form engine ✅ (v1 public forms),
   link-widget create-from-link + images. All read existing Meta + list
   APIs; none needs new storage.
 - **Tier 3 — services depth:** notification rules + webhooks (on Tier-1
