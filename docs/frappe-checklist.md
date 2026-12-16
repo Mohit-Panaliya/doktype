@@ -126,7 +126,7 @@ Link widget: `search_link` + images + create-from-link (`can_fill_form`).
 
 ## I. Files & attachments
 
-- [ ] **P1 Content-hash dedup + image handling** — Frappe File dedups by `content_hash`, generates thumbnails, honors `make_attachments_public`. Doktype: File doctype + upload/list exist; dedup/thumbnails ❌.
+- [x] **P1 Content-hash dedup + image handling — ✅ shipped** — SHA-256 dedup within privacy class (+ attachment scope), 300px `_small` PNG thumbnails with static serving, `make_attachments_public` honoured (Tier 1.5). Remaining: signed private-URL expiry tokens.
 - [x] **P1 `max_attachments` enforcement — ✅ shipped** — File saves count existing attachments against the target DocType limit in `validate_and_coerce`.
 - [ ] **P2 Private-file URL expiry tokens** — Frappe signs private file URLs; doktype gates by owner/link checks only.
 

@@ -29,7 +29,7 @@ stands on. Detail: [DocType matrix](doctype-matrix.md).
 | Role/permlevel permissions, shares, user permissions | ✅ | `src/permissions.rs`, `src/shares.rs`, `src/user_permissions.rs` |
 | Naming series + counters | ✅ | `src/naming.rs` (see Tier 1 for modes) |
 | Child tables + Singles storage | ✅ | parent/child rows, `tabSingles` |
-| Files: upload + public/private serving | ✅ | `src/controllers/files.rs` (dedup/thumbnails are Tier 3) |
+| Files: upload + public/private serving | ✅ | `src/controllers/files.rs` incl. Tier-3 dedup/thumbnails below |
 | Comments, tags, assignments, timeline | ✅ | `src/comments.rs`, Desk Activity tab |
 | Global search + saved filters | ✅ | `src/search.rs`, `List Filter` doctype |
 | Scheduler (cron) + persistent `RQ Job` queue | ✅ | `src/scheduler.rs`, workers |
@@ -147,8 +147,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Report Builder (visual) | ❌ | Query Reports only |
 | Script Reports / Custom Reports | ❌ | only Query Report type implemented |
 | Report permission gating | ✅ | `report` bit enforced (Tier 1) |
-| File content-hash dedup | ❌ | upload/list exist; no dedup |
-| Image thumbnails | ❌ | no thumbnail generation |
+| File content-hash dedup | ✅ | SHA-256 content hash (Frappe uses MD5); same hash+privacy (+attachment) reuses the stored blob in upload and generated-file paths |
+| Image thumbnails | ✅ | 300px PNG `_small` renditions on image upload (image crate), served statically (public) or authenticated (private); `thumbnail_url` on File |
 | Private-file URL expiry tokens | ❌ | owner/link checks only |
 | `frappe.db.*` script APIs (get_value/set_value/sql…) | ❌ | sync QuickJS vs async Turso bridge is the blocker |
 | `get_all` script semantics | ❌ | waits on the script bridge (internal list paths exist) |
