@@ -249,8 +249,8 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 { "label": "DocTypes", "link_to": "DocType", "type": "DocType" },
                 { "label": "Reports", "link_to": "Reports", "type": "Page" }
             ],
-            "charts": [],
-            "cards": []
+            "charts": [{ "chart_name": "ToDo by Status" }],
+            "cards": [{ "card_name": "Open ToDos" }]
         })
         .to_string();
         let _ = conn
@@ -261,6 +261,33 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                     SqlValue::String(Some(content)),
                     SqlValue::String(Some(now.clone())),
                     SqlValue::String(Some(now.clone())),
+                ],
+            ))
+            .await;
+    }
+    // Demo Number Card + Dashboard Chart referenced by the Home workspace.
+    if merged.iter().any(|d| d.name == "Number Card") {
+        let now2 = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabNumber Card\" (\"name\", \"label\", \"document_type\", \"function\", \"filters_json\", \"is_public\", \"type\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('Open ToDos', 'Open ToDos', 'ToDo', 'Count', '[[\"status\", \"=\", \"Open\"]]', 1, 'Document Type', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now2.clone())),
+                    SqlValue::String(Some(now2.clone())),
+                ],
+            ))
+            .await;
+    }
+    if merged.iter().any(|d| d.name == "Dashboard Chart") {
+        let now2 = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabDashboard Chart\" (\"name\", \"chart_name\", \"chart_type\", \"type\", \"document_type\", \"based_on\", \"group_by_type\", \"number_of_groups\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('ToDo by Status', 'ToDo by Status', 'Group By', 'Bar', 'ToDo', 'status', 'Count', 10, 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now2.clone())),
+                    SqlValue::String(Some(now2.clone())),
                 ],
             ))
             .await;

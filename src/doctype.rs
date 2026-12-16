@@ -2118,6 +2118,67 @@ pub fn seed_doctypes() -> Vec<DocType> {
     workspace_shortcut.permissions = vec![read_perm("System Manager")];
 
 
+
+    let mut number_card = DocType::new("Number Card", "Core");
+    number_card.fields = vec![
+        field("label", "Data", "Label"),
+        field("document_type", "Link", "Document Type"),
+        field("function", "Select", "Function"),
+        field("aggregate_function_based_on", "Data", "Aggregate Field"),
+        field("filters_json", "Code", "Filters JSON"),
+        field("color", "Data", "Color"),
+        field("is_public", "Check", "Is Public"),
+        field("show_percentage_stats", "Check", "Show Percentage Stats"),
+        field("type", "Select", "Type"),
+        field("report_name", "Link", "Report"),
+        field("module", "Link", "Module"),
+    ];
+    number_card.fields[0].reqd = true;
+    number_card.fields[0].in_list_view = true;
+    number_card.fields[1].options = "DocType".into();
+    number_card.fields[1].reqd = true;
+    number_card.fields[2].options = "Count\nSum\nAverage\nMinimum\nMaximum".into();
+    number_card.fields[2].default = Some(json!("Count"));
+    number_card.fields[6].default = Some(json!(1));
+    number_card.fields[7].options = "Module Def".into();
+    number_card.fields[8].options = "Document Type\nReport\nCustom".into();
+    number_card.fields[8].default = Some(json!("Document Type"));
+    number_card.fields[9].options = "Report".into();
+    number_card.fields[10].options = "Module Def".into();
+    number_card.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut dashboard_chart = DocType::new("Dashboard Chart", "Core");
+    dashboard_chart.autoname = "field:chart_name".into();
+    dashboard_chart.fields = vec![
+        field("chart_name", "Data", "Chart Name"),
+        field("chart_type", "Select", "Chart Type"),
+        field("type", "Select", "Type"),
+        field("document_type", "Link", "Document Type"),
+        field("based_on", "Data", "Based On (Group Field)"),
+        field("value_based_on", "Data", "Value Field"),
+        field("group_by_type", "Select", "Group By Type"),
+        field("number_of_groups", "Int", "Number Of Groups"),
+        field("filters_json", "Code", "Filters JSON"),
+        field("color", "Data", "Color"),
+        field("timeseries", "Check", "Timeseries"),
+        field("time_interval", "Data", "Time Interval"),
+        field("timespan", "Data", "Timespan"),
+    ];
+    dashboard_chart.fields[0].reqd = true;
+    dashboard_chart.fields[0].unique = true;
+    dashboard_chart.fields[0].in_list_view = true;
+    dashboard_chart.fields[1].options = "Count\nSum\nAverage\nGroup By\nCustom\nReport".into();
+    dashboard_chart.fields[1].default = Some(json!("Group By"));
+    dashboard_chart.fields[2].options = "Line\nBar\nPercentage\nPie\nDonut".into();
+    dashboard_chart.fields[2].default = Some(json!("Bar"));
+    dashboard_chart.fields[3].options = "DocType".into();
+    dashboard_chart.fields[3].reqd = true;
+    dashboard_chart.fields[6].options = "Count\nSum\nAverage".into();
+    dashboard_chart.fields[6].default = Some(json!("Count"));
+    dashboard_chart.fields[7].default = Some(json!(10));
+    dashboard_chart.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+
     vec![
         customer,
         item,
@@ -2159,5 +2220,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         view_log,
         workspace,
         workspace_shortcut,
+        number_card,
+        dashboard_chart,
     ]
 }
