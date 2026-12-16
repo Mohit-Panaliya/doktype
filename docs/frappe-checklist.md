@@ -127,7 +127,7 @@ Link widget: `search_link` + images + create-from-link (`can_fill_form`).
 ## I. Files & attachments
 
 - [ ] **P1 Content-hash dedup + image handling** — Frappe File dedups by `content_hash`, generates thumbnails, honors `make_attachments_public`. Doktype: File doctype + upload/list exist; dedup/thumbnails ❌.
-- [ ] **P1 `max_attachments` enforcement** — typed in doktype; verify/enforce in upload path (Frappe checks in `validate_attach`).
+- [x] **P1 `max_attachments` enforcement — ✅ shipped** — File saves count existing attachments against the target DocType limit in `validate_and_coerce`.
 - [ ] **P2 Private-file URL expiry tokens** — Frappe signs private file URLs; doktype gates by owner/link checks only.
 
 ## J. Reports & print
@@ -141,7 +141,7 @@ Link widget: `search_link` + images + create-from-link (`can_fill_form`).
 
 - [ ] **P1 Fixtures export** — Frappe apps declare `fixtures` in `hooks.py` (records synced both ways). Doktype: boot import only (`users.yaml`); bundles carry no records. *Action: bundle `fixtures` section (records by DocType) export+import.*
 - [ ] **P1 Data Import wizard parity** — Frappe template download (from DocFields, `in_import_template`), mapping, Insert/Update/Upsert modes, per-row error log DocType. Doktype `import_file` is a leaner single-shot path.
-- [ ] **P2 Column rename/drop migrations** — Frappe tracks `oldfieldname`/`oldfieldtype` and applies renames in sync. Doktype online migration adds/alters types; rename/drop missing (compat matrix).
+- [ ] **P2 Column rename/drop migrations** — rename ✅ shipped (`oldfieldname` executes at table sync, data preserved); column drop still not executed (orphan columns retained).
 - [ ] **P2 Patches** — Frappe `patches.txt` one-shot data patches tracked in `tabPatch Log`. Doktype: no patch runner (bundle scripts are the closest equivalent). *Action only if app ecosystem needs it.*
 
 ## L. Customization & app hooks (ecosystem interface)

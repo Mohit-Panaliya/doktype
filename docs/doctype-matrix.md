@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 18 ✅ · 42 🟡** · **DocField properties 27 ✅ · 29 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 25 ✅ · 36 🟡** · **DocField properties 29 ✅ · 27 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -41,8 +41,8 @@ the last row.
 | `quick_entry` | 🟡 | Typed; quick-entry dialog behavior partial |
 | `track_changes` | ✅ | `tabVersion` history + Desk tab |
 | `track_seen` | 🟡 | Typed; seen-tracking not meaningfully enforced |
-| `track_views` | 🟡 | Typed; view counting not enforced |
-| `custom` | 🟡 | Typed flag only (custom vs standard distinction) |
+| `track_views` | ✅ | Typed + executed: seeded `View Log` doctype; engine records a row on HTTP document loads |
+| `custom` | ✅ | Typed flag with semantics: UI/API-created DocTypes are `custom=1`; standard (seeded) DocTypes cannot be deleted via the API; legacy non-seed DocTypes are marked custom on load |
 | `beta`, `deprecated` | 🟡 | Extra-preserved only |
 | `fields` (Table → DocField) | ✅ | Runtime registry; field table below |
 | `autoname` | ✅ | `hash`/`field:`/`format:`/`naming_series:`/`autoincrement` (counter)/`UUID` (v7 + validation) enforced; `prompt` without a name errors with Frappe's message (Desk prompt dialog shipped) |
@@ -51,17 +51,18 @@ the last row.
 | `description` | 🟡 | Extra-preserved (Desk builder can set it; not a typed field) |
 | `image_field` | 🟡 | Typed; limited Desk rendering use |
 | `timeline_field` | 🟡 | Extra-preserved |
-| `max_attachments` | 🟡 | Typed; attachment-count enforcement is not verified in the engine |
+| `max_attachments` | ✅ | Typed + enforced: File saves count existing attachments against the target DocType limit (Frappe `validate_attach` message) |
 | `hide_toolbar` | 🟡 | Extra-preserved |
-| `allow_copy` | 🟡 | Typed; duplicate-document exists, flag gating is partial |
+| `allow_copy` | ✅ | Typed; Desk Duplicate button gated on the flag (Frappe checks client-side; server create stays open, parity). Seeds ToDo/Customer/Item opt in |
 | `allow_rename` | ✅ | Rename endpoint respects it (default allow) |
-| `allow_import` | 🟡 | Typed; CSV import exists, per-DocType gate is partial |
+| `allow_import` | ✅ | Typed + enforced: `import_file` rejects when off with Frappe's message (no System Manager exemption, mirroring `validate_doctype`) |
 | `allow_events_in_timeline` | 🟡 | Typed; timeline filtering not enforced |
 | `allow_auto_repeat` | 🟡 | Typed only — no recurrence engine (see exact matrix) |
 | `title_field` | ✅ | Link display + list titles |
 | `search_fields` | ✅ | Feeds global search |
 | `default_print_format` | ✅ | Default for the PDF path |
 | `sort_field` / `sort_order` | ✅ | Validated (`asc`/`desc`); default list ordering |
+| `field_order` | ✅ | Applied at meta load/save: fields reordered per list, unlisted fields keep relative order |
 | `document_type` | 🟡 | Extra-preserved (module-section classification) |
 | `icon`, `color` | 🟡 | Extra-preserved |
 | `show_preview_popup` | 🟡 | Extra-preserved |
@@ -74,7 +75,7 @@ the last row.
 | `allow_guest_to_view` | 🟡 | Typed; no guest/portal surface to apply it to |
 | `engine` (InnoDB/MyISAM) | 🟡 | Extra-preserved, ignored (Turso/SQLite storage) |
 | `is_tree` | ✅ | Typed + executed: `lft`/`rgt` columns auto-added; bounds recomputed transactionally on create/update (parent moves)/delete (full DFS rebuild, contiguous 1..2n); parent field from `nsmt_parent_field` or self-Link; bounds exposed on document reads |
-| `nsm_parent_field` | 🟡 | Extra-preserved |
+| `nsmt_parent_field` | ✅ | Extra-read and executed: nested-set parent resolution prefers this field over self-Link heuristics |
 | `documentation` | 🟡 | Extra-preserved |
 | `actions` (Table → DocType Action) | ✅ | Seeded istable doctype; rows parsed from DocType JSON and executed as Desk form buttons (`Server Action` xcall with `{doc}` + local sync, `Route` navigation) |
 | `links` (Table → DocType Link) | ✅ | Seeded istable doctype; Desk form Connections panel shows per-link counts (reverse Link fields or child-table rows), click navigates to the target list |
@@ -114,7 +115,7 @@ the last row.
 | `bold` | 🟡 | Typed; Desk form styling only |
 | `translatable` | 🟡 | Extra-preserved (no translation system) |
 | `collapsible` | 🟡 | Typed; section-collapse rendering in Desk |
-| `collapsible_depends_on` | 🟡 | Extra-preserved (JS expression, not evaluated) |
+| `collapsible_depends_on` | ✅ | Extra-preserved + Desk-evaluated: collapsible section starts collapsed while the expression is false |
 | `options` | ✅ | Select enums, Link targets, Table child type |
 | `default` | ✅ | Applied on create |
 | `fetch_from` | ✅ | Applied on save via the source Link field (overwrite unless `fetch_if_empty`); `validate_link_and_fetch` API shipped |
@@ -128,17 +129,17 @@ the last row.
 | `set_only_once` | ✅ | Change rejected after first set |
 | `allow_bulk_edit` (field-level) | 🟡 | Extra-preserved (`bulk_update` itself exists) |
 | `permlevel` | ✅ | Field-level permissions enforced (masking/write rules) |
-| `ignore_user_permissions` | 🟡 | Typed; user-permission filtering interaction is partial |
+| `ignore_user_permissions` | ✅ | Typed + enforced: field is exempt from user-permission restriction groups in list filtering and write checks |
 | `allow_on_submit` | ✅ | Enforced by docstatus lifecycle |
 | `report_hide` | 🟡 | Extra-preserved |
 | `remember_last_selected_value` | 🟡 | Extra-preserved |
 | `ignore_xss_filter` | 🟡 | Typed; HTML sanitization on save is limited either way |
 | `in_filter` | 🟡 | Extra-preserved |
 | `no_copy` | ✅ | Skipped on duplicate |
-| `print_hide`, `print_hide_if_no_value`, `print_width`, `width` | 🟡 | Extra-preserved; Typst templates control print layout instead |
+| `print_hide`, `print_hide_if_no_value`, `print_width`, `width` | 🟡 | `print_hide`/`print_hide_if_no_value` enforced in `download_pdf`; `print_width`/`width` remain layout hints (Typst templates control print layout) |
 | `columns` | 🟡 | Typed; form column layout in Desk |
 | `description` | 🟡 | Typed help text (Desk tooltip/help) |
-| `oldfieldname`, `oldfieldtype` | 🟡 | Extra-preserved (column rename/drop is the missing migration piece) |
+| `oldfieldname`, `oldfieldtype` | 🟡 | `oldfieldname` column renames execute at table sync (data preserved, type drift queued for backfill); column drops are still not executed (orphan columns retained) |
 | `alignment`, `hide_days`, `hide_seconds`, `hide_border` | 🟡 | Extra-preserved (Duration/display cosmetics) |
 | `non_negative` | ✅ | Coercion rejects negatives |
 | `max_height` | 🟡 | Extra-preserved |
