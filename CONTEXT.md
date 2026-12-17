@@ -768,6 +768,45 @@ charts, console+tour), each asserting zero console errors. Remaining
 distribution hardening: musl-static Linux build, Docker image, scaffold
 suite in CI, signed binaries (needs maintainer certificates).
 
+
+**Laptop handoff (2026-12-17) — continue on another machine from here.**
+State at handoff: `main` = `ac4dc57` pushed to origin, tree clean, CI
+green (lint/test/variants). Latest slices: docs audit (master
+93→97 ✅ as rows flipped), kanban board-config persistence (user_settings),
+Link create-from-link, Form Tour + System Console, Custom Report builder
+dialog, graph/chart reports, stripped thin-LTO release profile
+(112 MB → 73 MB Linux, vendored-desk off), Link widget images, and the
+browser e2e suite consolidated into `scripts/ui/` (11/11 pass).
+Counts: master **97 ✅ / 10 🟡 / 25 ❌ of 132**, compat **79/23/10 of
+112**, DocType props 31/30, DocField props 34/22, DocPerm 17/1.
+
+Setup on the new machine:
+`git clone https://github.com/Mohit-Panaliya/doktype.git && cd doktype`,
+set up own GitHub auth (SSH key or `gh auth login` — do not reuse any
+token shared in chat; rotate/revoke the pasted PAT and Brevo keys).
+Builds: `cargo build` (debug, `vendored-desk` feature on by default);
+shipped binary = `cargo build --release --locked --no-default-features
+--features full` (~73 MB, vendored Desk excluded, `/desk` redirects to
+`/admin`).
+Browser harness (one-time): `mkdir -p /tmp/opencode/uitest && cd
+/tmp/opencode/uitest && npm init -y && npm i playwright-core`; Chromium
+from `~/.cache/ms-playwright` (`npx playwright install chromium` if
+absent); headless-shell system libs per `scripts/ui/run-all.sh` header.
+Verification gates in order: `cargo fmt --check` + `cargo clippy
+--all-targets -- -D warnings` → `cargo test --lib` (23) → `scripts/smoke.sh`
+→ `scripts/customreport.sh` (21) → parity (server on :8455 +
+`python3 scripts/parity.py`, 296 checks, 60 s client timeout for slow
+debug DocType creates) → full `cargo test` (23+25, ~9 min, `#[serial]`
+over shared test DB) → `bash scripts/ui/run-all.sh` (11 smokes).
+Known local-only quirks: debug parity needs the 60 s timeout (already in
+parity.py); `/tmp` wipes lose playwright-core/chromelibs (recreate per
+runner header — the smokes themselves are now durable under `scripts/ui/`).
+Next steps in order: distribution hardening (musl-static Linux build via
+zig-cc locally / apt musl-tools in CI, Docker image, scaffold suite into
+CI, signed binaries — needs maintainer certificates), then Tier 4
+(portal, translations, multi-site, inbound mail-to-Doc). See
+`docs/roadmap.md` "Next up" for the ordered list.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
