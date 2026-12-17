@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Button, Select, TextInput } from '../ui'
+import { Button, Dialog, Select, TextInput } from '../ui'
 import {
   ApiError,
+  callMethod,
   createDoc,
+  getDoc,
   listDocTypes,
   listDocs,
   previewQuery,
@@ -14,6 +16,7 @@ import {
   type ReportRun,
 } from '../api'
 import { ensureLoaded } from '../store'
+import { INPUT_CLASS } from '../components/styles'
 import { isLayoutField, isTableField } from '../utils'
 import { toast } from '../toast'
 import { paths } from '../router'
@@ -185,6 +188,243 @@ async function saveBuiltReport() {
   }
 }
 
+/* ---------------- Custom Report customizer ---------------- */
+
+interface CustLookup {
+  doctype: string
+  field: string
+  fieldtype?: string
+  linkField: string
+  insertAfter: string
+  label: string
+  raw?: Record<string, unknown>
+}
+
+const customizeOpen = ref(false)
+const customizeSaving = ref(false)
+const custReference = ref('')
+const custName = ref('')
+const custIsEdit = ref(false)
+const custBaseRun = ref<ReportRun | null>(null)
+const custSelected = ref<string[]>([])
+const custLookups = ref<CustLookup[]>([])
+const custSavedColumns = ref<Record<string, unknown>[]>([])
+const custFiltersText = ref('{}')
+const custNewLookup = ref<CustLookup>({
+  doctype: '',
+  field: '',
+  linkField: '',
+  insertAfter: '',
+  label: '',
+})
+const custLookupMeta = ref<DocType | null>(null)
+
+const custBaseColumnOptions = computed(() =>
+  (custBaseRun.value?.columns ?? []).map((c) => ({
+    label: c.label || c.fieldname,
+    value: c.fieldname,
+  })),
+)
+
+const custLookupFieldOptions = computed(() =>
+  (custLookupMeta.value?.fields ?? [])
+    .filter((f) => !isLayoutField(f) && !isTableField(f) && f.fieldname !== 'name')
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname })),
+)
+
+const custInsertAfterOptions = computed(() => [
+  { label: 'At end', value: '' },
+  ...custBaseColumnOptions.value,
+])
+
+watch(
+  () => custNewLookup.value.doctype,
+  async (name) => {
+    custNewLookup.value.field = ''
+    custLookupMeta.value = name ? await ensureLoaded(name).catch(() => null) : null
+  },
+)
+
+function scrubId(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
+async function openCustomize() {
+  const cur = current.value
+  if (!cur?.name) return
+  const isCustom = String(cur.report_type ?? '').toLowerCase() === 'custom report'
+  custIsEdit.value = isCustom
+  let reference = String(cur.name)
+  let savedColumns: Record<string, unknown>[] = []
+  let savedFilters: unknown = {}
+  if (isCustom) {
+    const full = await getDoc('Report', String(cur.name)).catch(() => null)
+    reference = String(full?.reference_report || cur.reference_report || cur.name)
+    try {
+      const parsed = JSON.parse(String(full?.json || '{}')) as Record<string, unknown>
+      savedColumns = Array.isArray(parsed.columns)
+        ? (parsed.columns as Record<string, unknown>[])
+        : []
+      savedFilters = parsed.filters ?? {}
+    } catch {
+      savedColumns = []
+      savedFilters = {}
+    }
+  }
+  if (!allDocTypes.value.length) {
+    allDocTypes.value = await listDocTypes().catch(() => [])
+  }
+  custReference.value = reference
+  custName.value = isCustom ? String(cur.report_name || cur.name) : `${reference} Custom`
+  custSavedColumns.value = savedColumns
+  try {
+    custBaseRun.value =
+      selected.value === reference && run.value ? run.value : await runReport(reference)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not run the reference report')
+    return
+  }
+  const baseNames = (custBaseRun.value?.columns ?? []).map((c) => c.fieldname)
+  const selection = savedColumns
+    .filter(
+      (c) =>
+        typeof c?.fieldname === 'string' &&
+        !c.doctype &&
+        baseNames.includes(String(c.fieldname)),
+    )
+    .map((c) => String(c.fieldname))
+  custSelected.value = selection.length ? selection : [...baseNames]
+  custLookups.value = savedColumns
+    .filter((c) => c?.doctype && c?.link_field)
+    .map((c) => {
+      const linkField =
+        typeof c.link_field === 'string'
+          ? c.link_field
+          : String((c.link_field as Record<string, unknown>)?.fieldname ?? '')
+      return {
+        doctype: String(c.doctype),
+        field: String(c.fieldname).split('-')[0],
+        linkField,
+        insertAfter: '',
+        label: String(c.label ?? c.fieldname),
+        raw: c,
+      }
+    })
+  custFiltersText.value = JSON.stringify(
+    savedFilters && typeof savedFilters === 'object' ? savedFilters : {},
+    null,
+    2,
+  )
+  custNewLookup.value = { doctype: '', field: '', linkField: '', insertAfter: '', label: '' }
+  customizeOpen.value = true
+}
+
+function addLookup() {
+  const lk = custNewLookup.value
+  if (!lk.doctype || !lk.field || !lk.linkField) {
+    toast.error('Pick a target DocType, field and link field')
+    return
+  }
+  const metaField = custLookupMeta.value?.fields?.find((f) => f.fieldname === lk.field)
+  custLookups.value = [
+    ...custLookups.value,
+    {
+      ...lk,
+      fieldtype: metaField?.fieldtype ?? 'Data',
+      label: lk.label || metaField?.label || lk.field,
+    },
+  ]
+  custNewLookup.value = { doctype: '', field: '', linkField: '', insertAfter: '', label: '' }
+}
+
+async function saveCustomize() {
+  if (customizeSaving.value) return
+  const name = custName.value.trim()
+  if (!name) {
+    toast.error('Enter a report name')
+    return
+  }
+  let filters: unknown = {}
+  try {
+    filters = custFiltersText.value.trim() ? JSON.parse(custFiltersText.value) : {}
+  } catch {
+    toast.error('Filters must be valid JSON')
+    return
+  }
+  if (!filters || typeof filters !== 'object' || Array.isArray(filters)) {
+    toast.error('Filters must be a JSON object')
+    return
+  }
+  const baseCols = custBaseRun.value?.columns ?? []
+  const savedByFieldname = new Map<string, Record<string, unknown>>(
+    custSavedColumns.value.map((c) => [String(c.fieldname ?? ''), c]),
+  )
+  const columns: Record<string, unknown>[] = []
+  const finalNames: string[] = []
+  for (const col of baseCols) {
+    if (!custSelected.value.includes(col.fieldname)) continue
+    columns.push(
+      savedByFieldname.get(col.fieldname) ?? {
+        fieldname: col.fieldname,
+        label: col.label || col.fieldname,
+        fieldtype: col.fieldtype || 'Data',
+      },
+    )
+    finalNames.push(col.fieldname)
+  }
+  for (const lk of custLookups.value) {
+    const entry: Record<string, unknown> = lk.raw ?? {}
+    const fieldname = lk.raw
+      ? String(lk.raw.fieldname)
+      : finalNames.includes(lk.field) || baseCols.some((c) => c.fieldname === lk.field)
+        ? `${lk.field}-${scrubId(lk.doctype)}`
+        : lk.field
+    if (!lk.raw) {
+      entry.fieldname = fieldname
+      entry.label = lk.label || lk.field
+      entry.fieldtype = lk.fieldtype || 'Data'
+      entry.link_field = { fieldname: lk.linkField }
+      entry.doctype = lk.doctype
+      entry.width = 100
+    }
+    let insertAt: number
+    if (lk.raw) {
+      const after = Number(lk.raw.insert_after_index ?? finalNames.length - 1)
+      insertAt = Number.isFinite(after)
+        ? Math.min(Math.max(Math.trunc(after) + 1, 0), finalNames.length)
+        : finalNames.length
+    } else if (lk.insertAfter && finalNames.includes(lk.insertAfter)) {
+      insertAt = finalNames.indexOf(lk.insertAfter) + 1
+    } else {
+      insertAt = finalNames.length
+    }
+    if (!lk.raw) entry.insert_after_index = insertAt - 1
+    columns.splice(insertAt, 0, entry)
+    finalNames.splice(insertAt, 0, fieldname)
+  }
+  customizeSaving.value = true
+  try {
+    const result = await callMethod('frappe.desk.query_report.save_report', {
+      reference_report: custReference.value,
+      report_name: name,
+      columns,
+      filters,
+    })
+    const savedName = typeof result === 'string' && result ? result : name
+    toast.success(`Custom Report ${savedName} saved`)
+    customizeOpen.value = false
+    await loadReports()
+    await runSelected(savedName)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not save customization')
+  } finally {
+    customizeSaving.value = false
+  }
+}
+
 onMounted(loadReports)
 </script>
 
@@ -196,6 +436,16 @@ onMounted(loadReports)
       <span v-if="run" class="text-sm text-ink-gray-4">{{ run.result.length }} rows</span>
       <div class="ml-auto flex items-center gap-2">
         <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-play" label="Run" :loading="running" @click="runSelected(selected)" />
+        <Button
+          v-if="current"
+          theme="gray"
+          variant="subtle"
+          size="sm"
+          icon-left="lucide-sliders-horizontal"
+          :label="String(current.report_type ?? '').toLowerCase() === 'custom report' ? 'Edit Customization' : 'Customize'"
+          :disabled="running"
+          @click="openCustomize"
+        />
         <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="New Report" @click="openBuilder" />
       </div>
     </header>
@@ -346,4 +596,85 @@ onMounted(loadReports)
       </section>
     </div>
   </div>
+
+  <Dialog
+    :open="customizeOpen"
+    :title="custIsEdit ? `Edit ${custName}` : `Customize ${custReference}`"
+    size="xl"
+    @update:open="(v: boolean) => (customizeOpen = v)"
+  >
+    <div class="space-y-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Reference Report</label>
+          <TextInput :model-value="custReference" size="sm" variant="outline" disabled />
+        </div>
+        <div>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Custom Report Name *</label>
+          <TextInput v-model="custName" size="sm" variant="outline" placeholder="Report name" />
+        </div>
+      </div>
+
+      <div>
+        <p class="mb-1.5 text-xs font-medium text-ink-gray-6">Columns</p>
+        <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+          <label
+            v-for="c in custBaseRun?.columns ?? []"
+            :key="c.fieldname"
+            class="flex cursor-pointer items-center gap-1.5 text-sm text-ink-gray-8"
+          >
+            <input
+              type="checkbox"
+              class="size-3.5 cursor-pointer rounded-3 accent-[#171717]"
+              :checked="custSelected.includes(c.fieldname)"
+              @change="(ev: Event) => { const on = (ev.target as HTMLInputElement).checked; custSelected = on ? [...custSelected, c.fieldname] : custSelected.filter((x) => x !== c.fieldname) }"
+            />
+            {{ c.label || c.fieldname }}
+          </label>
+        </div>
+        <p class="mt-1 text-[11px] text-ink-gray-4">Unchecked columns are hidden in the custom report.</p>
+      </div>
+
+      <div>
+        <p class="mb-1.5 text-xs font-medium text-ink-gray-6">Lookup Columns</p>
+        <div v-for="(lk, li) in custLookups" :key="li" class="mb-1 flex flex-wrap items-center gap-2 text-sm text-ink-gray-8">
+          <span class="rounded-4 bg-surface-gray-2 px-2 py-0.5 text-xs">{{ lk.label }}</span>
+          <span class="text-xs text-ink-gray-5">{{ lk.doctype }}.{{ lk.field }} via {{ lk.linkField }}</span>
+          <button type="button" class="text-ink-gray-5 hover:text-ink-red-7" title="Remove lookup column" @click="custLookups = custLookups.filter((_, i) => i !== li)">×</button>
+        </div>
+        <p v-if="!custLookups.length" class="mb-1 text-xs text-ink-gray-4">No lookup columns yet.</p>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <div class="min-w-[150px]">
+            <Select v-model="custNewLookup.doctype" size="sm" :options="builderDoctypeOptions" placeholder="Target DocType" />
+          </div>
+          <div class="min-w-[140px]">
+            <Select v-model="custNewLookup.field" size="sm" :options="custLookupFieldOptions" placeholder="Field" />
+          </div>
+          <div class="min-w-[140px]">
+            <Select v-model="custNewLookup.linkField" size="sm" :options="custBaseColumnOptions" placeholder="Via column" />
+          </div>
+          <div class="min-w-[130px]">
+            <Select v-model="custNewLookup.insertAfter" size="sm" :options="custInsertAfterOptions" placeholder="Insert after" />
+          </div>
+          <div class="w-36">
+            <TextInput v-model="custNewLookup.label" size="sm" variant="outline" placeholder="Label (optional)" />
+          </div>
+          <Button theme="gray" variant="outline" size="sm" label="Add lookup" @click="addLookup" />
+        </div>
+      </div>
+
+      <div>
+        <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Default Filters (JSON)</label>
+        <textarea
+          v-model="custFiltersText"
+          :class="[INPUT_CLASS, 'h-20 font-mono text-xs']"
+          spellcheck="false"
+        />
+      </div>
+    </div>
+    <template #actions>
+      <Button variant="subtle" label="Cancel" @click="customizeOpen = false" />
+      <Button label="Save Customization" :loading="customizeSaving" @click="saveCustomize" />
+    </template>
+  </Dialog>
 </template>

@@ -89,6 +89,12 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Custom Report builder dialog** — ReportsPage Customize/Edit
+  Customization opens the visual editor over `save_report`: column
+  show/hide selection, lookup-column adder (target DocType + field via
+  link column, insert-after positioning, clash suffixing), default
+  filters JSON; editing an existing Custom Report reloads its saved
+  transforms.
 - **Form Tour + System Console** — seeded `Form Tour`/`Form Tour Step`
   DocTypes drive a DocForm tour runner (step dialog, field highlight +
   scroll-into-view, optional name step and save-on-complete); the

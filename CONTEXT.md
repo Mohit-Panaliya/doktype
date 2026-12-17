@@ -712,8 +712,20 @@ the sandbox deliberately, no new arbitrary-code surface beyond the
 existing privileged script runtime. Browser-verified: tour highlights
 advance/clear per step, console eval rejects non-admins (403) and runs
 bridge code for admins, method runner executes `get_count`. Master
-matrix now 96/11/25 of 132. Next: Custom Report builder dialog +
-graph/chart reports.
+matrix now 96/11/25 of 132. Next: graph/chart report rendering.
+
+**Custom Report builder dialog shipped (2026-12-17):** ReportsPage
+gains Customize / Edit Customization (when the selected report is a
+Custom Report it loads the full doc's `json` transforms). The dialog
+edits the saved selection (unchecked base columns hidden), manages
+lookup columns (target DocType select → field select from real meta →
+via-column select → insert-after select, clash-suffixed fieldnames
+matching the server's expectations), and the default-filters JSON, then
+saves through `frappe.desk.query_report.save_report` and auto-selects +
+runs the result. Existing saved entries are reused verbatim on re-save
+(preserving `insert_after_index` and column meta). Browser-verified:
+hide Status, add User.full_name via owner, save — custom run shows the
+stamped lookup column and no Status header. Next: graph/chart reports.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
