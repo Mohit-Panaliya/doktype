@@ -1,5 +1,5 @@
 ---
 source: tests/requests/auth.rs
-expression: magic_link_response.text()
+expression: scrub_csrf(&magic_link_response.text())
 ---
-"{\"token\":\"TOKEN\",\"pid\":\"PID\",\"name\":\"user1\",\"is_verified\":false}"
+"{\"is_verified\":false,\"name\":\"user1\",\"pid\":\"PID\",\"token\":\"TOKEN\"}"

@@ -17,6 +17,20 @@ macro_rules! configure_insta {
     };
 }
 
+/// Login responses carry a per-login random `csrf_token`; strip it before
+/// snapshotting or the auth snapshots can never match between runs.
+/// (Insta filters can't do this reliably: the snapshot text is
+/// debug-escaped, so quote-based patterns miss.)
+fn scrub_csrf(text: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(serde_json::Value::Object(mut map)) => {
+            map.remove("csrf_token");
+            serde_json::Value::Object(map).to_string()
+        }
+        _ => text.to_string(),
+    }
+}
+
 #[tokio::test]
 #[serial]
 async fn can_register() {
@@ -124,7 +138,7 @@ async fn can_login_with_verify(#[case] test_name: &str, #[case] password: &str) 
         with_settings!({
             filters => cleanup_user_model()
         }, {
-            assert_debug_snapshot!(test_name, (response.status_code(), response.text()));
+            assert_debug_snapshot!(test_name, (response.status_code(), scrub_csrf(&response.text())));
         });
     })
     .await;
@@ -136,7 +150,6 @@ async fn login_with_un_existing_email() {
     configure_insta!();
 
     request::<App, _, _>(|request, _ctx| async move {
-
         let login_response = request
             .post("/api/auth/login")
             .json(&serde_json::json!({
@@ -145,8 +158,19 @@ async fn login_with_un_existing_email() {
             }))
             .await;
 
-        assert_eq!(login_response.status_code(), 401, "Login request should return 401");
-        login_response.assert_json(&serde_json::json!({"error": "unauthorized", "description": "You do not have permission to access this resource"}));
+        assert_eq!(
+            login_response.status_code(),
+            401,
+            "Login request should return 401"
+        );
+        // Doktype returns the full Frappe error envelope (superset of the
+        // scaffold's {error, description} pair) — assert the subset.
+        let body: serde_json::Value = serde_json::from_str(&login_response.text()).unwrap();
+        assert_eq!(body["error"], "unauthorized");
+        assert_eq!(
+            body["description"],
+            "You do not have permission to access this resource"
+        );
     })
     .await;
 }
@@ -195,7 +219,7 @@ async fn can_login_without_verify() {
         with_settings!({
             filters => cleanup_user_model()
         }, {
-            assert_debug_snapshot!(login_response.text());
+            assert_debug_snapshot!(scrub_csrf(&login_response.text()));
         });
     })
     .await;
@@ -315,7 +339,7 @@ async fn can_get_current_user() {
         with_settings!({
             filters => cleanup_user_model()
         }, {
-            assert_debug_snapshot!((response.status_code(), response.text()));
+            assert_debug_snapshot!((response.status_code(), scrub_csrf(&response.text())));
         });
     })
     .await;
@@ -371,7 +395,7 @@ async fn can_auth_with_magic_link() {
         with_settings!({
             filters => cleanup_user_model()
         }, {
-            assert_debug_snapshot!(magic_link_response.text());
+            assert_debug_snapshot!(scrub_csrf(&magic_link_response.text()));
         });
     })
     .await;

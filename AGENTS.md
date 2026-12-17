@@ -50,9 +50,10 @@ Verification gates (run before calling anything done): `scripts/smoke.sh`
 (throwaway DB, 20 checks), `scripts/parity.py` (296 checks, needs a server on
 `:8455`), `scripts/variants.sh` (lite/full/web editions, Desk loads in each),
 `scripts/sizes.sh`, plus a browser pass over `/admin` (login, list, form save,
-dialog, select, toasts). Known pre-existing failure: the scaffold `cargo test`
-suite seeds a shared `doktype_test.sqlite` (`UNIQUE users.id`) and has stale auth
-insta snapshots — see ROADMAP "Where we are".
+dialog, select, toasts). The scaffold `cargo test` suite is green (23 lib +
+25 integration, `#[serial]` over the shared `doktype_test.sqlite`; slow —
+~9 min — but deterministic: boot admin seeding is skipped in the test
+environment and login snapshots strip the per-login `csrf_token`).
 
 ## Where things live
 

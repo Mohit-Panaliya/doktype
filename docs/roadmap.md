@@ -38,10 +38,11 @@ landed; current next steps are CONTEXT.md §7.
 - **Uncommitted at handoff**: all of #58 (web source, rebuilt `web/dist`,
   `README.md`, `docs/frappe-compat.md`, `docs/roadmap.md`, `src/controllers/doctype.rs`,
   `src/desk.rs`). Last commit: `816e463`.
-- **Known pre-existing failure**: `cargo test` scaffold suite — `UNIQUE
-  constraint failed: users.id` when seeding on the shared `doktype_test.sqlite`,
-  and stale auth insta snapshots missing `csrf_token`. Not caused by the Desk
-  work; fix includes per-test DB isolation + snapshot refresh.
+- **Scaffold `cargo test` suite**: fixed (Dec 2026) — boot admin seeding is
+  skipped in the test environment (fixtures own `users.id` 1–2), the 401
+  assertion accepts doktype's full Frappe error envelope, and login-response
+  snapshots strip the per-login `csrf_token` before snapshotting.
+  `cargo test` is green: 23 lib + 25 integration (`#[serial]`, ~9 min).
 - **Verification baseline (green)**: smoke 20/20, parity 296/296, variants
   lite 14/14 · full 14/14 · web 4/4, sizes dist 1461 KB / doktype-web 271 KB.
 
@@ -49,10 +50,9 @@ landed; current next steps are CONTEXT.md §7.
 
 1. **Commit #58** once approved — working tree holds the whole Reka UI switch,
    the three server/UI fixes and the rebuilt `web/dist`.
-2. **Fix the scaffold `cargo test` suite** — give each test its own DB
-   (seed isolation), then refresh the auth insta snapshots to include
-   `csrf_token`; keep `scripts/smoke.sh` + `scripts/parity.py` as the
-   authoritative green gates meanwhile.
+2. ~~Fix the scaffold `cargo test` suite~~ **done** — 23 lib + 25
+   integration tests green in parallel invocations (serial internally);
+   snapshots refreshed, `csrf_token` scrubbed pre-snapshot (see above).
 3. **Desk UI gaps** — Users page and a single-DocType detail page (the only
    two Desk surfaces still flagged in [frappe-compat.md](frappe-compat.md)),
    built with the same `web/src/ui` Reka kit.

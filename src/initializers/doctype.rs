@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use loco_rs::{
     app::{AppContext, Initializer},
+    environment::Environment,
     Error, Result,
 };
 use sea_orm::{ConnectionTrait, DbBackend, IntoActiveModel, Statement, Value as SqlValue};
@@ -51,7 +52,12 @@ impl Initializer for DocTypeInitializer {
         // Load user JavaScript hooks/methods into the sandbox index.
         crate::scripts::reload(ctx).await?;
 
-        ensure_admin(ctx).await?;
+        // Scaffold seed fixtures own users.id 1..2 in tests; a boot-seeded
+        // admin would collide (UNIQUE constraint). Prod/dev keep the
+        // first-boot administrator.
+        if ctx.environment != Environment::Test {
+            ensure_admin(ctx).await?;
+        }
         crate::users_sync::ensure_roles(ctx).await?;
         crate::users_sync::mirror_all(ctx).await?;
         crate::scheduler::spawn(ctx.clone());

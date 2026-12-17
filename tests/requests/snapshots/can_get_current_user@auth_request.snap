@@ -1,8 +1,8 @@
 ---
 source: tests/requests/auth.rs
-expression: "(response.status_code(), response.text())"
+expression: "(response.status_code(), scrub_csrf(&response.text()))"
 ---
 (
     200,
-    "{\"pid\":\"PID\",\"name\":\"loco\",\"email\":\"test@loco.com\"}",
+    "{\"edition\":\"full\",\"email\":\"test@loco.com\",\"features\":{\"dev\":true,\"pdf\":true,\"realtime\":true,\"scripts\":true},\"name\":\"loco\",\"pid\":\"PID\",\"roles\":[]}",
 )

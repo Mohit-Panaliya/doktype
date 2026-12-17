@@ -46,11 +46,13 @@ Verified gates at this commit (all green):
   dropdown, dialog (overlay + footer buttons), Select round-trip, Checkbox,
   toasts, comments, versions — zero console errors
 
-Known red (pre-existing, NOT from the Desk work): the scaffold `cargo test`
-suite. Two causes: (a) tests share `doktype_test.sqlite` and seeding trips
-`UNIQUE constraint failed: users.id`; (b) auth insta snapshots predate
-`csrf_token` in login responses. `*.snap.new` files were deleted; snapshots
-were not rewritten. Fix = per-test DB isolation + deliberate snapshot refresh.
+Resolved (Dec 2026): the scaffold `cargo test` suite is green (23 lib +
+25 integration). Causes were (a) the boot-seeded admin colliding with seed
+fixtures on `users.id` — admin seeding is now skipped in the test
+environment; (b) stale auth snapshots + per-login `csrf_token` volatility —
+snapshots refreshed and login responses scrub `csrf_token` pre-snapshot;
+(c) one scaffold assertion expecting a bare `{error, description}` body —
+now subset-checked against doktype's full Frappe error envelope.
 
 ## 3. What the last session did (session log)
 
@@ -195,8 +197,9 @@ Variant binaries are produced by `cargo xtask build-lite` / `build-web`
 
 ## 8. Next steps (ordered, mirrors ROADMAP "Next up")
 
-1. Fix scaffold `cargo test` (DB isolation + snapshot refresh) so the unit
-   suite is green alongside the shell harnesses.
+1. ~~Fix scaffold `cargo test`~~ **done** — 23 lib + 25 integration green
+   alongside the shell harnesses (CI runs lib + harnesses; the scaffold
+   suite is slow and runs locally).
 2. Desk gaps: Users page, single-DocType detail page (only two surfaces still
    flagged in [frappe-compat.md](frappe-compat.md)).
 3. #22 fast build profile **landed**: `.cargo/config.toml` links with

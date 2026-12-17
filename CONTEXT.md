@@ -55,15 +55,15 @@ scheduler + persistent job queue (`RQ Job`), SSE realtime, cache, rate
 limiting, audit logs, and a sandboxed QuickJS runtime for DB-stored
 `Server Script` documents. Python/Redis/MariaDB/socket.io never run.
 
-Known gaps (see [docs/frappe-compat.md](docs/frappe-compat.md)): QuickJS
-`frappe.db.*` script queries are not yet available inside Server Scripts
-(Tier 3 — sync sandbox vs async Turso bridge; query *hooks*
-`permission_query_conditions`/`link_query` shipped in Tier 1), FK/link
-integrity is advisory, the scaffold integration `cargo test` suite is red
-(shared test DB + stale auth snapshots; the 23 library unit tests pass),
-and there is
-**no LICENSE file yet** even though the docs footer
-says MIT.
+Known gaps (see [docs/frappe-compat.md](docs/frappe-compat.md)): Tier 3
+remains open in places (Custom Reports, inbound mail-to-doc, portal,
+translations, multi-site, several KB-backlog Desk views), FK/link integrity
+is advisory, and by-design limits apply (single site per binary,
+single-writer file ownership, manual backups, HTML/Jinja print formats
+preserved-not-executed — Typst is the only print engine). The integration
+`cargo test` suite is green (23 lib + 25 integration; slow, ~9 min —
+`#[serial]` over the shared test DB) and `LICENSE`/`NOTICE` now exist
+(MIT; vendored Desk subsets credited).
 
 ## 2. Naming decision record
 
@@ -532,6 +532,28 @@ length/precision/password ✅ (length enforced, precision rounding,
 AES-GCM at rest via `DOKTYPE_PASSWORD_KEY`), Module Def validation ✅ (seeded records, strict save check, bundle install auto-creates), DocType Actions ✅ (Desk form buttons + connections counts), server conditional-field evaluation ✅ shipped client-side (Frappe server checks `reqd` only — deliberate parity), Singles Desk page ✅. **Tier 1.5 complete.** Engine long-tail batch followed: default sort (sort_field/sort_order), max_attachments, allow_import/allow_copy gates, print_hide, oldfieldname column renames, field_order, track_views (View Log), custom-flag delete gate, ignore_user_permissions exemption, Desk default_view/collapsible wiring. Committed harnesses fixed for module/import/report gates (smoke.sh + parity 296/296 green). Final engine batch: track_seen (_seen stamp/reset), User Cannot Search skip + show_name gate in global search, in_create Desk gate, oldfieldname row closed (Frappe sync retains columns). Parity-audit batch followed (read_only preservation, default_print_format fallback, search_fields honoring, make_attachments_public, Desk bold/filter/bulk gates; matrix stale texts corrected).
 
 Rust Anything (erkamyaman/rust-anything 6.1.0, dev tool only — never a runtime dependency): registered with OpenCode 2026-12-16 (`rust-anything setup --agent opencode`; doctor MCP+skill ok). `obligations` inventory on the Frappe clone: exports 11583, flags 312, env 82, error-paths 1143 (all partial); route detector found only the vendored `flow/harness` FastAPI routes (53) — Frappe's dynamic /api/method dispatch is invisible to it, so our source-read matrix remains authoritative. `app capture` vs doktype: unauthenticated traffic saves cases; authenticated requests are sensitive-skipped by design (metadata trace still recorded); replay of the saved health case diffed only volatile fields (x-request-id, db.path). Keep using it for analyze/obligations cross-checks; parity.py stays the HTTP regression harness. **DocType engine semantics complete** — remaining matrix 🟡s are presentation/routing props and Tier-3/4 systems (portal, email-template derivation, auto-repeat, translations, events-in-timeline). Next is remaining Tier 2 (Workspace/Dashboard/Web Form) — Workspace slice 1 shipped (seeded doctype + boot Home + native /home shortcuts page); slice 2 shipped (Number Card + Dashboard Chart doctypes, boot-seeded Open ToDos card + ToDo by Status chart, /home renders cards + group-by bars); Web Form engine shipped (seeded doctypes, public /api/webform endpoints, /admin/webform page, login_required + apply_document_permissions). **Tier 2 complete; Tier 3 started: Notification rules + Webhooks shipped (event triggers with QuickJS conditions, Email/System channels, Email Template rendering, HMAC-signed fire-and-forget webhook delivery; smoke-verified with a live receiver). Email templates/accounts shipped (Email Template rendering + render_template method, Email Account SMTP resolution at send time, encrypted account passwords, outbox fallback). Print-pipeline decision shipped: Typst-only (Frappe-supported generator; HTML/Jinja formats preserved-not-executed) + Letter Head application in download_pdf. File dedup/thumbnails shipped (SHA-256 dedup in upload + generated-file paths, `_small` PNG thumbnails, static serving). Realtime event types shipped (list_update, targeted notifications, progress/custom publish). Report Builder shipped (visual builder v1 + preview endpoint). frappe.db bridge shipped (native __doktype_bridge: block_in_place + poll-loop nesting, depth-guarded; get_value/set_value/exists/count/get_list/get_all/sql/insert/delete_doc/publish_realtime). Next Tier-3 items: Custom Reports, print-preview embed, KB UI backlog (Files page, gallery/map/inbox views, quick entry). **Knowledge-base pass (2026-12-16): official Frappe docs downloaded (285 pages via llms.txt + frappe_docs source) + rust-anything analyze scoped on Desk JS (66 units); distilled into docs/frappe-kb.md with a Desk capability map. UI improvements shipped from it: list group-by sidebar, tree expand/collapse-all, Ctrl/Cmd+K Awesomebar focus.**
+
+
+**Production-readiness pass (2026-12-16/17):** CI fully green on GitHub
+Actions (lint fmt+clippy `-D warnings`; test lib+smoke+cli+ratelimit+parity+
+bench; variants lite/full/web+memory+sizes) after fixing fmt drift (35
+files), harness drift (bench Module Def seed, variants dev-api 403
+expectation, memory debug-idle budget 96→128 MB; release idle ~57 MB).
+`LICENSE` (MIT) + `NOTICE` (vendored Frappe Desk subsets, frappe/frappe @
+ac52f935, MIT) added; architecture.md GPLv3 note corrected. Release
+workflow now ships per-platform tarballs (binary + `config/` + LICENSE/
+NOTICE/README + `.sha256`); **v0.1.0 published** (linux-x64/macOS-arm64/
+windows-x64, unsigned). Scaffold `cargo test` suite fixed and green
+(23 lib + 25 integration, parallel invocation, `#[serial]` internally,
+~9 min): boot admin seeding skipped under `Environment::Test` (fixture
+ids 1–2), 401 test subset-checks the full Frappe envelope, login-response
+snapshots strip per-login `csrf_token` via `scrub_csrf` pre-snapshot
+(insta regex filters miss debug-escaped quotes). Remaining before a
+hardened 1.0: signed binaries + musl/static sizing, Docker image,
+consolidating ad-hoc `/tmp` smokes into `scripts/`, Tier-3 remainder
+(Custom Reports, KB UI backlog) and Tier-4 items (portal, translations,
+multi-site). Parity counts unchanged: compat 78/24/10 of 112, master
+87/12/28 of 127.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
