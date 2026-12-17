@@ -117,7 +117,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Feature | Status | Evidence / gap |
 | --- | --- | --- |
 | List view (filters, saved filters, bulk edit) | ✅ | `DocListPage` |
-| Kanban view (group-by Select/docstatus, drag-to-move) | ✅ | `?view=kanban` |
+| Kanban view (group-by Select/docstatus, drag-to-move) | ✅ | `?view=kanban`; group-by persisted per user+DocType via `frappe.model.utils.user_settings` (`User Settings` doctype) |
 | Calendar view (month grid, server range filters) | ✅ | `?view=calendar` |
 | Gantt view (start/end bars, month window) | ✅ | `?view=gantt` |
 | Tree view (self-link hierarchy, collapse) | ✅ | `?view=tree` incl. expand/collapse-all |

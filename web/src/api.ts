@@ -390,6 +390,32 @@ export async function callMethod(method: string, args: Record<string, unknown>):
   return res?.message
 }
 
+/// Frappe `frappe.model.utils.user_settings` (per-user, per-DocType JSON
+/// blob): get returns a JSON string on the wire, save returns the object.
+export async function getUserSettings(doctype: string): Promise<Record<string, unknown>> {
+  const res = await callMethod('frappe.model.utils.user_settings.get', { doctype })
+  if (typeof res === 'string') {
+    try {
+      const parsed = JSON.parse(res) as unknown
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+    } catch {
+      return {}
+    }
+  }
+  return res && typeof res === 'object' ? (res as Record<string, unknown>) : {}
+}
+
+export async function saveUserSettings(
+  doctype: string,
+  settings: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const res = await callMethod('frappe.model.utils.user_settings.save', {
+    doctype,
+    user_settings: settings,
+  })
+  return res && typeof res === 'object' ? (res as Record<string, unknown>) : settings
+}
+
 export async function getCount(doctype: string, filters: unknown): Promise<number> {
   const res = await request<{ message?: number }>('/api/method/frappe.client.get_count', {
     method: 'POST',

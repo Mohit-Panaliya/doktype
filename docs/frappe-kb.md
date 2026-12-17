@@ -89,6 +89,9 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Kanban board-config persistence** — the kanban group-by field is
+  saved per user + DocType through `frappe.model.utils.user_settings`
+  (new owner-scoped `User Settings` DocType) and restored on load.
 - **Quick Entry dialog** — list Add opens a dialog (Frappe
   `QuickEntryForm` semantics) when the DocType sets `quick_entry`: fields
   are reqd ∨ allow_in_quick_entry (prompt autoname prepends the name
@@ -108,7 +111,6 @@ Found by comparing the KB/JS inventory against the native Desk:
   private toggle), Open preview (image/PDF embed), Save (blob download),
   Move to folder (incl. new subfolders), Delete (blob purged).
 
-Recorded backlog from the inventory (not yet built): kanban board
-config persistence, form tour, system console page,
+Recorded backlog from the inventory (not yet built): form tour, system console page,
 visual builders (form/workflow/print-format), custom controls API,
 client scripts engine.

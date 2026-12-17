@@ -6,7 +6,7 @@ import { paths } from '../router'
 import PageHeader from '../components/PageHeader.vue'
 import DocFieldInput from '../components/DocFieldInput.vue'
 import StatusPill from '../components/StatusPill.vue'
-import { ApiError, bulkUpdate, createDoc, deleteFilter, exportCsv, fetchFileBlob, getSavedFilters, importCsv, listDocs, saveFilter, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
+import { ApiError, bulkUpdate, createDoc, deleteFilter, exportCsv, fetchFileBlob, getSavedFilters, getUserSettings, importCsv, listDocs, saveFilter, saveUserSettings, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
 import { ensureLoaded, flag } from '../store'
 import { docstatusLabel, formatDateTime, formatNumber, isLayoutField, isTableField, NUMERIC_FIELD_TYPES, toText } from '../utils'
 import { toast } from '../toast'
@@ -46,6 +46,9 @@ const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt' | 'tree' | 'galler
     : 'list',
 )
 const kanbanField = ref('')
+const kanbanSettings = ref<Record<string, unknown>>({})
+const kanbanSettingsLoadedFor = ref('')
+let lastAppliedKanbanSetting: string | null = null
 const dragName = ref<string | null>(null)
 const dragOverCol = ref('')
 const defaultViewApplied = ref(false)
@@ -177,6 +180,18 @@ async function onColumnDrop(colValue: string) {
 watch(viewMode, () => {
   page.value = 0
   void load()
+})
+
+watch(kanbanField, (v) => {
+  if (!v || v === lastAppliedKanbanSetting) {
+    lastAppliedKanbanSetting = null
+    return
+  }
+  const merged = { ...kanbanSettings.value, kanban_group_by: v }
+  kanbanSettings.value = merged
+  void saveUserSettings(doctypeParam.value, merged).catch((e) => {
+    toast.error(e instanceof ApiError ? e.message : 'Could not save kanban settings')
+  })
 })
 
 const groupFieldOptions = computed(() =>
@@ -740,6 +755,24 @@ async function load() {
       return
     }
     void loadSavedFilters()
+    if (kanbanSettingsLoadedFor.value !== name) {
+      kanbanSettingsLoadedFor.value = name
+      try {
+        const saved = await getUserSettings(name)
+        kanbanSettings.value = saved
+        const groupBy = saved.kanban_group_by
+        if (
+          typeof groupBy === 'string' &&
+          groupBy &&
+          kanbanFieldOptions.value.some((o) => o.value === groupBy)
+        ) {
+          lastAppliedKanbanSetting = groupBy
+          kanbanField.value = groupBy
+        }
+      } catch {
+        // settings are a convenience; the computed default still applies
+      }
+    }
     const wide = viewMode.value !== 'list'
     let listFilters = filtersFor(query.value.trim())
     let orderBy = 'modified desc'
@@ -802,6 +835,8 @@ async function load() {
 }
 
 watch(doctypeParam, () => {
+  kanbanSettingsLoadedFor.value = ''
+  kanbanSettings.value = {}
   revokeGalleryUrls()
   docType.value = null
   page.value = 0

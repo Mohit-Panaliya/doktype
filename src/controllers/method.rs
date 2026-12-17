@@ -2130,6 +2130,106 @@ async fn call(
             message(JsonValue::Object(payload))
         }
 
+        // Per-user DocType settings (Frappe frappe.model.utils.user_settings):
+        // one JSON blob per (user, doctype) in the User Settings DocType.
+        // `get` returns the JSON string (Frappe's wire shape; JS parses it),
+        // `save` upserts and returns the stored object.
+        "frappe.model.utils.user_settings.get" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let doctype = args
+                .str("doctype")
+                .ok_or_else(|| missing("doctype"))?
+                .to_string();
+            let rows = document_service::list(
+                db.connection(),
+                &registry,
+                "User Settings",
+                &user,
+                &ListOptions {
+                    limit_start: 0,
+                    limit: 1,
+                    order_by: String::new(),
+                    fields: vec!["settings".to_string()],
+                    filters: json!([
+                        ["user", "=", user.email],
+                        ["reference_doctype", "=", doctype],
+                    ]),
+                },
+            )
+            .await
+            .map_err(engine_error)?
+            .0;
+            let text = rows
+                .first()
+                .and_then(|row| row.get("settings"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or("{}")
+                .to_string();
+            message(json!(text))
+        }
+        "frappe.model.utils.user_settings.save" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let doctype = args
+                .str("doctype")
+                .ok_or_else(|| missing("doctype"))?
+                .to_string();
+            let settings_value = args.json("user_settings").unwrap_or(json!({}));
+            let text = settings_value.to_string();
+            let existing = document_service::list(
+                db.connection(),
+                &registry,
+                "User Settings",
+                &user,
+                &ListOptions {
+                    limit_start: 0,
+                    limit: 1,
+                    order_by: String::new(),
+                    fields: vec!["name".to_string()],
+                    filters: json!([
+                        ["user", "=", user.email],
+                        ["reference_doctype", "=", doctype],
+                    ]),
+                },
+            )
+            .await
+            .map_err(engine_error)?
+            .0
+            .first()
+            .and_then(|row| row.get("name").and_then(JsonValue::as_str).map(str::to_string));
+            match existing {
+                Some(name) => {
+                    document_service::update(
+                        &ctx,
+                        db.connection(),
+                        &registry,
+                        "User Settings",
+                        &name,
+                        Document::from_value(json!({ "settings": text })),
+                        &user,
+                    )
+                    .await
+                    .map_err(engine_error)?;
+                }
+                None => {
+                    document_service::create(
+                        &ctx,
+                        db.connection(),
+                        &registry,
+                        "User Settings",
+                        Document::from_value(json!({
+                            "user": user.email,
+                            "reference_doctype": doctype,
+                            "settings": text,
+                        })),
+                        &user,
+                    )
+                    .await
+                    .map_err(engine_error)?;
+                }
+            }
+            message(settings_value)
+        }
+
         "frappe.desk.query_report.save_report" => {
             // Frappe save_report: create-or-update a Custom Report over a
             // reference report, storing the compact

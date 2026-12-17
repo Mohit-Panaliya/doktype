@@ -585,7 +585,8 @@ Browser-verified with Playwright (headless Chromium): button → dialog →
 blob iframe → clean close, no console errors. `web/dist` rebuilt +
 binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
 backlog — Files page (shipped below), gallery/map/inbox views (shipped
-below), quick entry (shipped below), then kanban board-config persistence.
+below), quick entry (shipped below), kanban board-config persistence
+(shipped below), then Link-field create-from-link.
 
 **Files page shipped (2026-12-17):** `File.folder` field (seed default
 `Home` + Custom Field overlay for upgraded DBs) and an optional sanitized
@@ -664,6 +665,19 @@ controllers depend on it). Release workflow now builds
 excludes it. Verified both configurations at runtime (authed `/desk`
 serves the vendored page only when on; redirect when off), clippy/fmt/
 smoke green. Next: kanban board-config persistence.
+
+**Kanban board-config persistence shipped (2026-12-17):** generic
+per-user settings per Frappe's `frappe.model.utils.user_settings` shape —
+seeded owner-scoped `User Settings` DocType (one JSON blob per
+(user, reference_doctype), List Filter-style permissions) backing
+whitelisted `user_settings.get` (returns the JSON string, Frappe wire
+shape) / `.save` (upsert, returns the object) methods. DocListPage kanban
+restores `kanban_group_by` on load (validated against current options,
+programmatic restore does not re-save) and persists on change (merged
+with the fetched blob). Browser-verified: default Status grouping →
+switch to Stage → persisted via API → restored after reload. Named
+Kanban Boards (column_order/filters per board) remain a later item.
+Next: Link-field create-from-link quick-create.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

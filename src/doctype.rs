@@ -1868,6 +1868,28 @@ pub fn seed_doctypes() -> Vec<DocType> {
     owner_filter_perm.if_owner = true;
     list_filter.permissions = vec![full_perm("System Manager"), owner_filter_perm];
 
+    // Per-user, per-DocType settings blob (Frappe `frappe.model.utils.
+    // user_settings` storage): one row per (user, reference_doctype),
+    // owner-scoped like List Filter.
+    let mut user_settings_doc = DocType::new("User Settings", "Core");
+    user_settings_doc.autoname = "format:US-{#####}".into();
+    user_settings_doc.allow_rename = false;
+    user_settings_doc.fields = vec![
+        field("user", "Link", "User"),
+        field("reference_doctype", "Link", "DocType"),
+        field("settings", "Long Text", "Settings"),
+    ];
+    user_settings_doc.fields[0].options = "User".into();
+    user_settings_doc.fields[0].reqd = true;
+    user_settings_doc.fields[0].in_list_view = true;
+    user_settings_doc.fields[1].options = "DocType".into();
+    user_settings_doc.fields[1].reqd = true;
+    user_settings_doc.fields[1].in_list_view = true;
+    user_settings_doc.fields[2].reqd = true;
+    let mut owner_settings_perm = full_perm("All");
+    owner_settings_perm.if_owner = true;
+    user_settings_doc.permissions = vec![full_perm("System Manager"), owner_settings_perm];
+
     let mut feature_flag = DocType::new("Feature Flag", "Core");
     feature_flag.autoname = "format:FF-{#####}".into();
     feature_flag.allow_rename = false;
@@ -2456,6 +2478,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         report,
         print_format,
         list_filter,
+        user_settings_doc,
         feature_flag,
         document_naming_rule,
         document_naming_rule_condition,
