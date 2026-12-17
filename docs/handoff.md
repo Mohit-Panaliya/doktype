@@ -244,3 +244,19 @@ deploy and trust it today?”): CI, tests, LICENSE and release artifacts now
 exist; the blockers are unsigned/oversized binaries, no Docker image, the
 scaffold suite running outside CI, and the Tier-3/4 feature tail. As an
 engineering artifact and Frappe-compatibility effort, 84/100.
+
+## 11. Laptop handoff (2026-12-17)
+
+Continuing on another machine: clone the repo (state at handoff —
+`main` pushed, CI green; full record in the repo-root `CONTEXT.md`
+appendix, “Laptop handoff (2026-12-17)”). Set up your own GitHub auth
+(SSH key or `gh auth login`); do not reuse any token shared in chat —
+rotate/revoke pasted credentials. Builds: `cargo build` for dev
+(`vendored-desk` feature on by default); shipped binary via
+`cargo build --release --locked --no-default-features --features full`
+(~73 MB, `/desk` redirects to `/admin`). Browser harness one-time setup
+and verification gates (fmt/clippy → lib tests → smoke → customreport →
+parity 296 → full `cargo test` → `bash scripts/ui/run-all.sh`) are
+listed in `CONTEXT.md`; the smokes themselves live in `scripts/ui/`.
+Next: distribution hardening (musl-static build, Docker image, scaffold
+suite into CI, signed binaries), then Tier 4.
