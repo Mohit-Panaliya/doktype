@@ -137,13 +137,18 @@ bash scripts/cli.sh          # db:console/backup/restore/checkpoint, config, log
 bash scripts/ratelimit.sh    # 429 envelope + Retry-After
 bash scripts/variants.sh     # lite + full + web all serve the Desk (port 8457)
 bash scripts/memory.sh       # idle/warm RSS budgets (128/160 MB debug)
-bash scripts/sizes.sh        # dist <= 2048 KB, static host <= 1024 KB, release <= 60 MB (Windows budget; Linux full binary is ~126 MB — override with DOKTYPE_RELEASE_BUDGET_KB)
+bash scripts/sizes.sh        # dist <= 2048 KB, static host <= 1024 KB, release <= 60 MB (Windows budget; Linux release binary is ~73 MB with the stripped thin-LTO profile, vendored Desk off — override with DOKTYPE_RELEASE_BUDGET_KB)
 bash scripts/bench.sh        # boot, schema create, throughput, list p50/p95
 ```
 
 UI smokes (automated, Playwright): `scripts/ui-smoke.mjs` (login → DocType
 from the builder → record via generated form → Settings flag toggle) plus
-the Tier-1 dialog checks (prompt naming, fetch-confirm). Manual pass:
+the Tier-1 dialog checks (prompt naming, fetch-confirm). The full browser
+suite lives in `scripts/ui/` — run `bash scripts/ui/run-all.sh` (setup:
+`playwright-core` in `/tmp/opencode/uitest`, see the runner header) for
+print preview, Files, gallery/map/inbox, kanban persistence, quick entry,
+link create/images, the Custom Report customizer, report charts, and the
+form tour + system console. Manual pass:
 login, list a DocType, create + save a record, open a dialog, use a
 Select, trigger a success toast — no console errors.
 

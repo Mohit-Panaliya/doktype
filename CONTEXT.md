@@ -756,6 +756,18 @@ verification used the deterministic Playwright harness (9 smokes)
 instead. Remaining hardening: musl-static + Docker + scaffold suite in
 CI, then Tier 4.
 
+**UI e2e consolidated + full pass (2026-12-17):** the eleven Playwright
+browser smokes (main Desk flow in `scripts/ui-smoke.mjs` plus ten feature
+smokes previously living only in `/tmp/opencode/uitest` — wiped twice)
+now live in the repo under `scripts/ui/` with a `run-all.sh` runner
+(setup: playwright-core + headless-shell libs, documented in the runner
+header). Full run from the repo copies: **11/11 passed** (main login/
+builder/record/flag, print preview, Files, gallery/map/inbox, kanban
+persistence, quick entry, link create-from-link, link images, customizer,
+charts, console+tour), each asserting zero console errors. Remaining
+distribution hardening: musl-static Linux build, Docker image, scaffold
+suite in CI, signed binaries (needs maintainer certificates).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
