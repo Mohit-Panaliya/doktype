@@ -91,7 +91,10 @@ rebuild.
 
 The vendored Frappe frontend under `desk/` (pinned commit in
 `desk/FRAPPE_SHA`) is still served at `/desk` as a protocol reference; it is not
-the migration target.
+the migration target. Its embedded bundle is behind the `vendored-desk`
+Cargo feature (default on for dev/CI parity checks; release binaries build
+with `--no-default-features --features full` and redirect `/desk` to
+`/admin`, ~20 MB smaller).
 
 ## Editions
 

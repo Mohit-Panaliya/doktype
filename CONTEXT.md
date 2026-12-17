@@ -652,6 +652,19 @@ quality rating refreshed (84/100 engineering, ≈72/100 production; CI green,
 v0.1.0 released). Counts recomputed from tables after edits. Next: kanban
 board-config persistence.
 
+**Vendored Desk feature-gated out of releases (2026-12-17):** the
+upstream Frappe Desk is a protocol reference, not the product frontend
+(native Vue `/admin` is). New Cargo feature `vendored-desk` (default on,
+so dev/CI parity checks are unchanged) gates the embedded
+`desk/sites/assets` bundles in `src/desk.rs`; with it off, `/desk` and
+`/app` redirect to `/admin` and `meta_doc` keeps working (other
+controllers depend on it). Release workflow now builds
+`--no-default-features --features full`: Linux release binary drops
+132 MB → 112 MB. Lite (`--no-default-features --features lite`) also
+excludes it. Verified both configurations at runtime (authed `/desk`
+serves the vendored page only when on; redirect when off), clippy/fmt/
+smoke green. Next: kanban board-config persistence.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

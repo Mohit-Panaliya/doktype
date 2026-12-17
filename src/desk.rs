@@ -5,6 +5,12 @@
 //! payload assembled from the live registry; `/assets/*` serves the built
 //! bundle tree from `desk/sites/assets`. The Desk router hardcodes `/desk`,
 //! so `/app` is kept as an alias like Frappe's own redirect.
+//!
+//! The embedded bundle is behind the `vendored-desk` Cargo feature
+//! (default on): release binaries build without it and `/desk` then just
+//! redirects to the native Desk at `/admin`. `meta_doc` below is not part
+//! of the vendored serving path and stays available in both builds.
+#![cfg_attr(not(feature = "vendored-desk"), allow(dead_code, unused_imports))]
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -42,10 +48,14 @@ const APP_INCLUDE_ICONS: &[&str] = &[
 /// Built Desk bundles, embedded so the single binary serves `/desk` with no
 /// checkout on disk (the `DOKTYPE_DESK_ROOT` override below still wins when
 /// set, for live-editing the vendored tree without a rebuild).
+#[cfg(feature = "vendored-desk")]
 static DESK_ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/desk/sites/assets");
+#[cfg(feature = "vendored-desk")]
 static DESK_INDEX: &str = include_str!("../desk/apps/frappe/frappe/www/desk.html");
+#[cfg(feature = "vendored-desk")]
 static DESK_SPLASH: &str =
     include_str!("../desk/apps/frappe/frappe/templates/includes/splash_screen.html");
+#[cfg(feature = "vendored-desk")]
 static DESK_GA: &str = include_str!(
     "../desk/apps/frappe/frappe/templates/includes/app_analytics/google_analytics.html"
 );
@@ -74,6 +84,7 @@ fn assets_root() -> PathBuf {
 }
 
 /// `assets.json` maps bundle keys (`desk.bundle.js`) to hashed URLs.
+#[cfg(feature = "vendored-desk")]
 fn assets_json() -> BTreeMap<String, String> {
     if desk_root_overridden() {
         return std::fs::read_to_string(assets_root().join("assets.json"))
@@ -144,6 +155,7 @@ fn orjson_dumps(value: JinjaValue, _kwargs: Kwargs) -> Result<JinjaValue, miniji
     Ok(JinjaValue::from_safe_string(text))
 }
 
+#[cfg(feature = "vendored-desk")]
 fn render_page(boot: Json, csrf: &str) -> Result<String> {
     let assets = assets_json();
     let mut env = minijinja::Environment::new();
@@ -565,6 +577,7 @@ fn build_shell(readable: &[String]) -> Shell {
     }
 }
 
+#[cfg(feature = "vendored-desk")]
 async fn build_boot(ctx: &AppContext, user: &crate::permissions::UserContext) -> Result<Json> {
     let profile = user_row(ctx, &user.email).await;
     let full_name = profile
@@ -743,6 +756,7 @@ fn redirect(location: &str) -> Result<Response> {
         .map_err(|err| Error::Message(err.to_string()))
 }
 
+#[cfg(feature = "vendored-desk")]
 async fn desk_page(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<Response> {
     let auth = match authz::authenticate(&ctx, &headers, &axum::http::Method::GET).await {
         Ok(auth) => auth,
@@ -759,6 +773,7 @@ async fn desk_page(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<
     html(render_page(boot, &csrf)?)
 }
 
+#[cfg(feature = "vendored-desk")]
 async fn asset(axum::extract::Path(path): axum::extract::Path<String>) -> Result<Response> {
     if path.split('/').any(|part| part == ".." || part.is_empty()) {
         return Err(Error::NotFound);
@@ -787,6 +802,7 @@ async fn asset(axum::extract::Path(path): axum::extract::Path<String>) -> Result
         .map_err(|err| Error::Message(err.to_string()))
 }
 
+#[cfg(feature = "vendored-desk")]
 pub fn routes() -> Routes {
     Routes::new()
         .add("/desk", get(desk_page))
@@ -794,4 +810,20 @@ pub fn routes() -> Routes {
         .add("/app", get(desk_page))
         .add("/app/{*path}", get(desk_page))
         .add("/assets/{*path}", get(asset))
+}
+
+#[cfg(not(feature = "vendored-desk"))]
+async fn redirect_admin() -> Result<Response> {
+    redirect("/admin")
+}
+
+/// Without the `vendored-desk` feature the upstream bundle is not embedded;
+/// `/desk` and `/app` land users on the native Desk instead of 404ing.
+#[cfg(not(feature = "vendored-desk"))]
+pub fn routes() -> Routes {
+    Routes::new()
+        .add("/desk", get(redirect_admin))
+        .add("/desk/{*path}", get(redirect_admin))
+        .add("/app", get(redirect_admin))
+        .add("/app/{*path}", get(redirect_admin))
 }

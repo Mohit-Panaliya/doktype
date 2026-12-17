@@ -14,9 +14,14 @@ default-run = "doktype-cli"
 #   full  - lite + auth extras + workers + cache controls + process manager
 #   web   - separate crate `doktype-web` (cargo build -p doktype-web)
 [features]
-default = ["full"]
+default = ["full", "vendored-desk"]
 lite = []
 full = ["lite"]
+# Embeds the vendored upstream Frappe Desk (/desk, protocol reference only —
+# the product Desk is the native Vue app at /admin). Default-on for dev/CI
+# parity checks; release binaries build with --no-default-features
+# --features full to keep the 20 MB bundle tree out of the shipped binary.
+vendored-desk = []
 
 # The dev link step dominated Windows builds: full DWARF for every dependency
 # went through the slow PDB merge. Line tables for our crates and no external

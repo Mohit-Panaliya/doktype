@@ -45,7 +45,7 @@ stands on. Detail: [DocType matrix](doctype-matrix.md).
 | OpenAPI + generated TypeScript client | ✅ | `/api/openapi.json`, `/api/openapi.ts`, `openapi:export` |
 | App bundles (export/import/watch) | ✅ | `src/app_bundle.rs`, `examples/todo-app` |
 | MCP server (generic DocType tools) | ✅ | `POST /mcp` (see Tier 3 note on Frappe's own MCP module) |
-| Vendored Frappe Desk (`/desk`, protocol reference) | 🟡 | boot payload, REST v2, `db.js` methods; synthetic single Home workspace |
+| Vendored Frappe Desk (`/desk`, protocol reference) | 🟡 | boot payload, REST v2, `db.js` methods; synthetic single Home workspace; behind the `vendored-desk` Cargo feature (default on for dev/CI, excluded from release binaries — `/desk` then redirects to `/admin`) |
 | Feature flags + CORS (runtime toggles) | ✅ | `Feature Flag` doctype, Settings UI |
 | Web edition (minimum-RSS static host) | ✅ | `doktype-web`: Range, sidecars, ETag/304, COOP/COEP |
 | Scaffold `cargo test` integration suite | ✅ | 23 lib + 25 integration green (`#[serial]` over the shared test DB, ~9 min; boot admin skipped under `Environment::Test`, login snapshots scrub `csrf_token`); CI gates are lib + shell harnesses |

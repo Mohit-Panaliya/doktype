@@ -36,7 +36,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - run: cargo build --release --locked --bin doktype-cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked --no-default-features --features full --bin doktype-cli --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |
