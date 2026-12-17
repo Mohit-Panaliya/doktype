@@ -587,7 +587,7 @@ binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
 backlog — Files page (shipped below), gallery/map/inbox views (shipped
 below), quick entry (shipped below), kanban board-config persistence
 (shipped below), Link-field create-from-link (shipped below), then
-form tour + system console.
+form tour + system console (both shipped below).
 
 **Files page shipped (2026-12-17):** `File.folder` field (seed default
 `Home` + Custom Field overlay for upgraded DBs) and an optional sanitized
@@ -694,6 +694,26 @@ form (prompt name lands in the field, book saves), User target falls back
 to a full-form tab, and the list-Add quick entry still works through the
 shared component. Master matrix now 94/11/25 of 130. Next: form tour +
 system console page.
+
+**Form Tour + System Console shipped (2026-12-17):** seeded `Form Tour`
+(`title` autoname, `reference_doctype`, `steps` Table, `save_on_complete`,
+`include_name_field`) + istable `Form Tour Step` (title/description/
+fieldname/label) in module Desk. DocForm gains a Tour button when a tour
+exists for the DocType: step dialog with Back/Next/Done, per-step field
+highlight (`data-fieldname` wrappers + `.tour-highlight` ring) with
+scroll-into-view, optional synthetic name step, save-on-complete calls
+the form save. `/admin/console` (nav shown only to System Managers;
+server re-gates): Method mode runs any whitelisted method with JSON args
+(per-method permission gates still apply), Script mode runs ad-hoc JS
+through the same sandbox + `frappe.db` bridge as Server Scripts via the
+admin-gated `doktype.console.eval` method (also behind the
+`server_scripts` feature flag) — Frappe runs Python here; doktype keeps
+the sandbox deliberately, no new arbitrary-code surface beyond the
+existing privileged script runtime. Browser-verified: tour highlights
+advance/clear per step, console eval rejects non-admins (403) and runs
+bridge code for admins, method runner executes `get_count`. Master
+matrix now 96/11/25 of 132. Next: Custom Report builder dialog +
+graph/chart reports.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

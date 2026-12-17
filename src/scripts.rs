@@ -863,6 +863,16 @@ pub fn run_method(ctx: &AppContext, method: &str, args: Json) -> Result<Json, En
         .map_err(|err| EngineError::Validation(format!("Server Script '{}': {}", hook.name, err)))
 }
 
+/// System Console eval: run an ad-hoc snippet in the same sandbox +
+/// `frappe.db` bridge as a Server Script API method, with an empty `args`.
+/// The caller (console method) is responsible for the admin gate.
+pub fn eval_snippet(ctx: &AppContext, source: &str) -> Result<Json, EngineError> {
+    let program =
+        format!("{source}\nJSON.stringify(typeof run === \"function\" ? run(args) : null)");
+    execute_with_bridge(&program, &[("args", json!({}))], Some(&DbBridge::new(ctx)))
+        .map_err(|err| EngineError::Validation(format!("Console script: {err}")))
+}
+
 pub fn has_method(ctx: &AppContext, method: &str) -> bool {
     store(ctx).apis.contains_key(method)
 }

@@ -1890,6 +1890,40 @@ pub fn seed_doctypes() -> Vec<DocType> {
     owner_settings_perm.if_owner = true;
     user_settings_doc.permissions = vec![full_perm("System Manager"), owner_settings_perm];
 
+    // Guided form tours (Frappe desk/doctype/form_tour): a named sequence
+    // of steps highlighting fields on the form for one DocType.
+    let mut form_tour = DocType::new("Form Tour", "Desk");
+    form_tour.autoname = "field:title".into();
+    form_tour.fields = vec![
+        field("title", "Data", "Title"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("steps", "Table", "Steps"),
+        field("save_on_complete", "Check", "Save On Complete"),
+        field("include_name_field", "Check", "Include Name Field"),
+        field("is_standard", "Check", "Is Standard"),
+    ];
+    form_tour.fields[0].reqd = true;
+    form_tour.fields[0].unique = true;
+    form_tour.fields[0].in_list_view = true;
+    form_tour.fields[1].options = "DocType".into();
+    form_tour.fields[1].reqd = true;
+    form_tour.fields[1].in_list_view = true;
+    form_tour.fields[2].options = "Form Tour Step".into();
+    form_tour.fields[3].default = Some(json!(0));
+    form_tour.fields[4].default = Some(json!(0));
+    form_tour.fields[5].default = Some(json!(0));
+    form_tour.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
+    form_tour_step.istable = true;
+    form_tour_step.fields = vec![
+        field("title", "Data", "Title"),
+        field("description", "Small Text", "Description"),
+        field("fieldname", "Data", "Fieldname"),
+        field("label", "Data", "Label"),
+    ];
+    form_tour_step.permissions = vec![full_perm("System Manager")];
+
     let mut feature_flag = DocType::new("Feature Flag", "Core");
     feature_flag.autoname = "format:FF-{#####}".into();
     feature_flag.allow_rename = false;
@@ -2479,6 +2513,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
         print_format,
         list_filter,
         user_settings_doc,
+        form_tour,
+        form_tour_step,
         feature_flag,
         document_naming_rule,
         document_naming_rule_condition,

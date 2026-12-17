@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button, Dialog } from '../ui'
 import { paths } from '../router'
@@ -87,6 +87,7 @@ function releasePreviewUrl() {
 }
 
 onUnmounted(releasePreviewUrl)
+onUnmounted(() => clearTourHighlight())
 
 async function loadPrintFormats() {
   printFormats.value = []
@@ -122,6 +123,95 @@ async function previewPdf() {
 function closePreview(open: boolean) {
   previewOpen.value = open
   if (!open) releasePreviewUrl()
+}
+
+/* ---------------- Form Tour (Frappe FormTour semantics, v1) ---------------- */
+
+interface TourStep {
+  title?: string
+  description?: string
+  fieldname?: string
+  label?: string
+}
+
+const tourDoc = ref<Doc | null>(null)
+const tourOpen = ref(false)
+const tourIndex = ref(0)
+let tourHighlighted: HTMLElement | null = null
+
+const tourSteps = computed<TourStep[]>(() => {
+  const tour = tourDoc.value
+  if (!tour) return []
+  const steps: TourStep[] = []
+  if (flag(tour.include_name_field)) {
+    steps.push({
+      title: 'Name',
+      description: `Enter a name for this ${props.doctype}`,
+      fieldname: 'name',
+    })
+  }
+  const rows = Array.isArray(tour.steps) ? (tour.steps as TourStep[]) : []
+  for (const s of rows) steps.push(s)
+  return steps
+})
+
+async function loadTour() {
+  tourDoc.value = null
+  try {
+    const tours = await listDocs('Form Tour', {
+      filters: [['reference_doctype', '=', props.doctype]],
+      limit_page_length: 1,
+    })
+    const first = tours[0]
+    if (first?.name) tourDoc.value = await getDoc('Form Tour', String(first.name))
+  } catch {
+    tourDoc.value = null
+  }
+}
+
+function clearTourHighlight() {
+  tourHighlighted?.classList.remove('tour-highlight')
+  tourHighlighted = null
+}
+
+function applyTourStep() {
+  clearTourHighlight()
+  const step = tourSteps.value[tourIndex.value]
+  if (!step?.fieldname || step.fieldname === 'name') return
+  const el = document.querySelector<HTMLElement>(
+    `[data-fieldname="${CSS.escape(step.fieldname)}"]`,
+  )
+  if (!el) return
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.add('tour-highlight')
+  tourHighlighted = el
+}
+
+function startTour() {
+  if (!tourSteps.value.length) return
+  tourIndex.value = 0
+  tourOpen.value = true
+  void nextTick(applyTourStep)
+}
+
+function tourNext() {
+  if (tourIndex.value < tourSteps.value.length - 1) {
+    tourIndex.value++
+    void nextTick(applyTourStep)
+  }
+}
+
+function tourBack() {
+  if (tourIndex.value > 0) {
+    tourIndex.value--
+    void nextTick(applyTourStep)
+  }
+}
+
+async function endTour(withSave: boolean) {
+  tourOpen.value = false
+  clearTourHighlight()
+  if (withSave && flag(tourDoc.value?.save_on_complete)) await save()
 }
 
 async function printPdf() {
@@ -344,6 +434,7 @@ async function load() {
     const dt = await ensureLoaded(props.doctype)
     docType.value = dt
     void loadPrintFormats()
+    void loadTour()
 
     if (props.isNew || !props.name) {
       isExisting.value = false
@@ -1071,6 +1162,15 @@ watch(
           @click="previewPdf"
         />
         <Button
+          v-if="tourDoc && tourSteps.length"
+          theme="gray"
+          variant="subtle"
+          size="sm"
+          icon-left="lucide-compass"
+          label="Tour"
+          @click="startTour"
+        />
+        <Button
           v-if="isExisting"
           theme="gray"
           variant="subtle"
@@ -1321,7 +1421,7 @@ watch(
                       />
                     </div>
 
-                    <div v-else :class="['min-w-0', spanClass(col.span === 12 ? 6 : col.span)]">
+                    <div v-else :data-fieldname="f.fieldname" :class="['min-w-0', spanClass(col.span === 12 ? 6 : col.span)]">
                       <label
                         :class="[
                           'mb-1 flex items-center gap-1 text-xs',
@@ -1557,6 +1657,26 @@ watch(
     <template #actions>
       <Button variant="subtle" label="Close" @click="closePreview(false)" />
       <Button label="Download PDF" :loading="printing" @click="printPdf" />
+    </template>
+  </Dialog>
+
+  <Dialog
+    :open="tourOpen"
+    :title="tourSteps[tourIndex]?.title || `Tour — ${props.doctype}`"
+    :message="`Step ${tourIndex + 1} of ${tourSteps.length}`"
+    size="sm"
+    @update:open="(v: boolean) => { if (!v) void endTour(false) }"
+  >
+    <p
+      class="whitespace-pre-line text-sm text-ink-gray-7"
+      v-html="String(tourSteps[tourIndex]?.description || '')"
+    />
+    <template #actions>
+      <Button variant="subtle" label="End tour" @click="endTour(false)" />
+      <span class="flex-1" />
+      <Button variant="subtle" label="Previous" :disabled="tourIndex === 0" @click="tourBack" />
+      <Button v-if="tourIndex < tourSteps.length - 1" label="Next" @click="tourNext" />
+      <Button v-else label="Done" @click="endTour(true)" />
     </template>
   </Dialog>
 </template>

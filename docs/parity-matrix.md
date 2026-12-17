@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **94 ✅ done · 11 🟡 partial · 25 ❌ missing** (130 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **96 ✅ done · 11 🟡 partial · 25 ❌ missing** (132 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -128,6 +128,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Number Cards on workspace | ✅ | client aggregation (Count via `get_count`) |
 | Dashboard Charts (group-by bars) | ✅ | top-N groups over list API |
 | Web Form engine (public forms) | ✅ | `/api/webform/*` + `/admin/webform/<name>` (v1 subset) |
+| Form Tour (guided field walks) | ✅ | `Form Tour`/`Form Tour Step` seeded; DocForm Tour button steps through fields with highlight + scroll, `include_name_field` name step, `save_on_complete` saves on Done |
+| System Console (admin method/script runner) | ✅ | `/console` (System Manager-gated in UI + server): whitelisted-method runner and sandboxed JS eval (`doktype.console.eval`, `server_scripts` flag) with the `frappe.db` bridge |
 | DocType Action buttons (in Tier 1.5) | ✅ | form header actions |
 | List group-by sidebar (counts per Select value, click-to-filter) | ✅ | filter-bar group picker; counts over a 500-row fetch |
 | Awesomebar shortcut (Ctrl/Cmd+K) | ✅ | focuses global search (official Keyboard Shortcuts parity) |

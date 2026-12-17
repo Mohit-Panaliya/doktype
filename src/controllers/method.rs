@@ -2130,6 +2130,27 @@ async fn call(
             message(JsonValue::Object(payload))
         }
 
+        // System Console eval (Frappe executes Python here; doktype runs
+        // the same sandboxed JS as Server Scripts, admin-gated server-side
+        // and behind the server_scripts feature flag).
+        "doktype.console.eval" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("System Console is restricted to administrators"));
+            }
+            if !crate::feature_flags::enabled(&ctx, "server_scripts").await {
+                return Err(Error::BadRequest(
+                    "Server Scripts are disabled (Settings → Feature flags)".to_string(),
+                ));
+            }
+            let code = args
+                .str("code")
+                .ok_or_else(|| missing("code"))?
+                .to_string();
+            let out = crate::scripts::eval_snippet(&ctx, &code).map_err(engine_error)?;
+            message(out)
+        }
+
         // Per-user DocType settings (Frappe frappe.model.utils.user_settings):
         // one JSON blob per (user, doctype) in the User Settings DocType.
         // `get` returns the JSON string (Frappe's wire shape; JS parses it),

@@ -89,6 +89,12 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Form Tour + System Console** — seeded `Form Tour`/`Form Tour Step`
+  DocTypes drive a DocForm tour runner (step dialog, field highlight +
+  scroll-into-view, optional name step and save-on-complete); the
+  `/admin/console` page runs whitelisted methods and sandboxed JS eval
+  (admin-gated server-side, `frappe.db` bridge available). Frappe's
+  console runs Python; doktype deliberately keeps the JS sandbox.
 - **Link create-from-link** — the Link control's `+` button and dropdown
   footer open the shared Quick Entry dialog for the target DocType and
   land the created doc in the field; ineligible targets open the full
@@ -115,6 +121,6 @@ Found by comparing the KB/JS inventory against the native Desk:
   private toggle), Open preview (image/PDF embed), Save (blob download),
   Move to folder (incl. new subfolders), Delete (blob purged).
 
-Recorded backlog from the inventory (not yet built): form tour, system console page,
+Recorded backlog from the inventory (not yet built):
 visual builders (form/workflow/print-format), custom controls API,
 client scripts engine.
