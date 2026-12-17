@@ -22,7 +22,7 @@ def call(method, path, body=None, token=None, raw=False):
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             payload = resp.read()
             return resp.status, (payload if raw else json.loads(payload or b"{}"))
     except urllib.error.HTTPError as e:
@@ -44,7 +44,7 @@ def call_h(method, path, body=None, headers=None):
         hdrs["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             payload = resp.read()
             try:
                 parsed = json.loads(payload or b"{}")
@@ -95,7 +95,7 @@ def upload(token, filename, data, private=False, doctype=None, docname=None):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=60) as resp:
             return resp.status, json.loads(resp.read() or b"{}")
     except urllib.error.HTTPError as e:
         payload = e.read()
