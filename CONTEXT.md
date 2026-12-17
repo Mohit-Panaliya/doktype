@@ -173,7 +173,7 @@ Two discrepancies to chase: (1) Linux release binary is 110 MB unstripped /
 (2) lite ≈ full on Linux, unlike the Windows numbers — see §5.
 
 Existing harness: `scripts/measure.sh` (idle + burst, Linux-aware via
-`/proc`) and `scripts/memory.sh` (budgets: debug idle ≤96 MB / warm ≤160 MB).
+`/proc`) and `scripts/memory.sh` (budgets: debug idle ≤128 MB / warm ≤160 MB).
 
 ## 5. Editions — tiny / lite / full (code truth)
 
@@ -349,17 +349,21 @@ yet; the Loco download worker remains a stub in both editions.
    everywhere, Pages `base` `/doktype/`, `cd doktype` in clone instructions.
    (Pages enabled on both repos in workflow mode: doktype live at
    mohit-panaliya.github.io/doktype/, legacy rweb at /rweb/ — Appendix.)
-3. **Add a LICENSE file** (docs already claim MIT) — and check the vendored
-   Frappe Desk's GPL obligations before distributing binaries that embed it.
+3. ✅ **LICENSE file added** (MIT) + NOTICE crediting the vendored Desk
+   subsets (MIT, frappe/frappe @ ac52f935 — the earlier GPLv3 note was
+   wrong and has been corrected in architecture.md).
 4. **Grab `doktype.dev`** (appeared unregistered at check time) and run a
    trademark search (TYPO3's `doktype` is a generic field name; Doktype
    s.r.o. exists in the EU).
-5. **Fix the red `cargo test` suite** (per-test DB isolation; refresh auth
-   insta snapshots) — still outstanding; the rename was verified by builds
-   + runtime smoke instead.
-6. **RSS trimming (#44):** strip/LTO release profile for full/lite, cap
-   tokio worker threads, size the Turso page cache, reconcile the
-   ≤60 MB `sizes.sh` budget with the measured 126 MB Linux binary.
+5. ✅ **Scaffold `cargo test` suite fixed** — 23 lib + 25 integration green
+   (parallel invocation, `#[serial]` internally; boot admin skipped under
+   `Environment::Test`, 401 envelope subset-assert, `csrf_token` scrubbed
+   pre-snapshot). ~9 min, so CI gates on lib + harnesses; adding it to CI
+   is distribution-hardening backlog.
+6. **RSS trimming (#44):** memory budgets reconciled (debug idle ≤128 MB,
+   measured ~104 MB; release idle ~57 MB). Remaining: strip/LTO + musl
+   static sizing vs the ≤60 MB `sizes.sh` budget (~132 MB unstripped
+   glibc-dynamic Linux binary today).
 7. ✅ **Top-3 features** (§6): OpenAPI + TS client, app bundles + watch,
    MCP endpoint — shipped as v1 with tests and runtime smokes; remaining
    polish is listed per-feature in §6.
@@ -437,7 +441,7 @@ this docs iteration.
 
 Verification at HEAD: `cargo build --release` (full) ✅, `--features
 lite` ✅, `doktype-web --profile tiny` ✅, `cargo test --release --lib`
-**23/23** ✅ (scaffold integration suite still known-red, §1/§7.5);
+**23/23** ✅ (scaffold integration suite was still red at that point; fixed 2026-12-17, §1/§7.5);
 web type-check + Vite build ✅; VitePress build ✅. Runtime smokes:
 bundles (export 28 DocTypes → fresh import → script callable → skip
 re-import; watch edit persisted), features (OpenAPI 125 paths/29
@@ -631,6 +635,22 @@ Browser-verified: dialog field set exact (prompt+reqd+allow, optional
 excluded), save creates with a prompt name, non-opted-in DocType falls
 back to the full form. Remaining trigger: Link-field create-from-link
 quick-create. Next: kanban board-config persistence.
+
+
+**Docs audit pass (2026-12-17):** full sweep of README/CONTEXT/AGENTS +
+all `docs/*.md` against current code. Fixed stale claims: scaffold
+`cargo test` "red" (architecture, getting-started, handoff quality table,
+parity-matrix row flipped ❌→✅ — master now **93 ✅ / 11 🟡 / 26 ❌** of
+130), QuickJS `frappe.db.*` "pending" (architecture), Email Templates and
+visual Report Builder "pending" + synthetic-workspace "pending" + native
+Desk gap list (compat), sizes figures (dist 1588 KB / doktype-web 487 KB),
+memory budget line (≤128 MB), CONTEXT §7 items 3/5/6, roadmap + handoff
+next-steps rewritten to the current order (kanban board-config → link
+create-from-link → form tour/system console → Custom Report builder
+dialog + graph reports → distribution hardening → Tier 4), handoff
+quality rating refreshed (84/100 engineering, ≈72/100 production; CI green,
+v0.1.0 released). Counts recomputed from tables after edits. Next: kanban
+board-config persistence.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

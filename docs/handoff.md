@@ -41,7 +41,7 @@ Verified gates at this commit (all green):
 - `scripts/smoke.sh` — 20/20
 - `scripts/parity.py` — 296/296 (against a live server)
 - `scripts/variants.sh` — lite 14/14, full 14/14, web 4/4
-- `scripts/sizes.sh` — `web/dist` 1461 KB (budget 2048), `doktype-web.exe` 271 KB
+- `scripts/sizes.sh` — `web/dist` 1588 KB (budget 2048), `doktype-web` 487 KB (release-binary ≤60 MB budget still open: ~132 MB unstripped)
 - Browser pass over `/admin`: login, list, form save, DocType create/save,
   dropdown, dialog (overlay + footer buttons), Select round-trip, Checkbox,
   toasts, comments, versions — zero console errors
@@ -200,23 +200,16 @@ Variant binaries are produced by `cargo xtask build-lite` / `build-web`
 1. ~~Fix scaffold `cargo test`~~ **done** — 23 lib + 25 integration green
    alongside the shell harnesses (CI runs lib + harnesses; the scaffold
    suite is slow and runs locally).
-2. Desk gaps: Users page, single-DocType detail page (only two surfaces still
-   flagged in [frappe-compat.md](frappe-compat.md)).
-3. #22 fast build profile **landed**: `.cargo/config.toml` links with
-   `rust-lld`, `profile.dev` uses `debug = 1` and no dep debug info. Remaining
-   build work is measurement: #24 sccache + baselines.
-4. #23 xtask workflows (`build-lite`, `build-web` already exist), #25 GitHub
-   Actions (Linux build matrix, smoke + parity).
-5. #19–#21 crate split: `doktype-core` (model/registry/naming), `doktype-engine`
-   (document service/permissions/versions), `doktype-api` (controllers) + thin
-   Loco shell. Run the full harness after each split.
-6. #47 QuickJS `frappe.db.*` / `frappe.model.*` shims + server-side queries
-   (remainder of #28).
-7. #29 docs/Docker/release — quickstart landed ([getting-started.md](getting-started.md));
-   remaining: Docker image, release notes, compat-matrix refresh, signed
-   binaries + checksums.
-8. Parked: #57 vendored-Desk cutover; #55 further `/desk` stubs. Resume only
-   by explicit decision.
+2. Kanban board-config persistence, then Link-field create-from-link.
+3. Form tour + system console page (KB backlog).
+4. Custom Report Desk column-builder dialog + graph/chart reports.
+5. Distribution hardening: signed binaries, musl/static + stripped
+   release (≤60 MB budget; ~132 MB today), Docker image; scaffold suite
+   into CI. LICENSE/NOTICE + unsigned v0.1.0 tarballs shipped.
+6. Tier 4: portal, translations, multi-site, inbound mail-to-Doc.
+7. Parked: #57 vendored-Desk cutover; #55 further `/desk` stubs. Resume only
+   by explicit decision. (CI #25, fast build profile #22, `frappe.db.*`
+   bridge #47 core, and generic Users/detail surfaces have landed.)
 
 ## 9. Guardrails for the next agent
 
@@ -234,19 +227,20 @@ Variant binaries are produced by `cargo xtask build-lite` / `build-web`
 - Windows quirks: `taskkill //IM doktype-cli.exe //F` before rebuilds; rebuild
   the binary after `vite build`; Git Bash paths use `/`.
 
-## 10. Quality rating at handoff — 81/100
+## 10. Quality rating at handoff — 84/100
 
 | Dimension | Weight | Score | Notes |
 | --- | --- | --- | --- |
-| Frappe feature parity | 30% | 88 | Very broad surface, self-verified by a 296-check harness; remaining gaps: QuickJS db/model shims, email templates, Desk users/detail pages, partial `/desk` |
+| Frappe feature parity | 30% | 88 | Very broad surface, self-verified by a 296-check harness; remaining gaps: Custom Report builder dialog, graph/chart reports, portal/translations/multi-site, inbound mail-to-Doc, partial `/desk` |
 | Engine & architecture | 20% | 88 | DocType engine, MVCC retries, zero-downtime drift migration; still a monolith (crate split pending) |
 | API compatibility | 15% | 90 | REST v1/v2 + `/api/method` + envelopes + CSRF/session parity, exercised by the Desk and scripts |
-| Desk UI | 10% | 80 | Reka kit verified end-to-end; two surfaces missing; vendored `/desk` partial |
-| Testing & CI | 10% | 55 | Excellent shell harnesses and budgets, but `cargo test` red and no CI yet |
-| Ops & release | 10% | 55 | CLI/backup/rate-limit/size budgets solid; no CI, Docker, signed releases, cross-platform runs |
+| Desk UI | 10% | 84 | Reka kit verified end-to-end across list views (kanban/calendar/gantt/tree/gallery/map), Files, Inbox, Quick Entry, print preview; form tour/system console/visual builders pending; vendored `/desk` partial |
+| Testing & CI | 10% | 78 | CI green on every push (lint fmt+clippy, lib+smoke+parity+bench, variants+memory+sizes); `cargo test` 23+25 green locally; remaining: scaffold suite (~9 min) not yet in CI, browser smokes live in `/tmp` |
+| Ops & release | 10% | 62 | LICENSE/NOTICE + v0.1.0 tarballs (linux/macOS/Windows, checksummed, unsigned); CLI/backup/rate-limit solid; remaining: signed + stripped/static binaries (~132 MB vs ≤60 MB budget), Docker image |
 | Docs & handoff | 5% | 90 | README, compat matrix, roadmap, this handoff |
 
-**Production readiness ≈ 65/100** (same artifact, judged by “can a stranger
-deploy and trust it today?”): the blockers are the red unit suite, absent CI,
-no release artifacts, and no Linux/macOS validation. As an engineering
-artifact and Frappe-compatibility effort, 81/100.
+**Production readiness ≈ 72/100** (same artifact, judged by “can a stranger
+deploy and trust it today?”): CI, tests, LICENSE and release artifacts now
+exist; the blockers are unsigned/oversized binaries, no Docker image, the
+scaffold suite running outside CI, and the Tier-3/4 feature tail. As an
+engineering artifact and Frappe-compatibility effort, 84/100.

@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **92 ✅ done · 11 🟡 partial · 27 ❌ missing** (130 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **93 ✅ done · 11 🟡 partial · 26 ❌ missing** (130 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -48,7 +48,7 @@ stands on. Detail: [DocType matrix](doctype-matrix.md).
 | Vendored Frappe Desk (`/desk`, protocol reference) | 🟡 | boot payload, REST v2, `db.js` methods; synthetic single Home workspace |
 | Feature flags + CORS (runtime toggles) | ✅ | `Feature Flag` doctype, Settings UI |
 | Web edition (minimum-RSS static host) | ✅ | `doktype-web`: Range, sidecars, ETag/304, COOP/COEP |
-| Scaffold `cargo test` integration suite | ❌ | known-red (shared test DB + stale snapshots); lib tests + smokes are the gates |
+| Scaffold `cargo test` integration suite | ✅ | 23 lib + 25 integration green (`#[serial]` over the shared test DB, ~9 min; boot admin skipped under `Environment::Test`, login snapshots scrub `csrf_token`); CI gates are lib + shell harnesses |
 
 ## Tier 1 — Engine correctness
 

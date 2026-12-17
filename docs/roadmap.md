@@ -44,29 +44,31 @@ landed; current next steps are CONTEXT.md §7.
   snapshots strip the per-login `csrf_token` before snapshotting.
   `cargo test` is green: 23 lib + 25 integration (`#[serial]`, ~9 min).
 - **Verification baseline (green)**: smoke 20/20, parity 296/296, variants
-  lite 14/14 · full 14/14 · web 4/4, sizes dist 1461 KB / doktype-web 271 KB.
+  lite 14/14 · full 14/14 · web 4/4, sizes dist 1588 KB / doktype-web 487 KB.
 
 ## Next up (handoff order)
 
-1. **Commit #58** once approved — working tree holds the whole Reka UI switch,
-   the three server/UI fixes and the rebuilt `web/dist`.
+1. **Kanban board-config persistence** — save the kanban group-by field
+   per DocType/user (KB backlog; today it resets per visit).
+2. **Link-field create-from-link** — quick-create from Link dropdowns via
+   the Quick Entry dialog (parity-matrix Tier 2 row).
+3. **Form tour + system console page** — remaining KB-backlog Desk pages.
+4. **Custom Report builder dialog + graph/chart reports** — server side
+   shipped; the Desk column-builder and chart rendering are pending.
+5. **Distribution hardening** — signed binaries, musl/static sizing +
+   stripped release (≤60 MB `sizes.sh` budget), Docker image; add the
+   slow scaffold suite (~9 min) to CI.
+6. **Tier 4** — portal pages, translations, multi-site, inbound
+   mail-to-Doc.
 2. ~~Fix the scaffold `cargo test` suite~~ **done** — 23 lib + 25
    integration tests green in parallel invocations (serial internally);
    snapshots refreshed, `csrf_token` scrubbed pre-snapshot (see above).
-3. **Desk UI gaps** — Users page and a single-DocType detail page (the only
-   two Desk surfaces still flagged in [frappe-compat.md](frappe-compat.md)),
-   built with the same `web/src/ui` Reka kit.
-4. **Build speed & CI** — #23 xtask workflows, #24 sccache + measured build
-   baselines (fast link profile already landed: rust-lld + debug-info
-   settings), #25 GitHub Actions (web/lite/full build matrix, smoke + parity on
-   Linux).
-5. **Crate split** — #19 `doktype-core`, #20 `doktype-engine`, #21 `doktype-api` with a
-   thin Loco shell; run the full harness after each split.
-6. **QuickJS depth** — #47 `frappe.db.*` / `frappe.model.*` shims +
-   server-side queries (the remainder of #28).
-7. **Docs & release** — #29 quickstart + compat refresh, Docker image,
-   signed binaries + checksums per platform.
-8. **Parked**: #57 vendored-Desk cutover — only resume by explicit decision.
+7. **Parked**: #57 vendored-Desk cutover — only resume by explicit decision.
+
+Landed since the original list: CI (#25 — lint/test/variants green on
+every push), scaffold `cargo test` suite fixed (23 + 25), LICENSE + NOTICE,
+v0.1.0 release tarballs (unsigned), `frappe.db.*` bridge (#47 core),
+Users/detail surfaces (generic list/form + Singles redirect).
 
 Every step: run `scripts/smoke.sh`, `scripts/parity.py` (fresh instance),
 `scripts/variants.sh` (lite/full/web) and the UI smoke in a browser before

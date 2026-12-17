@@ -30,7 +30,7 @@ for the capability matrix per edition.
 | Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from` applied on save (+ Desk fetch-confirm prompt); `depends_on`/`mandatory_depends_on` Desk-evaluated only |
 | Permissions & auth | roles, permlevel masking, `if_owner`, user permissions, doc shares, sid/CSRF sessions, API keys | ✅ Full | Role-profile expansion, key rotation, configurable password policy |
 | Desk — vendored Frappe frontend (`/desk`) | Real pinned Frappe Desk over doktype backend: boot payload, REST v2, `db.js`/`form` methods | ✅ Full | Generated workspace is a single "Home"; more `frappe.*` surface as UI testing reaches it |
-| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list (+kanban)/form/timeline, filters, settings, reports, dev page (browser-verified) | 🟡 Partial | Users page, Single-DocType page |
+| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list (kanban/calendar/gantt/tree/gallery/map)/form/timeline, filters, settings, reports, dev page, Files page, Inbox, Quick Entry dialog, print preview (browser-verified) | 🟡 Partial | kanban board-config persistence, form tour, system console page, visual builders |
 | Files & attachments | `File` DocType, multipart upload, public/private serving with owner/link checks | ✅ Full | CDN/S3 backends |
 | Comments, tags, assignments | Comment/feed merge, assign_to, Tag Link, Desk Activity tab | ✅ Full | — |
 | Workflow | transitions + actions, role gating, auto submit/cancel, Desk buttons/badge | ✅ Full | — |
@@ -129,7 +129,7 @@ feature-level roll-up.
 | Frappe feature | doktype today | Gap |
 | --- | --- | --- |
 | Desk bundle + assets | ✅ vendored frappe/frappe (pinned SHA), built with Frappe esbuild; `/desk` serves `desk.html`, `/assets/*` the built tree | — |
-| v16 boot payload | ✅ `workspaces.pages` (Home shell), `module_sidebars`, `canonical_shell`, `entity_module`, `module_app`, `home_shell`, `docs` metas, `page_info`, permission lists | generated workspace is single "Home"; real Workspace DocTypes pending |
+| v16 boot payload | ✅ `workspaces.pages` (Home shell), `module_sidebars`, `canonical_shell`, `entity_module`, `module_app`, `home_shell`, `docs` metas, `page_info`, permission lists | vendored-Desk boot workspace stays synthetic single "Home"; the native `/home` reads real Workspace docs (shipped) |
 | Session/cookies expected by `request.js` | ✅ `sid`, `csrf_token`, `user_id` (percent-encoded), cleared on logout | — |
 | Desk method surface | ✅ `getdoctype`, `getdoc`, `get_docinfo`, `get_desktop_page`, `search_link`, boot translations/session defaults/user permissions/recent tasks, `savedocs`/`submit`/`cancel` | further `frappe.*` calls surfaced by UI testing |
 | REST v2 used by `db.js` | ✅ `document/<dt>` GET/QUERY/POST, `document/<dt>/<name>` GET/PATCH/PUT/DELETE (trailing-slash aliases), `doctype/<dt>/count`, `doctype/<dt>/meta`; mirrored under `/admin/api/v2` | — |
@@ -167,11 +167,11 @@ feature-level roll-up.
 | Duplicate / bulk edit | ✅ Desk Duplicate button; `frappe.client.bulk_update` with per-row errors; list bulk-edit toolbar | — |
 | Scheduled jobs (cron) | ✅ `Scheduled Job Type` + `Scheduled Job Log`, background tick, Desk Run Now | — |
 | Persistent queue | ✅ `RQ Job` with JSON args, retries/backoff, last-error; `doktype.queue.enqueue` / `run_job` | — |
-| Email Queue | ✅ queue + retries + flush + file outbox + Desk Send Now; assignment and @mention notifications; templates pending | user templates |
+| Email Queue | ✅ queue + retries + flush + file outbox + Desk Send Now; assignment and @mention notifications; user Email Templates rendered (`render_template`, accounts resolved at send time) | — |
 | Hooks: `doc_events`, server scripts | ✅ Sandboxed JS `Server Script` hooks inside the document service (exact + `*` wildcard; mutate/veto docs) + `permission_query_conditions`/`link_query` script hooks + whitelisted `script.*` methods + `frappe.db.*`/`frappe.get_*`/`frappe.insert`/`publish_realtime` bridge (admin-context, depth-guarded) | — |
 | Client scripts / custom HTML | ❌ | #28 (later) |
 | Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation, Letter Head application; Print Settings gate draft/cancelled prints with Frappe's messages. Decision: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine — HTML/Jinja print formats are preserved but not executed | #38 |
-| Query reports / report builder | ✅ Query Reports (`Report` doctype + raw SELECT-only query, `frappe.desk.query_report.run`, Desk Reports page); visual report builder pending | #38 |
+| Query reports / report builder | ✅ Query Reports + Custom Reports + Script Reports; visual Report Builder v1 (DocType/columns/filters → live preview → save as Query Report) | #38 |
 | Data import/export (CSV) | ✅ `frappe.desk.reportview.export_query` writes a filtered CSV to a private File; `data_import.import_file` creates records from CSV with hooks and per-row errors; Desk Export/Import buttons | #38 |
 | Global search | ✅ `frappe.utils.global_search.search` (name/title/`in_global_search` fields, permission-filtered) + Desk palette records section | — |
 | Saved filters | ✅ `List Filter` doctype (owner-scoped, `reference_doctype`/`user`/`filter_name`/`filters`), `frappe.desk.listview.get_saved_filters/save_filter/delete_filter`; Desk list filter builder with save/apply/delete chips | #39 |
@@ -193,7 +193,7 @@ feature-level roll-up.
 | Cache (`frappe.cache`, bootinfo) | ✅ TTL cache with per-user namespaces, tag invalidation, stats, `DOKTYPE_CACHE_ENTRIES` cap | bootinfo payload |
 | Background jobs (RQ queues) | ✅ persistent `RQ Job` queue with retries/backoff (`doktype.queue.*`); Loco download worker | — |
 | Scheduler (cron, Scheduled Job Type) | ✅ background cron tick with `Scheduled Job Type`/`Log`, Desk Run Now | — |
-| Email queue & templates | ✅ `Email Queue` with retries, outbox files, flush; templates pending | user templates |
+| Email queue & templates | ✅ `Email Queue` with retries, outbox files, flush; user Email Templates rendered at send time | — |
 | Notifications (share/mention/assignment) | ✅ assignment and @mention emails + ToDo assignment rows | in-app notification docs |
 | File storage & serving | ✅ `data/files` + `data/private/files`, `/files/*` public, `/private/files/*` owner/linked-doc gated | CDN/S3 backends |
 | Realtime (socket.io → SSE) | ✅ `GET /api/events` (+ `/admin/api/events`) SSE stream, `doc_update` on create/update/delete/submit/cancel/amend/rename, permission-filtered per subscriber, Desk live form refresh | realtime notifications |

@@ -122,7 +122,7 @@ Capability matrix: [Architecture → Editions](architecture.md#editions).
 ## 6. Verify a change
 
 ```bash
-# 1) unit + integration (known-red scaffold tests, see note below)
+# 1) unit + integration (slow, ~9 min — see note below)
 cargo test
 
 # 2) smoke: boots its own throwaway DB on :8399
@@ -147,10 +147,10 @@ the Tier-1 dialog checks (prompt naming, fetch-confirm). Manual pass:
 login, list a DocType, create + save a record, open a dialog, use a
 Select, trigger a success toast — no console errors.
 
-> Known issue: the scaffold `cargo test` suite is currently red — tests share
-> `doktype_test.sqlite` (seeding trips `UNIQUE users.id`) and auth insta snapshots
-> predate `csrf_token`. Treat `smoke.sh` + `parity.py` as the green gates until
-> it is fixed (tracked in [roadmap.md](roadmap.md)).
+> The scaffold `cargo test` suite is green (23 lib + 25 integration,
+> `#[serial]` over the shared `doktype_test.sqlite`, ~9 min). CI gates on
+> the library tests plus the shell harnesses (`smoke.sh`, `parity.py`,
+> `variants.sh`); run the full suite locally before cutting a release.
 
 ## 7. Development loop
 
