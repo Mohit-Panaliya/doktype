@@ -21,6 +21,8 @@ export interface DocField {
   depends_on?: string
   mandatory_depends_on?: string
   allow_bulk_edit?: Flag
+  allow_in_quick_entry?: Flag
+  is_virtual?: Flag
   in_filter?: Flag
   bold?: Flag
   read_only_depends_on?: string
@@ -71,6 +73,7 @@ export interface DocType {
   sort_order?: string
   allow_rename?: Flag
   track_changes?: Flag
+  quick_entry?: Flag
   custom?: Flag
   fields: DocField[]
   permissions?: DocPerm[]

@@ -89,6 +89,11 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Quick Entry dialog** — list Add opens a dialog (Frappe
+  `QuickEntryForm` semantics) when the DocType sets `quick_entry`: fields
+  are reqd ∨ allow_in_quick_entry (prompt autoname prepends the name
+  field; mandatory child Table bails to the full form), with an
+  Edit-in-full-page escape. Builder + field-editor toggles shipped.
 - **Gallery + Map list views** — `?view=gallery` image-card grid (Image/
   Attach Image field picker, authed blob images, `*` list projection) and
   `?view=map` schematic offline pin plot over Geolocation fields (objects,
@@ -103,7 +108,7 @@ Found by comparing the KB/JS inventory against the native Desk:
   private toggle), Open preview (image/PDF embed), Save (blob download),
   Move to folder (incl. new subfolders), Delete (blob purged).
 
-Recorded backlog from the inventory (not yet built): quick-entry dialog, kanban board
+Recorded backlog from the inventory (not yet built): kanban board
 config persistence, form tour, system console page,
 visual builders (form/workflow/print-format), custom controls API,
 client scripts engine.

@@ -581,7 +581,7 @@ Browser-verified with Playwright (headless Chromium): button → dialog →
 blob iframe → clean close, no console errors. `web/dist` rebuilt +
 binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
 backlog — Files page (shipped below), gallery/map/inbox views (shipped
-below), then quick entry.
+below), quick entry (shipped below), then kanban board-config persistence.
 
 **Files page shipped (2026-12-17):** `File.folder` field (seed default
 `Home` + Custom Field overlay for upgraded DBs) and an optional sanitized
@@ -615,6 +615,22 @@ browser-verified in headless Chromium (gallery blob decode, pin click
 navigation, inbox complete) plus Files/print-preview smokes re-run green.
 Master matrix now 91/11/28 of 130. Next: quick-entry dialog, kanban
 board-config persistence.
+
+**Quick Entry dialog shipped (2026-12-17):** Frappe `QuickEntryForm`
+semantics in DocListPage — when the DocType meta flag `quick_entry` is set
+and the field set `(reqd || allow_in_quick_entry) && !read_only &&
+!is_virtual` (Tab/layout/table excluded, mandatory child Table bails to
+the full form) is non-empty, list Add opens a dialog instead of the full
+form; prompt autoname prepends a `__newname` field sent as the doc name;
+"Edit in full page" escapes to the form. Field defaults prefill. Builder
+Behaviour toggle (`quick_entry`) and field-editor toggle
+(`allow_in_quick_entry`) shipped; both matrix rows flipped ❌/🟡→✅
+(master 92/11/27, DocType props 31/30, DocField props 34/22). Scoped via
+Rust Anything analyze on Frappe's quick_entry.js (ready leaf unit).
+Browser-verified: dialog field set exact (prompt+reqd+allow, optional
+excluded), save creates with a prompt name, non-opted-in DocType falls
+back to the full form. Remaining trigger: Link-field create-from-link
+quick-create. Next: kanban board-config persistence.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

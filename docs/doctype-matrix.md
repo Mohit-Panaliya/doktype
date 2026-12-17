@@ -21,7 +21,7 @@ Because both `DocType` and `DocField` serialize through a flattened
 `extra` map, *no* Frappe property is silently dropped today — the 🟡
 "extra-preserved" rows are about enforcement, not data loss.
 
-Counted from the tables below: **DocType properties 30 ✅ · 31 🟡** · **DocField properties 33 ✅ · 23 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
+Counted from the tables below: **DocType properties 31 ✅ · 30 🟡** · **DocField properties 34 ✅ · 22 🟡** · **DocPerm properties 17 ✅ · 1 🟡**
 (grouped rows cover several Frappe properties each, so the property count
 is higher than the row count).
 
@@ -38,7 +38,7 @@ the last row.
 | `istable` | ✅ | Child tables via parent documents |
 | `issingle` | ✅ | `tabSingles` save/get; Desk list route redirects to the single's form |
 | `editable_grid` | 🟡 | Typed; grid-editing behavior is Desk-side and partial |
-| `quick_entry` | 🟡 | Typed; quick-entry dialog behavior partial |
+| `quick_entry` | ✅ | Typed; list Add opens the Quick Entry dialog when set (builder toggle shipped) |
 | `track_changes` | ✅ | `tabVersion` history + Desk tab |
 | `track_seen` | ✅ | Typed + executed: `_seen` stamped on HTTP loads (Frappe `add_seen`), reset to the saving user on create/update, exposed on reads (row writers pass `_seen` through) |
 | `track_views` | ✅ | Typed + executed: seeded `View Log` doctype; engine records a row on HTTP document loads |
@@ -111,7 +111,7 @@ the last row.
 | `in_standard_filter` | ✅ | Desk filter bar |
 | `in_global_search` | ✅ | Global search scope |
 | `in_preview` | 🟡 | Typed; preview-popup rendering partial |
-| `allow_in_quick_entry` | 🟡 | Typed; quick-entry behavior partial |
+| `allow_in_quick_entry` | ✅ | Typed; field joins the Quick Entry dialog field set (field-editor toggle shipped) |
 | `bold` | 🟡 | Typed; Desk form styling only |
 | `translatable` | 🟡 | Extra-preserved (no translation system) |
 | `collapsible` | ✅ | Typed + Desk section-collapse rendering (manual toggle + `collapsible_depends_on` initial state) |

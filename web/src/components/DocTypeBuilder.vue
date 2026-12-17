@@ -48,6 +48,7 @@ function blankDocType(): DocType {
     sort_order: 'desc',
     allow_rename: 0,
     track_changes: 1,
+    quick_entry: 0,
     custom: 1,
     description: '',
     fields: [],
@@ -65,7 +66,7 @@ function assign(d: DocType) {
   dt.fields = Array.isArray(d.fields) ? d.fields.map((f) => ({ ...f })) : []
   dt.permissions = Array.isArray(d.permissions) ? d.permissions.map((p) => ({ ...p })) : []
   // Normalise flags to 0/1 so CheckBox binding & payloads are consistent.
-  for (const k of ['istable', 'issingle', 'is_submittable', 'allow_rename', 'track_changes', 'custom'] as const) {
+  for (const k of ['istable', 'issingle', 'is_submittable', 'allow_rename', 'track_changes', 'quick_entry', 'custom'] as const) {
     ;(dt as Record<string, unknown>)[k] = flag((dt as Record<string, unknown>)[k]) ? 1 : 0
   }
 }
@@ -578,6 +579,7 @@ watch(
               <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <CheckBox v-model="dt.allow_rename" label="Allow Rename" />
                 <CheckBox v-model="dt.track_changes" label="Track Changes" />
+                <CheckBox v-model="dt.quick_entry" label="Quick Entry" />
                 <CheckBox v-model="dt.is_submittable" label="Is Submittable" />
                 <CheckBox v-model="dt.istable" label="Is Child Table (istable)" />
                 <CheckBox v-model="dt.issingle" label="Is Single (issingle)" />

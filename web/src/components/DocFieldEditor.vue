@@ -39,6 +39,7 @@ function blank(): DocField {
     in_standard_filter: 0,
     allow_on_submit: 0,
     non_negative: 0,
+    allow_in_quick_entry: 0,
     default: '',
     permlevel: 0,
     depends_on: '',
@@ -129,7 +130,7 @@ function save() {
   }
   if (form.options) out.options = form.options
   if (form.default !== '' && form.default !== undefined && form.default !== null) out.default = form.default
-  for (const f of ['reqd', 'unique', 'read_only', 'hidden', 'in_list_view', 'in_standard_filter', 'allow_on_submit', 'non_negative'] as const) {
+  for (const f of ['reqd', 'unique', 'read_only', 'hidden', 'in_list_view', 'in_standard_filter', 'allow_on_submit', 'non_negative', 'allow_in_quick_entry'] as const) {
     out[f] = form[f] ? 1 : 0
   }
   out.permlevel = Number(form.permlevel ?? 0)
@@ -265,6 +266,7 @@ function setType(t: string) {
           <CheckBox v-model="form.reqd" label="Required" />
           <CheckBox v-model="form.unique" label="Unique" />
           <CheckBox v-model="form.read_only" label="Read only" />
+          <CheckBox v-model="form.allow_in_quick_entry" label="Allow in quick entry" />
           <CheckBox v-model="form.hidden" label="Hidden" />
           <CheckBox v-model="form.in_list_view" label="In list view" />
           <CheckBox v-model="form.in_standard_filter" label="In standard filter" />
