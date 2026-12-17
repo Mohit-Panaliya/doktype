@@ -89,6 +89,10 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Link create-from-link** — the Link control's `+` button and dropdown
+  footer open the shared Quick Entry dialog for the target DocType and
+  land the created doc in the field; ineligible targets open the full
+  form in a new tab.
 - **Kanban board-config persistence** — the kanban group-by field is
   saved per user + DocType through `frappe.model.utils.user_settings`
   (new owner-scoped `User Settings` DocType) and restored on load.

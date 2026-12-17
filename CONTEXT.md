@@ -586,7 +586,8 @@ blob iframe → clean close, no console errors. `web/dist` rebuilt +
 binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
 backlog — Files page (shipped below), gallery/map/inbox views (shipped
 below), quick entry (shipped below), kanban board-config persistence
-(shipped below), then Link-field create-from-link.
+(shipped below), Link-field create-from-link (shipped below), then
+form tour + system console.
 
 **Files page shipped (2026-12-17):** `File.folder` field (seed default
 `Home` + Custom Field overlay for upgraded DBs) and an optional sanitized
@@ -678,6 +679,21 @@ with the fetched blob). Browser-verified: default Status grouping →
 switch to Stage → persisted via API → restored after reload. Named
 Kanban Boards (column_order/filters per board) remain a later item.
 Next: Link-field create-from-link quick-create.
+
+**Link create-from-link shipped (2026-12-17):** the Quick Entry dialog is
+now a shared component (`web/src/components/QuickEntryDialog.vue`, used
+by both list Add and Link fields; DocListPage's inline copy removed). The
+Link control gains a `+` button and a dropdown footer item ("Create new
+<DocType>") opening it for the target DocType; on save the created doc
+name is emitted into the field (triggering the parent form's normal
+fetch/link handling). Ineligible targets (no `quick_entry` opt-in) open
+the full form in a new tab so in-progress form data is not lost; the
+dropdown now also opens with zero search results so the create affordance
+is discoverable. Browser-verified: create LC Author from a new LC Book
+form (prompt name lands in the field, book saves), User target falls back
+to a full-form tab, and the list-Add quick entry still works through the
+shared component. Master matrix now 94/11/25 of 130. Next: form tour +
+system console page.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

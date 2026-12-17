@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { paths } from '../router'
+import QuickEntryDialog from './QuickEntryDialog.vue'
+import type { Doc } from '../api'
 import { INPUT_CLASS, MONO_INPUT_CLASS, TEXTAREA_CLASS } from './styles'
 import { searchLink, uploadFile, type DocField, type LinkSearchResult } from '../api'
 import { toast } from '../toast'
@@ -22,6 +26,33 @@ const props = defineProps<{
   docname?: string
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: unknown): void }>()
+
+const router = useRouter()
+const linkCreateOpen = ref(false)
+
+const linkTarget = computed(() => (props.field.options || '').trim())
+const linkCreateEnabled = computed(
+  () =>
+    type.value === 'Link' &&
+    !!linkTarget.value &&
+    !props.disabled &&
+    props.field.read_only !== 1 &&
+    props.field.read_only !== true,
+)
+
+function openLinkCreate() {
+  if (!linkCreateEnabled.value) return
+  linkOpen.value = false
+  linkCreateOpen.value = true
+}
+
+function onLinkCreated(doc: Doc) {
+  if (doc.name) emit('update:modelValue', doc.name)
+}
+
+function openLinkFullForm() {
+  window.open(router.resolve(paths.docNew(linkTarget.value)).href, '_blank')
+}
 
 const type = computed(() => props.field.fieldtype)
 
@@ -95,7 +126,7 @@ async function runLinkSearch(text: string) {
   if (!target) return
   try {
     linkResults.value = await searchLink(target, text, parseLinkFilters())
-    linkOpen.value = linkResults.value.length > 0
+    linkOpen.value = true
   } catch {
     linkOpen.value = false
   }
@@ -359,8 +390,18 @@ async function onPickFile(ev: Event) {
       @focus="onLinkFocus"
       @focusout="linkOpen = false"
     />
+    <button
+      v-if="linkCreateEnabled"
+      type="button"
+      class="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-4 text-ink-gray-5 hover:bg-surface-gray-2 hover:text-ink-gray-9"
+      :title="`Create new ${field.options || 'record'}`"
+      @mousedown.prevent
+      @click="openLinkCreate"
+    >
+      <span class="lucide-plus size-3.5" />
+    </button>
     <span
-      v-if="type === 'Link'"
+      v-else-if="type === 'Link'"
       class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-gray-4"
       :title="`Links to ${field.options || 'another DocType'}`"
     >
@@ -374,7 +415,7 @@ async function onPickFile(ev: Event) {
       dyn
     </span>
     <div
-      v-if="type === 'Link' && linkOpen && linkResults.length"
+      v-if="type === 'Link' && linkOpen"
       class="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-6 border border-outline-gray-2 bg-surface-base shadow-lg"
     >
       <button
@@ -386,6 +427,25 @@ async function onPickFile(ev: Event) {
       >
         {{ r.label }}
       </button>
+      <button
+        v-if="linkCreateEnabled"
+        type="button"
+        class="flex w-full items-center gap-1 border-t border-outline-gray-1 px-3 py-1.5 text-left text-[13px] text-ink-gray-6 hover:bg-surface-gray-2"
+        @mousedown.prevent="openLinkCreate"
+      >
+        <span class="lucide-plus size-3.5" />
+        Create new {{ field.options }}
+      </button>
     </div>
   </div>
+
+  <QuickEntryDialog
+    v-if="type === 'Link'"
+    :open="linkCreateOpen"
+    :doctype="linkTarget"
+    full-page-mode="tab"
+    @update:open="(v: boolean) => (linkCreateOpen = v)"
+    @created="onLinkCreated"
+    @ineligible="openLinkFullForm"
+  />
 </template>

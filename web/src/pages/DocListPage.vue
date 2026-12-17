@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, Dialog, Select, TextInput } from '../ui'
+import { Button, Select, TextInput } from '../ui'
 import { paths } from '../router'
 import PageHeader from '../components/PageHeader.vue'
-import DocFieldInput from '../components/DocFieldInput.vue'
+import QuickEntryDialog from '../components/QuickEntryDialog.vue'
 import StatusPill from '../components/StatusPill.vue'
-import { ApiError, bulkUpdate, createDoc, deleteFilter, exportCsv, fetchFileBlob, getSavedFilters, getUserSettings, importCsv, listDocs, saveFilter, saveUserSettings, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
+import { ApiError, bulkUpdate, deleteFilter, exportCsv, fetchFileBlob, getSavedFilters, getUserSettings, importCsv, listDocs, saveFilter, saveUserSettings, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
 import { ensureLoaded, flag } from '../store'
 import { docstatusLabel, formatDateTime, formatNumber, isLayoutField, isTableField, NUMERIC_FIELD_TYPES, toText } from '../utils'
 import { toast } from '../toast'
@@ -68,8 +68,6 @@ const groupRows = ref<Doc[]>([])
 const galleryField = ref('')
 const mapField = ref('')
 const quickOpen = ref(false)
-const quickSaving = ref(false)
-const quickDoc = ref<Record<string, unknown>>({})
 const galleryUrls = ref<Map<string, string>>(new Map())
 const galleryPending = new Set<string>()
 
@@ -861,78 +859,15 @@ function openRow(d: Doc) {
   router.push(paths.docForm(doctypeParam.value, String(d.name)))
 }
 
-/// Frappe QuickEntryForm eligibility (form/quick_entry.js): the DocType
-/// must opt in via `quick_entry`; dialog fields are
-/// `(reqd || allow_in_quick_entry) && !read_only && !is_virtual`, Tab
-/// Breaks excluded; a mandatory child Table or an empty field set falls
-/// back to the full form. Prompt autoname prepends a `__newname` field.
-const quickEntryFields = computed<DocField[] | null>(() => {
-  const meta = docType.value
-  if (!meta || !flag(meta.quick_entry)) return null
-  if ((meta.fields ?? []).some((f) => f.fieldtype === 'Table' && flag(f.reqd))) return null
-  const fields = (meta.fields ?? []).filter(
-    (f) =>
-      (flag(f.reqd) || flag(f.allow_in_quick_entry)) &&
-      !flag(f.read_only) &&
-      !flag(f.is_virtual) &&
-      f.fieldtype !== 'Tab Break' &&
-      !isLayoutField(f) &&
-      !isTableField(f),
-  )
-  if (!fields.length) return null
-  const out = [...fields]
-  if (String(meta.autoname ?? '').toLowerCase() === 'prompt') {
-    out.unshift({ fieldname: '__newname', fieldtype: 'Data', label: `${meta.name} Name`, reqd: 1 })
-  }
-  return out
-})
-
-function openQuickEntry(): boolean {
-  const fields = quickEntryFields.value
-  if (!fields) return false
-  const doc: Record<string, unknown> = {}
-  for (const f of fields) {
-    if (f.default !== undefined && f.default !== null && typeof f.default !== 'object') {
-      doc[f.fieldname] = f.default
-    }
-  }
-  quickDoc.value = doc
-  quickOpen.value = true
-  return true
-}
-
-async function saveQuickEntry() {
-  const fields = quickEntryFields.value
-  if (!fields) return
-  quickSaving.value = true
-  try {
-    const payload: Record<string, unknown> = {}
-    for (const f of fields) {
-      if (f.fieldname === '__newname') continue
-      const v = quickDoc.value[f.fieldname]
-      if (v !== undefined && v !== null && v !== '') payload[f.fieldname] = v
-    }
-    const newName = quickDoc.value.__newname
-    if (typeof newName === 'string' && newName.trim()) payload.name = newName.trim()
-    await createDoc(doctypeParam.value, payload)
-    quickOpen.value = false
-    toast.success(`${doctypeParam.value} saved`)
-    void load()
-  } catch (e) {
-    toast.error(e instanceof ApiError ? e.message : 'Could not save')
-  } finally {
-    quickSaving.value = false
-  }
-}
-
-function editInFullPage() {
-  quickOpen.value = false
-  router.push(paths.docNew(doctypeParam.value))
+function onQuickCreated() {
+  toast.success(`${doctypeParam.value} saved`)
+  void load()
 }
 
 function newDoc() {
-  if (openQuickEntry()) return
-  router.push(paths.docNew(doctypeParam.value))
+  // QuickEntryDialog decides eligibility (Frappe QuickEntryForm rules)
+  // and emits `ineligible`, which falls back to the full form.
+  quickOpen.value = true
 }
 
 function prevPage() {
@@ -1612,31 +1547,11 @@ onMounted(load)
     </div>
   </div>
 
-  <Dialog
+  <QuickEntryDialog
     :open="quickOpen"
-    :title="`New ${doctypeParam}`"
-    size="md"
+    :doctype="doctypeParam"
     @update:open="(v: boolean) => (quickOpen = v)"
-  >
-    <div class="space-y-3">
-      <div v-for="f in quickEntryFields ?? []" :key="f.fieldname">
-        <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">
-          <span class="truncate">{{ f.label || f.fieldname }}</span>
-          <span v-if="flag(f.reqd)" class="text-ink-red-7"> *</span>
-        </label>
-        <DocFieldInput
-          :field="f"
-          :model-value="quickDoc[f.fieldname]"
-          :doctype="doctypeParam"
-          @update:model-value="(v: unknown) => (quickDoc[f.fieldname] = v)"
-        />
-      </div>
-    </div>
-    <template #actions>
-      <Button variant="subtle" label="Edit in full page" @click="editInFullPage" />
-      <span class="flex-1" />
-      <Button variant="subtle" label="Cancel" @click="quickOpen = false" />
-      <Button label="Save" :loading="quickSaving" @click="saveQuickEntry" />
-    </template>
-  </Dialog>
+    @created="onQuickCreated"
+    @ineligible="router.push(paths.docNew(doctypeParam))"
+  />
 </template>
