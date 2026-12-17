@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { paths } from '../router'
 import QuickEntryDialog from './QuickEntryDialog.vue'
 import type { Doc } from '../api'
 import { INPUT_CLASS, MONO_INPUT_CLASS, TEXTAREA_CLASS } from './styles'
-import { searchLink, uploadFile, type DocField, type LinkSearchResult } from '../api'
+import { fetchFileBlob, searchLink, uploadFile, type DocField, type LinkSearchResult } from '../api'
 import { toast } from '../toast'
 import {
   formatNumber,
@@ -108,6 +108,33 @@ const linkResults = ref<LinkSearchResult[]>([])
 const linkOpen = ref(false)
 let linkTimer: ReturnType<typeof setTimeout> | undefined
 
+// Result thumbnails: search_link returns the target doc's image_field
+// file_url; resolve through authed blob fetch (private files need the
+// header) and cache object URLs by source URL.
+const linkImageUrls = ref<Map<string, string>>(new Map())
+const linkImagePending = new Set<string>()
+
+async function resolveLinkImages(results: LinkSearchResult[]) {
+  for (const r of results) {
+    const image = r.image
+    if (!image || linkImageUrls.value.has(image) || linkImagePending.has(image)) continue
+    linkImagePending.add(image)
+    try {
+      const blob = await fetchFileBlob(image)
+      linkImageUrls.value.set(image, URL.createObjectURL(blob))
+    } catch {
+      // thumbnail optional — the label stands alone
+    } finally {
+      linkImagePending.delete(image)
+    }
+  }
+}
+
+onUnmounted(() => {
+  for (const u of linkImageUrls.value.values()) URL.revokeObjectURL(u)
+  linkImageUrls.value = new Map()
+})
+
 function parseLinkFilters(): unknown {
   const raw = props.field.link_filters
   if (typeof raw === 'string') {
@@ -127,6 +154,7 @@ async function runLinkSearch(text: string) {
   try {
     linkResults.value = await searchLink(target, text, parseLinkFilters())
     linkOpen.value = true
+    void resolveLinkImages(linkResults.value)
   } catch {
     linkOpen.value = false
   }
@@ -422,10 +450,17 @@ async function onPickFile(ev: Event) {
         v-for="r in linkResults"
         :key="r.value"
         type="button"
-        class="block w-full px-3 py-1.5 text-left text-[13px] text-ink-gray-8 hover:bg-surface-gray-2"
+        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-ink-gray-8 hover:bg-surface-gray-2"
         @mousedown.prevent="pickLink(r)"
       >
-        {{ r.label }}
+        <img
+          v-if="r.image && linkImageUrls.get(r.image)"
+          :src="linkImageUrls.get(r.image)"
+          alt=""
+          class="size-6 shrink-0 rounded-full object-cover"
+        />
+        <span v-else-if="r.image" class="lucide-image size-6 shrink-0 text-ink-gray-4" />
+        <span class="min-w-0 flex-1 truncate">{{ r.label }}</span>
       </button>
       <button
         v-if="linkCreateEnabled"

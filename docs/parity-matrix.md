@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **96 ✅ done · 11 🟡 partial · 25 ❌ missing** (132 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **97 ✅ done · 10 🟡 partial · 25 ❌ missing** (132 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -134,7 +134,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | List group-by sidebar (counts per Select value, click-to-filter) | ✅ | filter-bar group picker; counts over a 500-row fetch |
 | Awesomebar shortcut (Ctrl/Cmd+K) | ✅ | focuses global search (official Keyboard Shortcuts parity) |
 | Link widget create-from-link | ✅ | Link control `+` button + dropdown footer open the shared Quick Entry dialog for the target DocType (ineligible targets open the full form in a new tab); created name lands in the field |
-| Link widget images | 🟡 | `search_link` returns `image`; Desk dropdown renders label only |
+| Link widget images | ✅ | `search_link` image rendered as dropdown thumbnail (authed blob fetch + object-URL cache) |
 | Quick Entry dialog (`quick_entry`/`allow_in_quick_entry`) | ✅ | list Add opens dialog with reqd + allow_in_quick_entry fields (prompt-autoname `__newname` prepended, mandatory-Table bail-out to full form); builder toggles both flags. Link-field create-from-link shipped (row above) |
 | Child-grid advanced modes (`row_format`, compressed rows) | 🟡 | basic child editor; row_format preserved only |
 | Users management page | ❌ | Settings has flags/sessions; no dedicated Users Desk page |

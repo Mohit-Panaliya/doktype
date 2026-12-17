@@ -89,6 +89,8 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Link widget images** — Link dropdown results render the target
+  doc's `image_field` thumbnail (authed blob fetch, cached object URLs).
 - **Report charts** — Script Reports can return a `chart` (object key or
   trailing tuple element) which `query_report.run` passes through; the
   Desk renders Bar/Line/Percentage/Pie/Donut charts (values summed per

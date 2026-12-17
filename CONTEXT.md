@@ -742,6 +742,20 @@ dialog chart persists across reload; script chart renders unprompted.
 Next: distribution hardening (signing, stripped/musl sizing vs the
 60 MB budget, Docker image, scaffold suite into CI).
 
+**Link widget images shipped (2026-12-17):** `search_link` already
+returned each result's `image_field` file_url; the Desk Link dropdown
+now renders it as a thumbnail next to the label (authed blob fetch —
+private files need the header — cached by source URL, revoked on
+unmount). Parity row flipped 🟡→✅ (master 97/10/25 of 132).
+Browser-verified: author thumbnail decodes in the dropdown and picking
+the result sets the link; create-from-link and list quick-entry
+regression smokes re-run green. Note on tooling: `browser-use` was
+checked for this pass but is not installed in this environment and no
+LLM provider key or local model endpoint is configured for its agent;
+verification used the deterministic Playwright harness (9 smokes)
+instead. Remaining hardening: musl-static + Docker + scaffold suite in
+CI, then Tier 4.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
