@@ -1968,6 +1968,7 @@ async fn call(
                 document_service::meta(&registry, &ref_doctype).map_err(engine_error)?;
             permissions::check(&ref_dt, &user, Action::Report, 0, None)
                 .map_err(|msg| engine_error(EngineError::Permission(msg)))?;
+            let mut chart_value: Option<JsonValue> = None;
             // Script Reports: a Server Script API method returns
             // {columns, result} (or [columns, rows]); filters pass through.
             let (mut columns_meta, mut result): (Vec<JsonValue>, Vec<JsonValue>) =
@@ -2002,7 +2003,7 @@ async fn call(
                             .cloned()
                             .unwrap_or(JsonValue::Null),
                     ),
-                    JsonValue::Array(pair) if pair.len() == 2 => {
+                    JsonValue::Array(pair) if pair.len() >= 2 => {
                         (pair[0].clone(), pair[1].clone())
                     }
                     _ => {
@@ -2010,6 +2011,17 @@ async fn call(
                             "Script Report must return {columns, result}".to_string(),
                         ))
                     }
+                };
+                // Frappe tuple returns carry [columns, result, message?,
+                // chart?, ...]: pass the chart object through untouched.
+                chart_value = match &out {
+                    JsonValue::Object(map) => map.get("chart").cloned(),
+                    JsonValue::Array(pair) => pair
+                        .iter()
+                        .skip(2)
+                        .find(|v| v.is_object())
+                        .cloned(),
+                    _ => None,
                 };
                 let columns_arr = columns_raw.as_array().cloned().unwrap_or_default();
                 let fieldnames: Vec<String> = columns_arr
@@ -2126,6 +2138,9 @@ async fn call(
             payload.insert("result".to_string(), JsonValue::Array(result));
             if custom_transforms.is_some() {
                 payload.insert("custom_filters".to_string(), custom_filters);
+            }
+            if let Some(chart) = chart_value {
+                payload.insert("chart".to_string(), chart);
             }
             message(JsonValue::Object(payload))
         }

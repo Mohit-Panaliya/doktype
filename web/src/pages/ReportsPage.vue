@@ -7,10 +7,12 @@ import {
   callMethod,
   createDoc,
   getDoc,
+  getUserSettings,
   listDocTypes,
   listDocs,
   previewQuery,
   runReport,
+  saveUserSettings,
   type Doc,
   type DocType,
   type ReportRun,
@@ -58,6 +60,7 @@ async function runSelected(name: string) {
   error.value = ''
   try {
     run.value = await runReport(name)
+    void loadReportChartChoice(name)
   } catch (e) {
     run.value = null
     error.value = e instanceof ApiError ? e.message : 'Report failed'
@@ -425,6 +428,148 @@ async function saveCustomize() {
   }
 }
 
+/* ---------------- Report charts (script chart + Add Chart dialog) ---------------- */
+
+interface ChartOpts {
+  type: string
+  x_field: string
+  y_field: string
+}
+
+const NUMERIC_TYPES = new Set(['Int', 'Float', 'Currency', 'Percent'])
+const CHART_TYPES = ['Bar', 'Line', 'Percentage', 'Pie', 'Donut']
+
+const reportSettings = ref<Record<string, unknown>>({})
+const userChart = ref<ChartOpts | null>(null)
+const chartDialogOpen = ref(false)
+const chartDraft = ref<ChartOpts>({ type: 'Bar', x_field: '', y_field: '' })
+
+function isNumericColumn(c: { fieldname: string; fieldtype?: string }): boolean {
+  if (c.fieldtype && NUMERIC_TYPES.has(c.fieldtype)) return true
+  const rows = run.value?.result ?? []
+  const vals = rows
+    .map((r) => r[c.fieldname])
+    .filter((v) => v !== null && v !== undefined && v !== '')
+  return vals.length > 0 && vals.every((v) => Number.isFinite(Number(v)))
+}
+
+const numericColumns = computed(() =>
+  (run.value?.columns ?? []).filter((c) => isNumericColumn(c)),
+)
+const categoryColumns = computed(() =>
+  (run.value?.columns ?? []).filter((c) => !isNumericColumn(c)),
+)
+
+function chartOptsFromRun(chart: unknown): ChartOpts | null {
+  if (!chart || typeof chart !== 'object') return null
+  const c = chart as Record<string, unknown>
+  const x = String(c.x_field ?? '')
+  const yRaw = Array.isArray(c.y_fields) ? c.y_fields[0] : c.y_field
+  const y =
+    yRaw && typeof yRaw === 'object'
+      ? String((yRaw as Record<string, unknown>).y_field ?? '')
+      : String(yRaw ?? '')
+  if (!x || !y) return null
+  const type = String(c.chart_type ?? c.type ?? 'Bar')
+  return { type: CHART_TYPES.includes(type) ? type : 'Bar', x_field: x, y_field: y }
+}
+
+const scriptChartOpts = computed(() => chartOptsFromRun(run.value?.chart))
+const effectiveChart = computed<ChartOpts | null>(() => userChart.value ?? scriptChartOpts.value)
+
+interface ChartSeries {
+  labels: string[]
+  values: number[]
+  max: number
+}
+
+function buildChartSeries(source: ReportRun | null, opts: ChartOpts | null): ChartSeries | null {
+  if (!source || !opts) return null
+  const totals = new Map<string, number>()
+  for (const row of source.result) {
+    const key = String(row[opts.x_field] ?? '')
+    const v = Number(row[opts.y_field] ?? 0)
+    totals.set(key, (totals.get(key) ?? 0) + (Number.isFinite(v) ? v : 0))
+  }
+  const entries = [...totals.entries()].slice(0, 20)
+  if (!entries.length) return null
+  const values = entries.map((e) => e[1])
+  return { labels: entries.map((e) => e[0]), values, max: Math.max(1, ...values) }
+}
+
+const chartSeries = computed(() => buildChartSeries(run.value, effectiveChart.value))
+const chartPreviewSeries = computed(() => buildChartSeries(run.value, chartDraft.value))
+
+function linePoints(series: ChartSeries): string {
+  if (series.values.length < 2) return ''
+  return series.values
+    .map((v, i) => `${(i / (series.values.length - 1)) * 640},${150 - (v / series.max) * 140}`)
+    .join(' ')
+}
+
+async function loadReportChartChoice(reportName: string) {
+  userChart.value = null
+  try {
+    reportSettings.value = await getUserSettings('Report')
+  } catch {
+    reportSettings.value = {}
+  }
+  const saved = reportSettings.value[`chart:${reportName}`]
+  if (saved && typeof saved === 'object') {
+    const s = saved as Record<string, unknown>
+    const opts: ChartOpts = {
+      type: String(s.type ?? 'Bar'),
+      x_field: String(s.x_field ?? ''),
+      y_field: String(s.y_field ?? ''),
+    }
+    if (opts.x_field && opts.y_field) userChart.value = opts
+  }
+}
+
+function openChartDialog() {
+  const cur = effectiveChart.value
+  chartDraft.value = cur
+    ? { ...cur }
+    : {
+        type: 'Bar',
+        x_field: categoryColumns.value[0]?.fieldname ?? '',
+        y_field: numericColumns.value[0]?.fieldname ?? '',
+      }
+  chartDialogOpen.value = true
+}
+
+async function saveReportChart() {
+  const name = selected.value
+  if (!name || !chartDraft.value.x_field || !chartDraft.value.y_field) {
+    toast.error('Pick an X field and a Y field')
+    return
+  }
+  const merged = { ...reportSettings.value, [`chart:${name}`]: { ...chartDraft.value } }
+  reportSettings.value = merged
+  userChart.value = { ...chartDraft.value }
+  chartDialogOpen.value = false
+  try {
+    await saveUserSettings('Report', merged)
+    toast.success('Chart saved for this report')
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not save chart choice')
+  }
+}
+
+async function clearReportChart() {
+  const name = selected.value
+  if (!name) return
+  const merged = { ...reportSettings.value }
+  delete merged[`chart:${name}`]
+  reportSettings.value = merged
+  userChart.value = null
+  try {
+    await saveUserSettings('Report', merged)
+  } catch {
+    // local clear stands even if persistence fails
+  }
+}
+
 onMounted(loadReports)
 </script>
 
@@ -445,6 +590,15 @@ onMounted(loadReports)
           :label="String(current.report_type ?? '').toLowerCase() === 'custom report' ? 'Edit Customization' : 'Customize'"
           :disabled="running"
           @click="openCustomize"
+        />
+        <Button
+          v-if="run && numericColumns.length && categoryColumns.length"
+          theme="gray"
+          variant="subtle"
+          size="sm"
+          icon-left="lucide-bar-chart-3"
+          label="Chart"
+          @click="openChartDialog"
         />
         <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="New Report" @click="openBuilder" />
       </div>
@@ -563,6 +717,56 @@ onMounted(loadReports)
         <p v-if="error" class="mb-3 rounded-6 border border-outline-red-2 bg-surface-red-1 px-3 py-2 text-sm text-ink-red-7">{{ error }}</p>
         <p v-if="current && current.ref_doctype" class="mb-2 text-xs text-ink-gray-4">Source: {{ current.ref_doctype }}</p>
 
+        <div
+          v-if="effectiveChart && chartSeries"
+          class="mb-3 rounded-8 border border-outline-gray-1 bg-surface-base p-3"
+        >
+          <div class="mb-2 flex flex-wrap items-center gap-2">
+            <span class="lucide-bar-chart-3 size-4 text-ink-gray-5" />
+            <span class="text-sm font-medium text-ink-gray-9">{{ effectiveChart.type }} chart</span>
+            <span class="text-xs text-ink-gray-5">{{ effectiveChart.y_field }} by {{ effectiveChart.x_field }}</span>
+            <span v-if="userChart" class="rounded-full bg-surface-gray-2 px-1.5 py-0.5 text-[11px] text-ink-gray-6">saved</span>
+            <button
+              v-if="userChart"
+              type="button"
+              class="ml-auto text-xs text-ink-gray-5 hover:text-ink-red-7"
+              @click="clearReportChart"
+            >
+              Clear chart
+            </button>
+          </div>
+          <svg
+            v-if="effectiveChart.type === 'Line' && chartSeries.values.length > 1"
+            viewBox="0 0 640 170"
+            class="h-44 w-full"
+            preserveAspectRatio="none"
+          >
+            <polyline :points="linePoints(chartSeries)" fill="none" stroke="#171717" stroke-width="2" />
+            <circle
+              v-for="(v, i) in chartSeries.values"
+              :key="i"
+              :cx="(i / (chartSeries.values.length - 1)) * 640"
+              :cy="150 - (v / chartSeries.max) * 140"
+              r="4"
+              fill="#171717"
+            />
+          </svg>
+          <div v-else class="flex h-44 items-end gap-2">
+            <div
+              v-for="(label, i) in chartSeries.labels"
+              :key="i"
+              class="flex min-w-0 flex-1 flex-col items-center justify-end gap-1"
+            >
+              <span class="text-[11px] tabular-nums text-ink-gray-6">{{ chartSeries.values[i] }}</span>
+              <div
+                class="w-full rounded-t-4 bg-ink-gray-9"
+                :style="{ height: `${Math.max(2, (chartSeries.values[i] / chartSeries.max) * 120)}px` }"
+              />
+              <span class="w-full truncate text-center text-[10px] text-ink-gray-5" :title="label">{{ label }}</span>
+            </div>
+          </div>
+        </div>
+
         <div v-if="run" class="overflow-auto rounded-8 border border-outline-gray-1 bg-surface-base">
           <table class="min-w-full border-collapse text-sm">
             <thead class="sticky top-0 bg-surface-gray-1">
@@ -675,6 +879,65 @@ onMounted(loadReports)
     <template #actions>
       <Button variant="subtle" label="Cancel" @click="customizeOpen = false" />
       <Button label="Save Customization" :loading="customizeSaving" @click="saveCustomize" />
+    </template>
+  </Dialog>
+
+  <Dialog
+    :open="chartDialogOpen"
+    title="Report Chart"
+    size="md"
+    @update:open="(v: boolean) => (chartDialogOpen = v)"
+  >
+    <div class="space-y-3">
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Type</label>
+          <Select
+            v-model="chartDraft.type"
+            size="sm"
+            :options="CHART_TYPES.map((t) => ({ label: t, value: t }))"
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">X Field</label>
+          <Select
+            v-model="chartDraft.x_field"
+            size="sm"
+            :options="categoryColumns.map((c) => ({ label: c.label || c.fieldname, value: c.fieldname }))"
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Y Field</label>
+          <Select
+            v-model="chartDraft.y_field"
+            size="sm"
+            :options="numericColumns.map((c) => ({ label: c.label || c.fieldname, value: c.fieldname }))"
+          />
+        </div>
+      </div>
+      <div v-if="chartPreviewSeries" class="rounded-6 border border-outline-gray-1 bg-surface-gray-1 p-3">
+        <div class="flex h-36 items-end gap-2">
+          <div
+            v-for="(label, i) in chartPreviewSeries.labels"
+            :key="i"
+            class="flex min-w-0 flex-1 flex-col items-center justify-end gap-1"
+          >
+            <span class="text-[11px] tabular-nums text-ink-gray-6">{{ chartPreviewSeries.values[i] }}</span>
+            <div
+              class="w-full rounded-t-4 bg-ink-gray-9"
+              :style="{ height: `${Math.max(2, (chartPreviewSeries.values[i] / chartPreviewSeries.max) * 100)}px` }"
+            />
+            <span class="w-full truncate text-center text-[10px] text-ink-gray-5" :title="label">{{ label }}</span>
+          </div>
+        </div>
+      </div>
+      <p class="text-[11px] text-ink-gray-4">
+        The chart choice is saved per user for this report (values are summed per X category).
+      </p>
+    </div>
+    <template #actions>
+      <Button variant="subtle" label="Cancel" @click="chartDialogOpen = false" />
+      <Button label="Create Chart" @click="saveReportChart" />
     </template>
   </Dialog>
 </template>

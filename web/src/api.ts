@@ -666,6 +666,8 @@ export interface ReportRun {
   report_name: string
   columns: ReportColumn[]
   result: Doc[]
+  chart?: Record<string, unknown> | null
+  custom_filters?: Record<string, unknown>
 }
 
 export async function previewQuery(query: string, refDoctype: string): Promise<ReportRun> {

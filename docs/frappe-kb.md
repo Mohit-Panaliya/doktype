@@ -89,6 +89,11 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Report charts** — Script Reports can return a `chart` (object key or
+  trailing tuple element) which `query_report.run` passes through; the
+  Desk renders Bar/Line/Percentage/Pie/Donut charts (values summed per
+  X category) and the Add Chart dialog persists the {type, X, Y} choice
+  per user+report via user settings.
 - **Custom Report builder dialog** — ReportsPage Customize/Edit
   Customization opens the visual editor over `save_report`: column
   show/hide selection, lookup-column adder (target DocType + field via

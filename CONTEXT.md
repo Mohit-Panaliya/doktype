@@ -712,7 +712,8 @@ the sandbox deliberately, no new arbitrary-code surface beyond the
 existing privileged script runtime. Browser-verified: tour highlights
 advance/clear per step, console eval rejects non-admins (403) and runs
 bridge code for admins, method runner executes `get_count`. Master
-matrix now 96/11/25 of 132. Next: graph/chart report rendering.
+matrix now 96/11/25 of 132 (graph reports shipped below; compat
+79/23/10). Next: distribution hardening.
 
 **Custom Report builder dialog shipped (2026-12-17):** ReportsPage
 gains Customize / Edit Customization (when the selected report is a
@@ -726,6 +727,20 @@ runs the result. Existing saved entries are reused verbatim on re-save
 (preserving `insert_after_index` and column meta). Browser-verified:
 hide Status, add User.full_name via owner, save — custom run shows the
 stamped lookup column and no Status header. Next: graph/chart reports.
+
+**Graph/chart reports shipped (2026-12-17):** Script Report runs now
+capture a trailing chart object (object `chart` key, or the first object
+among trailing tuple elements after [columns, result]) and pass it
+through `query_report.run`; tuple returns with >2 elements are accepted.
+ReportsPage renders charts above the table (Bar/Percentage/Pie/Donut as
+CSS bars, Line as SVG polyline; values summed per X category, top 20) from
+either the script chart or the Add Chart dialog choice {type, X, Y},
+persisted per user+report in user settings (`chart:<report>` under the
+Report reference) and restored on load, with a Clear action. Compat
+graph-reports row flipped to ✅ (79/23/10 of 112). Browser-verified:
+dialog chart persists across reload; script chart renders unprompted.
+Next: distribution hardening (signing, stripped/musl sizing vs the
+60 MB budget, Docker image, scaffold suite into CI).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

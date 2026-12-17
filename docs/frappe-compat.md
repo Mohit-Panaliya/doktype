@@ -47,7 +47,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **78 ✅ done · 24 🟡 partial · 10 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **79 ✅ done · 23 🟡 partial · 10 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -112,7 +112,7 @@ feature-level roll-up.
 | Notification rules (Notification DocType) | ✅ Full | Event triggers (New/Save/Value Change/Submit/Cancel) with QuickJS conditions; Email + System Notification channels, Email Template rendering, recipient resolution (cc/bcc, document-field, by-role) |
 | Query Reports | ✅ Full | SELECT-only raw queries + Desk Reports page |
 | Visual report builder | ❌ Missing | — |
-| Script Reports / Custom Reports / graph reports | 🟡 Partial | Script Reports ✅ (Server Script API methods returning {columns,result} or [columns,rows], filters passthrough, report-perm gated); Custom Reports ✅ (`Custom Report` type + reference chain, column selection, lookup columns, `save_report`, `scripts/customreport.sh`); graph/chart reports pending |
+| Script Reports / Custom Reports / graph reports | ✅ Full | Script Reports ✅ (Server Script API methods returning {columns,result} or [columns,rows] + trailing chart/message tuple elements, filters passthrough, report-perm gated); Custom Reports ✅ (reference chain, column selection, lookup columns, `save_report`, `scripts/customreport.sh`, Desk builder dialog); graph/chart reports ✅ (script chart passthrough + Add Chart dialog with per-user persisted {type,X,Y}, Bar/Line/Percentage/Pie/Donut rendering) |
 | Letter Head | ✅ Full | `Letter Head` doctype seeded; applied in `download_pdf` (format-pinned or `is_default`), HTML content converted to text, Typst markup supported, disabled skipped; header/footer images pending |
 | Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
