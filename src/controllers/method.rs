@@ -100,6 +100,214 @@ fn humanize_column(name: &str) -> String {
         .join(" ")
 }
 
+/// Link field of a saved custom column: an object
+/// (`{"fieldname": ..., "names": [...]}`) in current Frappe, a bare string
+/// in legacy custom reports (`add_custom_column_data` compat).
+fn custom_column_link_field(column: &JsonValue) -> Option<String> {
+    match column.get("link_field") {
+        Some(JsonValue::Object(link)) => link
+            .get("fieldname")
+            .and_then(JsonValue::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        Some(JsonValue::String(fieldname)) if !fieldname.is_empty() => Some(fieldname.clone()),
+        _ => None,
+    }
+}
+
+fn custom_column_text<'a>(column: &'a JsonValue, key: &str) -> Option<&'a str> {
+    column
+        .get(key)
+        .and_then(JsonValue::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+/// Frappe Custom Report transforms (core/doctype/report + desk/query_report:
+/// `get_report_doc` + `add_custom_column_data` +
+/// `get_data_for_custom_report`). The saved `json` is
+/// `{"columns": [...], "filters": {...}}`. Saved entries whose fieldname is
+/// a base column form the visible column selection (saved order, saved
+/// label/width winning); entries carrying `doctype` + `link_field` are
+/// lookup columns fetched from the linked DocType by each row's link value
+/// (`get_data_for_custom_field`: read permission + `name in [...]`) and
+/// inserted at `insert_after_index + 1`. Chained lookups — a link field
+/// produced by another custom column — resolve iteratively until no
+/// column makes progress, exactly like Frappe's pending loop.
+async fn apply_custom_report_transforms(
+    db: &sea_orm_turso::TursoConnection,
+    registry: &crate::doctype::DocTypeRegistry,
+    user: &UserContext,
+    transforms: &JsonValue,
+    columns_meta: &mut Vec<JsonValue>,
+    result: &mut [JsonValue],
+) -> Result<(), Error> {
+    let saved: Vec<JsonValue> = transforms
+        .get("columns")
+        .and_then(JsonValue::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if saved.is_empty() {
+        return Ok(());
+    }
+    let base_fieldnames: Vec<String> = columns_meta
+        .iter()
+        .filter_map(|c| {
+            c.get("fieldname")
+                .and_then(JsonValue::as_str)
+                .map(str::to_string)
+        })
+        .collect();
+
+    // Visible base columns: the saved selection (entries matching a base
+    // column, in saved order) when present, else every base column.
+    let mut selection: Vec<JsonValue> = Vec::new();
+    let mut added: Vec<JsonValue> = Vec::new();
+    for entry in &saved {
+        let Some(fieldname) = custom_column_text(entry, "fieldname") else {
+            continue;
+        };
+        if custom_column_text(entry, "doctype").is_some()
+            && custom_column_link_field(entry).is_some()
+        {
+            added.push(entry.clone());
+        } else if base_fieldnames.iter().any(|f| f == fieldname)
+            && !selection
+                .iter()
+                .any(|c| c.get("fieldname").and_then(JsonValue::as_str) == Some(fieldname))
+        {
+            selection.push(entry.clone());
+        }
+        // Entries matching neither are stale (base report changed since
+        // the custom report was saved) and drop out, as in Frappe.
+    }
+    if !selection.is_empty() {
+        let mut chosen: Vec<JsonValue> = Vec::new();
+        for entry in &selection {
+            let fieldname = custom_column_text(entry, "fieldname").unwrap_or("");
+            if let Some(base) = columns_meta
+                .iter()
+                .find(|c| c.get("fieldname").and_then(JsonValue::as_str) == Some(fieldname))
+            {
+                let mut merged = base.clone();
+                if let (Some(target), Some(saved_map)) = (merged.as_object_mut(), entry.as_object())
+                {
+                    for (key, value) in saved_map {
+                        target.insert(key.clone(), value.clone());
+                    }
+                }
+                chosen.push(merged);
+            }
+        }
+        *columns_meta = chosen;
+    }
+
+    // Insert lookup columns at their saved positions.
+    for entry in &added {
+        let after = entry
+            .get("insert_after_index")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(columns_meta.len() as i64 - 1);
+        let index = (after + 1).clamp(0, columns_meta.len() as i64) as usize;
+        columns_meta.insert(index, entry.clone());
+    }
+
+    // Stamp lookup values onto rows, resolving chains iteratively.
+    let mut pending: Vec<JsonValue> = added;
+    while !pending.is_empty() {
+        let mut progressed = false;
+        let mut unresolved: Vec<JsonValue> = Vec::new();
+        for column in &pending {
+            let resolved = stamp_custom_column(db, registry, user, column, result).await?;
+            if resolved {
+                progressed = true;
+            } else {
+                unresolved.push(column.clone());
+            }
+        }
+        if !progressed {
+            break;
+        }
+        pending = unresolved;
+    }
+    Ok(())
+}
+
+/// One lookup column: collect the distinct link values from the rows,
+/// fetch `field` from `doctype` for those names (read-permission gated via
+/// the document list API, mirroring `get_data_for_custom_field`), and stamp
+/// each row. Returns false when nothing could be resolved yet (no link
+/// values present — a chained column whose link field another custom
+/// column has not produced yet).
+async fn stamp_custom_column(
+    db: &sea_orm_turso::TursoConnection,
+    registry: &crate::doctype::DocTypeRegistry,
+    user: &UserContext,
+    column: &JsonValue,
+    result: &mut [JsonValue],
+) -> Result<bool, Error> {
+    let Some(fieldname) = custom_column_text(column, "fieldname") else {
+        return Ok(false);
+    };
+    let Some(doctype) = custom_column_text(column, "doctype") else {
+        return Ok(false);
+    };
+    let Some(link_field) = custom_column_link_field(column) else {
+        return Ok(false);
+    };
+    // A fieldname clashing with a base column is saved as
+    // `<field>-<scrubbed doctype>`; the stored field drops the suffix.
+    let stored_field = fieldname.split('-').next().unwrap_or(fieldname);
+
+    let mut names: Vec<String> = Vec::new();
+    for row in result.iter() {
+        if let Some(value) = row.get(&link_field) {
+            let key = match value {
+                JsonValue::String(text) if !text.is_empty() => text.clone(),
+                JsonValue::Number(number) => number.to_string(),
+                _ => continue,
+            };
+            if !names.contains(&key) {
+                names.push(key);
+            }
+        }
+    }
+    if names.is_empty() {
+        return Ok(false);
+    }
+    let options = ListOptions {
+        limit_start: 0,
+        limit: names.len().max(1) as i64,
+        order_by: String::new(),
+        fields: vec!["name".to_string(), stored_field.to_string()],
+        filters: json!([["name", "in", names]]),
+    };
+    let (docs, _) = document_service::list(db, registry, doctype, user, &options)
+        .await
+        .map_err(engine_error)?;
+    let mut by_name: HashMap<String, JsonValue> = HashMap::new();
+    for doc in &docs {
+        if let Some(name) = doc.get("name").and_then(JsonValue::as_str) {
+            by_name.insert(
+                name.to_string(),
+                doc.get(stored_field).cloned().unwrap_or(JsonValue::Null),
+            );
+        }
+    }
+    for row in result.iter_mut() {
+        let key = match row.get(&link_field) {
+            Some(JsonValue::String(text)) if !text.is_empty() => text.clone(),
+            Some(JsonValue::Number(number)) => number.to_string(),
+            _ => continue,
+        };
+        if let Some(value) = by_name.get(&key) {
+            if let Some(map) = row.as_object_mut() {
+                map.insert(fieldname.to_string(), value.clone());
+            }
+        }
+    }
+    Ok(true)
+}
+
 fn flag(args: &Args, key: &str, fallback: bool) -> bool {
     match args.json(key) {
         Some(JsonValue::Bool(value)) => value,
@@ -1677,7 +1885,7 @@ async fn call(
                 .or_else(|| args.str("name"))
                 .ok_or_else(|| missing("report_name"))?
                 .to_string();
-            let report =
+            let mut report =
                 document_service::get(db.connection(), &registry, "Report", &report_name, &user)
                     .await
                     .map_err(engine_error)?;
@@ -1686,12 +1894,68 @@ async fn call(
                     "Report {report_name} is disabled"
                 )));
             }
-            let kind = report.get_str("report_type").unwrap_or("Query Report");
+            // Custom Report resolution (Frappe get_report_doc +
+            // get_reference_report): the transforms come from the
+            // requested custom doc's `json`; execution runs the ultimate
+            // base report at the end of the reference_report chain.
+            let mut custom_transforms: Option<JsonValue> = None;
+            if report
+                .get_str("report_type")
+                .unwrap_or("")
+                .eq_ignore_ascii_case("Custom Report")
+            {
+                custom_transforms = report
+                    .get_str("json")
+                    .and_then(|raw| serde_json::from_str::<JsonValue>(raw).ok());
+                let mut hops = 0;
+                while report
+                    .get_str("report_type")
+                    .unwrap_or("")
+                    .eq_ignore_ascii_case("Custom Report")
+                {
+                    hops += 1;
+                    if hops > 10 {
+                        return Err(Error::BadRequest(
+                            "Custom Report reference chain is too deep (cycle?)".to_string(),
+                        ));
+                    }
+                    let reference = report
+                        .get_str("reference_report")
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    if reference.is_empty() {
+                        return Err(Error::BadRequest(format!(
+                            "Custom Report {report_name} has no reference_report"
+                        )));
+                    }
+                    report = document_service::get(
+                        db.connection(),
+                        &registry,
+                        "Report",
+                        &reference,
+                        &user,
+                    )
+                    .await
+                    .map_err(engine_error)?;
+                }
+                if report.get_i64("disabled").unwrap_or(0) != 0 {
+                    return Err(Error::BadRequest(format!(
+                        "Report {} is disabled",
+                        report.get_str("name").unwrap_or(&report_name)
+                    )));
+                }
+            }
+            let custom_filters = custom_transforms
+                .as_ref()
+                .and_then(|t| t.get("filters").cloned())
+                .unwrap_or(JsonValue::Null);
+            let kind = report.get_str("report_type").unwrap_or("Query Report").to_string();
             if !kind.eq_ignore_ascii_case("Query Report")
                 && !kind.eq_ignore_ascii_case("Script Report")
             {
                 return Err(Error::BadRequest(format!(
-                    "Report type '{kind}' is not supported; use a Query Report or Script Report"
+                    "Report type '{kind}' is not supported; use a Query Report, Script Report or Custom Report"
                 )));
             }
             // Frappe query_report.run: the caller needs the `report` DocPerm
@@ -1706,7 +1970,8 @@ async fn call(
                 .map_err(|msg| engine_error(EngineError::Permission(msg)))?;
             // Script Reports: a Server Script API method returns
             // {columns, result} (or [columns, rows]); filters pass through.
-            if kind.eq_ignore_ascii_case("Script Report") {
+            let (mut columns_meta, mut result): (Vec<JsonValue>, Vec<JsonValue>) =
+                if kind.eq_ignore_ascii_case("Script Report") {
                 let script_name = report
                     .get_str("script")
                     .unwrap_or("")
@@ -1719,7 +1984,10 @@ async fn call(
                         "Script Report {report_name} has no script method"
                     )));
                 }
-                let filters = args.json("filters").unwrap_or(JsonValue::Null);
+                let filters = args
+                    .json("filters")
+                    .filter(|v| !v.is_null())
+                    .unwrap_or_else(|| custom_filters.clone());
                 let out = crate::scripts::run_method(
                     &ctx,
                     &script_name,
@@ -1785,12 +2053,8 @@ async fn call(
                         _ => JsonValue::Object(Map::new()),
                     })
                     .collect();
-                return message(json!({
-                    "columns": columns_meta,
-                    "result": result,
-                    "report_name": report_name,
-                }));
-            }
+                (columns_meta, result)
+            } else {
             let query = report
                 .get_str("query")
                 .unwrap_or("")
@@ -1841,11 +2105,142 @@ async fn call(
                     })
                 })
                 .collect();
-            message(json!({
-                "report_name": report_name,
-                "columns": columns_meta,
-                "result": result,
-            }))
+                (columns_meta, result)
+            };
+            // Custom Report transforms over the base result (Frappe
+            // generate_report_result custom_columns handling).
+            if let Some(transforms) = &custom_transforms {
+                apply_custom_report_transforms(
+                    db.connection(),
+                    &registry,
+                    &user,
+                    transforms,
+                    &mut columns_meta,
+                    &mut result,
+                )
+                .await?;
+            }
+            let mut payload = Map::new();
+            payload.insert("report_name".to_string(), json!(report_name));
+            payload.insert("columns".to_string(), JsonValue::Array(columns_meta));
+            payload.insert("result".to_string(), JsonValue::Array(result));
+            if custom_transforms.is_some() {
+                payload.insert("custom_filters".to_string(), custom_filters);
+            }
+            message(JsonValue::Object(payload))
+        }
+
+        "frappe.desk.query_report.save_report" => {
+            // Frappe save_report: create-or-update a Custom Report over a
+            // reference report, storing the compact
+            // {"columns": ..., "filters": ...} json. Find-by identity is
+            // report_name + is_standard No + report_type Custom Report.
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let reference_report = args
+                .str("reference_report")
+                .ok_or_else(|| missing("reference_report"))?
+                .to_string();
+            let custom_name = args
+                .str("report_name")
+                .ok_or_else(|| missing("report_name"))?
+                .to_string();
+            let columns = args.json("columns").unwrap_or(JsonValue::Null);
+            let filters = args.json("filters").unwrap_or(JsonValue::Null);
+            // Resolve the reference (chains allowed) to copy ref_doctype,
+            // mirroring get_report_doc(reference_report).
+            let mut reference =
+                document_service::get(db.connection(), &registry, "Report", &reference_report, &user)
+                    .await
+                    .map_err(engine_error)?;
+            let mut hops = 0;
+            while reference
+                .get_str("report_type")
+                .unwrap_or("")
+                .eq_ignore_ascii_case("Custom Report")
+            {
+                hops += 1;
+                if hops > 10 {
+                    return Err(Error::BadRequest(
+                        "Custom Report reference chain is too deep (cycle?)".to_string(),
+                    ));
+                }
+                let next = reference
+                    .get_str("reference_report")
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if next.is_empty() {
+                    return Err(Error::BadRequest(format!(
+                        "Custom Report {reference_report} has no reference_report"
+                    )));
+                }
+                reference =
+                    document_service::get(db.connection(), &registry, "Report", &next, &user)
+                        .await
+                        .map_err(engine_error)?;
+            }
+            let ref_doctype = reference.get_str("ref_doctype").unwrap_or("").to_string();
+            let transforms = json!({ "columns": columns, "filters": filters });
+            let json_text = transforms.to_string();
+            let existing = document_service::list(
+                db.connection(),
+                &registry,
+                "Report",
+                &user,
+                &ListOptions {
+                    limit_start: 0,
+                    limit: 1,
+                    order_by: String::new(),
+                    fields: vec!["name".to_string()],
+                    filters: json!([
+                        ["report_name", "=", custom_name],
+                        ["is_standard", "=", "No"],
+                        ["report_type", "=", "Custom Report"],
+                    ]),
+                },
+            )
+            .await
+            .map_err(engine_error)?
+            .0
+            .first()
+            .and_then(|doc| doc.get("name").and_then(JsonValue::as_str).map(str::to_string));
+            let saved_name = match existing {
+                Some(name) => {
+                    document_service::update(
+                        &ctx,
+                        db.connection(),
+                        &registry,
+                        "Report",
+                        &name,
+                        Document::from_value(json!({ "json": json_text })),
+                        &user,
+                    )
+                    .await
+                    .map_err(engine_error)?;
+                    name
+                }
+                None => {
+                    let created = document_service::create(
+                        &ctx,
+                        db.connection(),
+                        &registry,
+                        "Report",
+                        Document::from_value(json!({
+                            "report_name": custom_name,
+                            "ref_doctype": ref_doctype,
+                            "is_standard": "No",
+                            "report_type": "Custom Report",
+                            "reference_report": reference_report,
+                            "json": json_text,
+                        })),
+                        &user,
+                    )
+                    .await
+                    .map_err(engine_error)?;
+                    created.get_str("name").unwrap_or_default().to_string()
+                }
+            };
+            message(json!(saved_name))
         }
 
         "frappe.desk.listview.get_saved_filters" => {

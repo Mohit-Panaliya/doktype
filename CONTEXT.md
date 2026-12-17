@@ -56,7 +56,7 @@ limiting, audit logs, and a sandboxed QuickJS runtime for DB-stored
 `Server Script` documents. Python/Redis/MariaDB/socket.io never run.
 
 Known gaps (see [docs/frappe-compat.md](docs/frappe-compat.md)): Tier 3
-remains open in places (Custom Reports, inbound mail-to-doc, portal,
+remains open in places (inbound mail-to-doc, portal,
 translations, multi-site, several KB-backlog Desk views), FK/link integrity
 is advisory, and by-design limits apply (single site per binary,
 single-writer file ownership, manual backups, HTML/Jinja print formats
@@ -551,9 +551,26 @@ snapshots strip per-login `csrf_token` via `scrub_csrf` pre-snapshot
 (insta regex filters miss debug-escaped quotes). Remaining before a
 hardened 1.0: signed binaries + musl/static sizing, Docker image,
 consolidating ad-hoc `/tmp` smokes into `scripts/`, Tier-3 remainder
-(Custom Reports, KB UI backlog) and Tier-4 items (portal, translations,
+(KB UI backlog) and Tier-4 items (portal, translations,
 multi-site). Parity counts unchanged: compat 78/24/10 of 112, master
 87/12/28 of 127.
+
+**Custom Reports shipped (2026-12-17):** `report_type = "Custom Report"`
+on the Report DocType (`reference_report` chain resolved recursively to
+the ultimate Query/Script base; transforms from the requested doc's
+compact `json` {columns, filters}). Saved entries matching base columns
+form the visible selection (saved order); `doctype`+`link_field` entries
+are lookup columns fetched read-permission-gated and stamped at
+`insert_after_index + 1`, with Frappe's pending-loop chaining and legacy
+string link_field compat. `frappe.desk.query_report.save_report`
+create-or-update added; save validation (reference exists, json object,
+no self-reference) + disabled gate. Scoped first via Rust Anything
+`analyze` on Frappe's query_report.py/report.py (obligations:
+get_report_doc/get_reference_report/save_report/add_custom_column_data/
+get_data_for_custom_report) and verified by `scripts/customreport.sh`
+(21/21) + parity 296/296 + smoke; RA audit unchanged. Master matrix now
+88/11/28 of 127. Next: print-preview embed, then KB UI backlog (Files
+page, gallery/map/inbox views, quick entry).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

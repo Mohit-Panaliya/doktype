@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **87 ✅ done · 12 🟡 partial · 28 ❌ missing** (127 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **88 ✅ done · 11 🟡 partial · 28 ❌ missing** (127 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -147,7 +147,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Print pipeline: HTML print formats | 🟡 | Decision recorded: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine; HTML/Jinja print formats are preserved, not executed (no browser engine in a single binary) |
 | Letter Head | ✅ | Seeded; applied in `download_pdf` (format-pinned or default), HTML→text conversion, Typst markup supported, disabled skipped (images pending) |
 | Report Builder (visual) | ✅ | Desk builder: DocType + column picker + filter rows → live SQL preview (`doktype.report.preview_query`, SELECT-only + report-perm gates) → save as Query Report (chart-type reports pending) |
-| Script Reports / Custom Reports | 🟡 | Script Reports ✅ (Server Script API methods; {columns,result} + tuple returns, filters passthrough). Custom Reports (transforms over Query Reports) pending |
+| Script Reports / Custom Reports | ✅ | Script Reports ✅ (Server Script API methods; {columns,result} + tuple returns, filters passthrough). Custom Reports ✅ (`report_type=Custom Report` + `reference_report` + compact `json` {columns,filters}; recursive chain resolution, saved column selection/hiding, lookup custom columns via link_field incl. legacy string form + chained resolution, `custom_filters` echoed; `frappe.desk.query_report.save_report` create-or-update; reference/json save validation + disabled gate; `scripts/customreport.sh` 21/21). Desk column-builder dialog pending |
 | Report permission gating | ✅ | `report` bit enforced (Tier 1) |
 | File content-hash dedup | ✅ | SHA-256 content hash (Frappe uses MD5); same hash+privacy (+attachment) reuses the stored blob in upload and generated-file paths |
 | Image thumbnails | ✅ | 300px PNG `_small` renditions on image upload (image crate), served statically (public) or authenticated (private); `thumbnail_url` on File |

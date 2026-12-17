@@ -1807,6 +1807,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("query", "Text", "Query"),
         field("disabled", "Check", "Disabled"),
         field("script", "Data", "Script Method"),
+        field("reference_report", "Link", "Reference Report"),
+        field("json", "Text", "JSON"),
+        field("is_standard", "Data", "Is Standard"),
     ];
     report.fields[0].reqd = true;
     report.fields[0].unique = true;
@@ -1817,6 +1820,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
     report.fields[2].in_list_view = true;
     report.fields[3].reqd = true;
     report.fields[4].default = Some(json!(0));
+    report.fields[6].options = "Report".into();
+    report.fields[6].in_list_view = true;
+    report.fields[8].default = Some(json!("No"));
     report.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
     let mut print_format = DocType::new("Print Format", "Core");

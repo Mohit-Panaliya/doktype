@@ -2534,13 +2534,17 @@ async fn validate_and_coerce(
             continue;
         }
         // Script Reports carry no SQL query (their `script` method runs
-        // instead); the seed marks `query` mandatory for Query Reports.
+        // instead) and Custom Reports run their reference report; the seed
+        // marks `query` mandatory for Query Reports only.
         if dt.name == "Report"
             && field.fieldname == "query"
             && data
                 .get("report_type")
                 .and_then(Json::as_str)
-                .map(|t| t.eq_ignore_ascii_case("Script Report"))
+                .map(|t| {
+                    t.eq_ignore_ascii_case("Script Report")
+                        || t.eq_ignore_ascii_case("Custom Report")
+                })
                 .unwrap_or(false)
         {
             continue;
@@ -2554,6 +2558,60 @@ async fn validate_and_coerce(
                 "{} is required",
                 field.label_or_name()
             )));
+        }
+    }
+
+    // Custom Reports (Report.report_type = "Custom Report") transform a
+    // reference report: the reference must exist and `json` (the saved
+    // {columns, filters} transforms) must be a JSON object when set.
+    // Mirrors Frappe's get_reference_report resolution at run time.
+    if dt.name == "Report"
+        && data
+            .get("report_type")
+            .and_then(Json::as_str)
+            .map(|t| t.eq_ignore_ascii_case("Custom Report"))
+            .unwrap_or(false)
+    {
+        let reference = data
+            .get("reference_report")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if reference.is_empty() {
+            return Err(EngineError::Validation(
+                "Reference Report is required for a Custom Report".to_string(),
+            ));
+        }
+        if current_name == Some(reference.as_str()) {
+            return Err(EngineError::Validation(
+                "A Custom Report cannot reference itself".to_string(),
+            ));
+        }
+        let found = tx
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT \"name\" FROM \"tabReport\" WHERE \"name\" = ?",
+                [Value::String(Some(reference.clone()))],
+            ))
+            .await?;
+        if found.is_none() {
+            return Err(EngineError::Validation(format!(
+                "Reference Report {reference} does not exist"
+            )));
+        }
+        if let Some(raw_json) = data.get("json").and_then(Json::as_str) {
+            let trimmed = raw_json.trim();
+            if !trimmed.is_empty() {
+                match serde_json::from_str::<Json>(trimmed) {
+                    Ok(Json::Object(_)) => {}
+                    _ => {
+                        return Err(EngineError::Validation(
+                            "Custom Report JSON must be a JSON object".to_string(),
+                        ));
+                    }
+                }
+            }
         }
     }
 
