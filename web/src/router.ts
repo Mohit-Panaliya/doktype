@@ -42,6 +42,11 @@ const routes: RouteRecordRaw[] = [
         props: (route) => ({ seg1: String(route.params.seg1 ?? ''), seg2: route.params.seg2 ? String(route.params.seg2) : undefined }),
       },
       {
+        path: 'inbox',
+        name: 'inbox',
+        component: () => import('./pages/InboxPage.vue'),
+      },
+      {
         path: 'files',
         name: 'files',
         component: () => import('./pages/FilesPage.vue'),
@@ -91,6 +96,7 @@ export const paths = {
     `/doctypes/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`,
   reports: '/reports',
   files: '/files',
+  inbox: '/inbox',
   settings: '/settings',
 }
 

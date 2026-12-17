@@ -89,14 +89,21 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Gallery + Map list views** — `?view=gallery` image-card grid (Image/
+  Attach Image field picker, authed blob images, `*` list projection) and
+  `?view=map` schematic offline pin plot over Geolocation fields (objects,
+  JSON strings and GeoJSON points accepted; no tile server in a single
+  binary). Engine now stringifies Geolocation objects on save.
+- **Inbox page** — `/admin/inbox` lists ToDo assignments allocated to the
+  signed-in user across DocTypes, with Complete; assignments are ToDos in
+  doktype, so there is no per-list inbox filter on `_assign`.
 - **Files page** — `/admin/files` browser: derived folder tree (from the
   new `File.folder`, default `Home`, `folder` upload param sanitized
   server-side), thumbnail grid, search, upload (button + drag-drop,
   private toggle), Open preview (image/PDF embed), Save (blob download),
   Move to folder (incl. new subfolders), Delete (blob purged).
 
-Recorded backlog from the inventory (not yet built): image gallery +
-map views, inbox page, quick-entry dialog, kanban board
+Recorded backlog from the inventory (not yet built): quick-entry dialog, kanban board
 config persistence, form tour, system console page,
 visual builders (form/workflow/print-format), custom controls API,
 client scripts engine.

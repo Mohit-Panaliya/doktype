@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Select, TextInput } from '../ui'
 import { paths } from '../router'
 import PageHeader from '../components/PageHeader.vue'
 import StatusPill from '../components/StatusPill.vue'
-import { ApiError, bulkUpdate, deleteFilter, exportCsv, getSavedFilters, importCsv, listDocs, saveFilter, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
+import { ApiError, bulkUpdate, deleteFilter, exportCsv, fetchFileBlob, getSavedFilters, importCsv, listDocs, saveFilter, updateDoc, type Doc, type DocField, type DocType, type SavedFilter } from '../api'
 import { ensureLoaded, flag } from '../store'
 import { docstatusLabel, formatDateTime, formatNumber, isLayoutField, isTableField, NUMERIC_FIELD_TYPES, toText } from '../utils'
 import { toast } from '../toast'
@@ -34,12 +34,14 @@ const filterValue = ref('')
 const activeFilters = ref<string[][]>([])
 const savedFilters = ref<SavedFilter[]>([])
 const savingFilter = ref(false)
-const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt' | 'tree'>(
+const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt' | 'tree' | 'gallery' | 'map'>(
   route.query.view === 'kanban' ||
   route.query.view === 'calendar' ||
   route.query.view === 'gantt' ||
-  route.query.view === 'tree'
-    ? (route.query.view as 'kanban' | 'calendar' | 'gantt' | 'tree')
+  route.query.view === 'tree' ||
+  route.query.view === 'gallery' ||
+  route.query.view === 'map'
+    ? (route.query.view as 'kanban' | 'calendar' | 'gantt' | 'tree' | 'gallery' | 'map')
     : 'list',
 )
 const kanbanField = ref('')
@@ -59,6 +61,10 @@ const treeParentField = ref('')
 const treeCollapsed = ref<Record<string, boolean>>({})
 const groupField = ref('')
 const groupRows = ref<Doc[]>([])
+const galleryField = ref('')
+const mapField = ref('')
+const galleryUrls = ref<Map<string, string>>(new Map())
+const galleryPending = new Set<string>()
 
 const doctypeParam = computed(() => props.doctype)
 
@@ -236,6 +242,120 @@ function collapseAllTree() {
   }
   treeCollapsed.value = next
 }
+
+const galleryFieldOptions = computed(() => {
+  const fields = docType.value?.fields ?? []
+  const named = fields.find((f) => f.fieldname === 'image')
+  const images = fields.filter((f) => f.fieldtype === 'Image' || f.fieldtype === 'Attach Image')
+  const attaches = fields.filter((f) => f.fieldtype === 'Attach')
+  const seen = new Set<string>()
+  return [...(named ? [named] : []), ...images, ...attaches]
+    .filter((f) => !seen.has(f.fieldname) && seen.add(f.fieldname))
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname }))
+})
+
+const galleryGroupField = computed(() => {
+  const valid = galleryFieldOptions.value.map((o) => o.value)
+  if (galleryField.value && valid.includes(galleryField.value)) return galleryField.value
+  return valid[0] ?? ''
+})
+
+function galleryKey(r: Doc): string {
+  return `${doctypeParam.value}:${String(r.name ?? '')}:${galleryGroupField.value}`
+}
+
+async function resolveGalleryImages() {
+  if (viewMode.value !== 'gallery') return
+  const gf = galleryGroupField.value
+  if (!gf) return
+  for (const r of rows.value) {
+    const raw = r[gf]
+    if (typeof raw !== 'string' || !raw) continue
+    const key = galleryKey(r)
+    if (galleryUrls.value.has(key) || galleryPending.has(key)) continue
+    galleryPending.add(key)
+    try {
+      const blob = await fetchFileBlob(raw)
+      galleryUrls.value.set(key, URL.createObjectURL(blob))
+    } catch {
+      // no readable image — the placeholder icon stands in
+    } finally {
+      galleryPending.delete(key)
+    }
+  }
+}
+
+function revokeGalleryUrls() {
+  for (const u of galleryUrls.value.values()) URL.revokeObjectURL(u)
+  galleryUrls.value = new Map()
+  galleryPending.clear()
+}
+
+watch([rows, galleryGroupField, viewMode], () => void resolveGalleryImages())
+onUnmounted(revokeGalleryUrls)
+
+const mapFieldOptions = computed(() =>
+  (docType.value?.fields ?? [])
+    .filter((f) => f.fieldtype === 'Geolocation')
+    .map((f) => ({ label: f.label || f.fieldname, value: f.fieldname })),
+)
+
+const mapGroupField = computed(() => {
+  const valid = mapFieldOptions.value.map((o) => o.value)
+  if (mapField.value && valid.includes(mapField.value)) return mapField.value
+  return valid[0] ?? ''
+})
+
+interface MapPin {
+  row: Doc
+  lat: number
+  lng: number
+  left: number
+  top: number
+  label: string
+}
+
+/// Geolocation values arrive as {lat, lng} objects, JSON strings of them,
+/// or GeoJSON points ({coordinates: [lng, lat]}); accept all three.
+function parseGeo(value: unknown): { lat: number; lng: number } | null {
+  let v: unknown = value
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      return null
+    }
+  }
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  let lat = Number(o.lat ?? o.latitude ?? '')
+  let lng = Number(o.lng ?? o.lon ?? o.longitude ?? '')
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && Array.isArray(o.coordinates)) {
+    lng = Number(o.coordinates[0])
+    lat = Number(o.coordinates[1])
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  return { lat, lng }
+}
+
+const mapPins = computed<MapPin[]>(() => {
+  const gf = mapGroupField.value
+  if (!gf) return []
+  const pins: MapPin[] = []
+  for (const r of rows.value) {
+    const geo = parseGeo(r[gf])
+    if (!geo) continue
+    pins.push({
+      row: r,
+      ...geo,
+      left: ((geo.lng + 180) / 360) * 100,
+      top: ((90 - geo.lat) / 180) * 100,
+      label: cellText(r, titleField.value),
+    })
+  }
+  return pins
+})
 
 const calFieldOptions = computed(() => {
   const dates = (docType.value?.fields ?? [])
@@ -606,6 +726,8 @@ async function load() {
       else if (dv === 'calendar') viewMode.value = 'calendar'
       else if (dv === 'gantt') viewMode.value = 'gantt'
       else if (dv === 'tree') viewMode.value = 'tree'
+      else if (dv === 'gallery') viewMode.value = 'gallery'
+      else if (dv === 'map') viewMode.value = 'map'
     }
     // Singles have exactly one document (named after the DocType): the
     // Desk opens its form directly, like Frappe (no list).
@@ -645,6 +767,9 @@ async function load() {
       limit_page_length: wide ? 500 : PAGE_SIZE,
       order_by: orderBy,
       filters: listFilters,
+      // Gallery/Map read fields that are usually not in_list_view (image /
+      // geolocation), which the default list projection would omit.
+      ...(viewMode.value === 'gallery' || viewMode.value === 'map' ? { fields: ['*'] } : {}),
     })
     rows.value = data
     selected.value = {}
@@ -673,6 +798,7 @@ async function load() {
 }
 
 watch(doctypeParam, () => {
+  revokeGalleryUrls()
   docType.value = null
   page.value = 0
   query.value = ''
@@ -878,6 +1004,8 @@ onMounted(load)
         <Button theme="gray" :variant="viewMode === 'calendar' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-calendar" label="Calendar" @click="viewMode = 'calendar'" />
         <Button theme="gray" :variant="viewMode === 'gantt' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-chart-gantt" label="Gantt" @click="viewMode = 'gantt'" />
         <Button theme="gray" :variant="viewMode === 'tree' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list-tree" label="Tree" @click="viewMode = 'tree'" />
+        <Button theme="gray" :variant="viewMode === 'gallery' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-image" label="Gallery" @click="viewMode = 'gallery'" />
+        <Button theme="gray" :variant="viewMode === 'map' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-map-pin" label="Map" @click="viewMode = 'map'" />
         <Button
           theme="gray"
           variant="subtle"
@@ -1220,6 +1348,87 @@ onMounted(load)
                 :label="docstatusLabel(Number(node.row.docstatus ?? 0))"
               />
             </div>
+          </div>
+        </div>
+
+        <div v-else-if="viewMode === 'gallery'">
+          <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
+            <span class="text-sm font-medium text-ink-gray-5">Image field</span>
+            <div class="min-w-[180px]">
+              <Select v-model="galleryField" size="sm" :options="galleryFieldOptions" :placeholder="galleryGroupField ? (labelFor(galleryGroupField) || galleryGroupField) : 'No image field'" />
+            </div>
+            <span class="text-xs text-ink-gray-5">Click a card to open the document</span>
+          </div>
+          <p v-if="!galleryGroupField" class="px-4 py-10 text-center text-sm text-ink-gray-5">
+            This DocType has no Image or Attach field, so it cannot be shown as a gallery.
+          </p>
+          <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3 p-3">
+            <button
+              v-for="row in rows"
+              :key="row.name"
+              type="button"
+              class="overflow-hidden rounded-8 border border-outline-gray-1 bg-surface-base text-left shadow-sm hover:border-outline-gray-3"
+              @click="openRow(row)"
+            >
+              <span class="flex h-36 items-center justify-center bg-surface-gray-1">
+                <img
+                  v-if="galleryUrls.get(galleryKey(row))"
+                  :src="galleryUrls.get(galleryKey(row))"
+                  :alt="cellText(row, titleField)"
+                  class="h-full w-full object-cover"
+                />
+                <span v-else class="lucide-image size-10 text-ink-gray-4" />
+              </span>
+              <span class="block px-3 py-2">
+                <span class="block truncate text-sm font-medium text-ink-gray-9">{{ cellText(row, titleField) }}</span>
+                <span v-for="(line, li) in cardLines(row)" :key="li" class="mt-0.5 block truncate text-xs text-ink-gray-6">{{ line.label }}: {{ line.value }}</span>
+                <span class="mt-1 block truncate text-[11px] text-ink-gray-5">{{ row.name }} · {{ formatDateTime(row.modified) }}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div v-else-if="viewMode === 'map'">
+          <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
+            <span class="text-sm font-medium text-ink-gray-5">Location field</span>
+            <div class="min-w-[180px]">
+              <Select v-model="mapField" size="sm" :options="mapFieldOptions" :placeholder="mapGroupField ? (labelFor(mapGroupField) || mapGroupField) : 'No Geolocation field'" />
+            </div>
+            <span class="text-xs text-ink-gray-5">Schematic offline map — pins positioned by latitude/longitude · click a pin to open</span>
+          </div>
+          <p v-if="!mapGroupField" class="px-4 py-10 text-center text-sm text-ink-gray-5">
+            This DocType has no Geolocation field, so it cannot be shown on a map.
+          </p>
+          <div v-else class="p-3">
+            <p v-if="!mapPins.length" class="py-10 text-center text-sm text-ink-gray-5">
+              No records with a valid location yet.
+            </p>
+            <div
+              v-else
+              class="relative w-full overflow-hidden rounded-8 border border-outline-gray-2 bg-surface-gray-1"
+              style="aspect-ratio: 2 / 1; background-image: linear-gradient(to right, rgba(23, 23, 23, 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(23, 23, 23, 0.07) 1px, transparent 1px); background-size: 10% 20%"
+            >
+              <div class="absolute inset-y-0 left-1/2 w-px bg-outline-gray-3" />
+              <div class="absolute inset-x-0 top-1/2 h-px bg-outline-gray-3" />
+              <button
+                v-for="(pin, i) in mapPins"
+                :key="i"
+                type="button"
+                class="absolute flex -translate-x-1/2 -translate-y-full text-red-600 hover:text-red-500"
+                :style="{ left: `${pin.left}%`, top: `${pin.top}%` }"
+                :title="`${pin.label} (${pin.lat}, ${pin.lng})`"
+                @click="openRow(pin.row)"
+              >
+                <span class="lucide-map-pin size-5 drop-shadow" />
+              </button>
+              <span class="absolute left-2 top-1.5 text-[11px] text-ink-gray-5">90°N</span>
+              <span class="absolute bottom-1.5 left-2 text-[11px] text-ink-gray-5">90°S</span>
+              <span class="absolute right-2 top-1.5 text-[11px] text-ink-gray-5">180°E</span>
+              <span class="absolute bottom-1.5 right-2 text-[11px] text-ink-gray-5">180°W</span>
+            </div>
+            <p class="mt-2 text-xs text-ink-gray-5">
+              {{ mapPins.length }} located records · longitude −180°…180°, latitude 90°…−90°
+            </p>
           </div>
         </div>
 

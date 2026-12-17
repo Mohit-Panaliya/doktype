@@ -470,7 +470,7 @@ export interface ListResult<T> {
 
 export async function listDocs(
   doctype: string,
-  opts: { limit_start?: number; limit_page_length?: number; order_by?: string; filters?: unknown } = {},
+  opts: { limit_start?: number; limit_page_length?: number; order_by?: string; filters?: unknown; fields?: string[] } = {},
 ): Promise<Doc[]> {
   const query: RequestOptions['query'] = {
     limit_start: opts.limit_start ?? 0,
@@ -479,6 +479,9 @@ export async function listDocs(
   }
   if (opts.filters !== undefined) {
     query.filters = typeof opts.filters === 'string' ? opts.filters : JSON.stringify(opts.filters)
+  }
+  if (opts.fields?.length) {
+    query.fields = JSON.stringify(opts.fields)
   }
   const res = await request<unknown>(`/api/resource/${encodeURIComponent(doctype)}`, { query })
   const unwrapped = unwrap<unknown>(res)
@@ -1054,7 +1057,9 @@ export async function fetchFileBlob(url: string): Promise<Blob> {
   if (token) headers['Authorization'] = `Bearer ${token}`
   let res: Response
   try {
-    res = await fetch(buildUrl(url), { headers })
+    // file_url values are server-root paths (/files/..., /private/files/...),
+    // NOT /admin-prefixed — buildUrl would turn them into SPA fallbacks.
+    res = await fetch(url, { headers })
   } catch (e) {
     throw new ApiError(e instanceof Error ? `Network error: ${e.message}` : 'Network error', 0)
   }

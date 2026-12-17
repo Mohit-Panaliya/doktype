@@ -580,8 +580,8 @@ analyze on Frappe's print JS units (leaf, ready — no further obligations).
 Browser-verified with Playwright (headless Chromium): button → dialog →
 blob iframe → clean close, no console errors. `web/dist` rebuilt +
 binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
-backlog — Files page (shipped below), then gallery/map/inbox views and
-quick entry.
+backlog — Files page (shipped below), gallery/map/inbox views (shipped
+below), then quick entry.
 
 **Files page shipped (2026-12-17):** `File.folder` field (seed default
 `Home` + Custom Field overlay for upgraded DBs) and an optional sanitized
@@ -596,6 +596,25 @@ fetch, Move to folder incl. new subfolders (`updateDoc`), Delete via
 Playwright: upload → move to new Docs folder → delete, no console
 errors. Rename (blob rename) and folder CRUD beyond move-targets remain
 backlog. Next KB items: gallery/map/inbox views, quick entry.
+
+**Gallery/Map views + Inbox page shipped (2026-12-17):** `?view=gallery`
+(image-card grid; `image` fieldname preferred, else Image/Attach Image/
+Attach picker; authed blob images with object-URL cache) and `?view=map`
+(schematic offline equirectangular pin plot over Geolocation fields —
+objects, JSON strings and GeoJSON points parsed, range-checked, click pin
+opens the doc; no tiles in single-binary mode) in DocListPage; both fetch
+`fields=["*"]` since the default list projection only returns
+in_list_view fields (web `listDocs` gained a `fields` opt). Engine fix:
+Geolocation objects now stringify on save instead of failing validation
+(the Desk form posts objects). `/admin/inbox` page lists ToDo assignments
+allocated to the signed-in user (doktype assignments are ToDos;
+`_assign` is not maintained) with Complete. Latent bug fixed en route:
+`fetchFileBlob` no longer routes file URLs through the `/admin` base
+prefix (was serving the SPA fallback HTML as image blobs). All three
+browser-verified in headless Chromium (gallery blob decode, pin click
+navigation, inbox complete) plus Files/print-preview smokes re-run green.
+Master matrix now 91/11/28 of 130. Next: quick-entry dialog, kanban
+board-config persistence.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

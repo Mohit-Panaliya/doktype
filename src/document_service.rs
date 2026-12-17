@@ -2756,6 +2756,16 @@ fn coerce_value(field: &DocField, value: &Json) -> EngineResult<Json> {
             }
             Ok(Json::String(text))
         }
+        // Geolocation values are JSON text at rest ({lat, lng} or a GeoJSON
+        // point); the Desk form posts objects, so stringify them here.
+        "Geolocation" => match value {
+            Json::String(text) => Ok(Json::String(text.clone())),
+            Json::Object(_) | Json::Array(_) => Ok(Json::String(value.to_string())),
+            Json::Null => Ok(Json::Null),
+            _ => Err(EngineError::Validation(format!(
+                "{label} must be a location object or JSON text"
+            ))),
+        },
         "JSON" => match value {
             Json::String(text) => {
                 serde_json::from_str::<Json>(text)
