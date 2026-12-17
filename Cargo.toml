@@ -26,6 +26,13 @@ vendored-desk = []
 # The dev link step dominated Windows builds: full DWARF for every dependency
 # went through the slow PDB merge. Line tables for our crates and no external
 # debug info keeps backtraces usable while cutting link time.
+[profile.release]
+# Distribution sizing: stripped + thin LTO single codegen unit. The dev
+# profile below stays fast; release binaries are the shipped artifact.
+strip = true
+lto = "thin"
+codegen-units = 1
+
 [profile.dev]
 debug = 1
 
