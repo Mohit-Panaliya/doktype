@@ -68,7 +68,7 @@ reports 4.3k, workspace, calendar, gantt, image, map, inbox, file, dashboard),
 | Integrations (Google Workspace, Razorpay, WhatsApp, payment gateways) | Tier 4 scope-out (ecosystem phase) |
 | Database settings (read replicas, tenancy) | ❌ by design (single-file Turso, one site per binary) |
 | Caching, background jobs, scheduler | ✅ in-process equivalents (Tier 0) |
-| Automated testing (bench run-tests, selenium) | 🟡 parity/smoke harnesses; scaffold `cargo test` still red |
+| Automated testing (bench run-tests, selenium) | 🟡 parity/smoke harnesses + scaffold `cargo test` green (23 lib + 25 integration) |
 | Deployment (bench, production setup) | ✅ systemd/proxy deployment doc; ❌ bench itself (by design) |
 | Data migration tool, data import/export | 🟡 CSV import/export + bundles; wizard parity pending |
 | Flow (AI agents, `FLOW_*` env, agent harness) | ❌ Tier 4 watch item (doktype MCP is our agent surface today) |
@@ -86,9 +86,12 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Tree expand/collapse all** buttons in the tree view header.
 - **Awesomebar shortcut** — `Ctrl/Cmd+K` focuses global search
   (matches the official *Keyboard Shortcuts* page).
+- **Print preview embed** — form toolbar Preview button renders the PDF
+  (selected print format) inline in a dialog iframe (blob URL), with
+  Download alongside; verified end-to-end in headless Chromium.
 
 Recorded backlog from the inventory (not yet built): Files browser page,
 image gallery + map views, inbox page, quick-entry dialog, kanban board
-config persistence, form tour, system console page, print preview embed,
+config persistence, form tour, system console page,
 visual builders (form/workflow/print-format), custom controls API,
 client scripts engine.

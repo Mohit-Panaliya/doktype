@@ -569,8 +569,18 @@ no self-reference) + disabled gate. Scoped first via Rust Anything
 get_report_doc/get_reference_report/save_report/add_custom_column_data/
 get_data_for_custom_report) and verified by `scripts/customreport.sh`
 (21/21) + parity 296/296 + smoke; RA audit unchanged. Master matrix now
-88/11/28 of 127. Next: print-preview embed, then KB UI backlog (Files
-page, gallery/map/inbox views, quick entry).
+88/11/28 of 127. Next was print-preview embed (shipped below), then the
+KB UI backlog (Files page first).
+
+**Print preview embed shipped (2026-12-17):** form toolbar Preview button
+in `web/src/components/DocForm.vue` fetches the PDF blob for the selected
+print format and embeds it in a dialog `<iframe>` (blob URL revoked on
+close/unmount), Download PDF kept alongside. Rust Anything scoped
+analyze on Frappe's print JS units (leaf, ready — no further obligations).
+Browser-verified with Playwright (headless Chromium): button → dialog →
+blob iframe → clean close, no console errors. `web/dist` rebuilt +
+binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
+backlog — Files page, then gallery/map/inbox views and quick entry.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

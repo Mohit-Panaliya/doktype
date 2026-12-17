@@ -75,6 +75,18 @@ const attachTarget = computed(() => props.name || (typeof doc.value.name === 'st
 const printing = ref(false)
 const printFormats = ref<Doc[]>([])
 const selectedFormat = ref('')
+const previewOpen = ref(false)
+const previewLoading = ref(false)
+const previewUrl = ref('')
+
+function releasePreviewUrl() {
+  if (previewUrl.value) {
+    URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = ''
+  }
+}
+
+onUnmounted(releasePreviewUrl)
 
 async function loadPrintFormats() {
   printFormats.value = []
@@ -90,6 +102,26 @@ async function loadPrintFormats() {
   } catch {
     printFormats.value = []
   }
+}
+
+async function previewPdf() {
+  if (!isExisting.value || !props.name) return
+  previewLoading.value = true
+  try {
+    const blob = await downloadPdf(props.doctype, props.name, selectedFormat.value || undefined)
+    releasePreviewUrl()
+    previewUrl.value = URL.createObjectURL(blob)
+    previewOpen.value = true
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'PDF generation failed')
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+function closePreview(open: boolean) {
+  previewOpen.value = open
+  if (!open) releasePreviewUrl()
 }
 
 async function printPdf() {
@@ -1033,6 +1065,16 @@ watch(
           theme="gray"
           variant="subtle"
           size="sm"
+          icon-left="lucide-eye"
+          label="Preview"
+          :loading="previewLoading"
+          @click="previewPdf"
+        />
+        <Button
+          v-if="isExisting"
+          theme="gray"
+          variant="subtle"
+          size="sm"
           icon-left="lucide-file-text"
           label="PDF"
           :loading="printing"
@@ -1496,6 +1538,25 @@ watch(
     <template #actions>
       <Button variant="subtle" label="Cancel" @click="settleNamePrompt(null)" />
       <Button label="Create" @click="confirmNamePrompt" />
+    </template>
+  </Dialog>
+
+  <Dialog
+    :open="previewOpen"
+    :title="`Print Preview — ${props.doctype} ${props.name ?? ''}`"
+    message="Rendered with the selected print format. Use Download to save the PDF."
+    size="xl"
+    @update:open="closePreview"
+  >
+    <iframe
+      v-if="previewUrl"
+      :src="previewUrl"
+      class="h-[68vh] w-full rounded-4 border border-outline-gray-1 bg-white"
+      title="Print preview"
+    />
+    <template #actions>
+      <Button variant="subtle" label="Close" @click="closePreview(false)" />
+      <Button label="Download PDF" :loading="printing" @click="printPdf" />
     </template>
   </Dialog>
 </template>
