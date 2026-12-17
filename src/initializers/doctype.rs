@@ -280,6 +280,23 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
+    // Upgraded databases: File gained `folder` in the Files page slice.
+    if defs
+        .iter()
+        .any(|d| d.name == "File" && d.field("folder").is_none())
+    {
+        let now_folder = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('File-folder', 'File', 'folder', 'Folder', 'Data', '', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now_folder.clone())),
+                    SqlValue::String(Some(now_folder.clone())),
+                ],
+            ))
+            .await;
+    }
     if defs
         .iter()
         .any(|d| d.name == "Email Queue" && d.field("sender").is_none())

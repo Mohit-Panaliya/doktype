@@ -85,6 +85,7 @@ const userMenu = computed(() => [
 
 const isDoctypesActive = computed(() => route.path.startsWith('/doctypes'))
 const isReportsActive = computed(() => route.path.startsWith('/reports'))
+const isFilesActive = computed(() => route.path.startsWith('/files'))
 const isHomeActive = computed(() => route.path === '/home' || route.path === '/')
 
 // Awesomebar shortcut (Frappe Desk): Ctrl/Cmd+K focuses global search.
@@ -210,6 +211,7 @@ onMounted(async () => {
             <SidebarItem label="Home" icon="lucide-home" :route="{ name: 'home' }" :active="isHomeActive" />
             <SidebarItem label="DocTypes" icon="lucide-layout-grid" :route="{ name: 'doctype-list' }" :active="isDoctypesActive" />
             <SidebarItem label="Reports" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
+            <SidebarItem label="Files" icon="lucide-folder" :route="{ name: 'files' }" :active="isFilesActive" />
             <SidebarItem label="Sites" icon="lucide-server" suffix="soon" class="pointer-events-none opacity-50" />
             <SidebarItem
               v-if="devEnabled"

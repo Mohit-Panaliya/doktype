@@ -797,17 +797,19 @@ export interface UploadedFile {
   file_type?: string
   attached_to_doctype?: string
   attached_to_name?: string
+  folder?: string
 }
 
 export async function uploadFile(
   file: File,
-  opts: { doctype?: string; docname?: string; isPrivate?: boolean } = {},
+  opts: { doctype?: string; docname?: string; isPrivate?: boolean; folder?: string } = {},
 ): Promise<UploadedFile> {
   const form = new FormData()
   form.append('file', file, file.name)
   if (opts.doctype) form.append('doctype', opts.doctype)
   if (opts.docname) form.append('docname', opts.docname)
   if (opts.isPrivate) form.append('is_private', '1')
+  if (opts.folder) form.append('folder', opts.folder)
   const res = await request<{ message: UploadedFile }>('/api/method/upload_file', {
     method: 'POST',
     form,
@@ -1030,6 +1032,29 @@ export async function downloadPdf(
   let res: Response
   try {
     res = await fetch(buildUrl(path), { headers })
+  } catch (e) {
+    throw new ApiError(e instanceof Error ? `Network error: ${e.message}` : 'Network error', 0)
+  }
+  if (res.status === 401) {
+    redirectToLogin()
+    throw new ApiError('Unauthorized', 401)
+  }
+  if (!res.ok) {
+    const text = await res.text()
+    throw new ApiError(extractError(text, res.status), res.status)
+  }
+  return res.blob()
+}
+
+/// Fetch any file_url (public /files/... or private /private/files/...)
+/// as a blob with the auth header — <img src> alone cannot send it.
+export async function fetchFileBlob(url: string): Promise<Blob> {
+  const headers: Record<string, string> = {}
+  const token = getToken()
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  let res: Response
+  try {
+    res = await fetch(buildUrl(url), { headers })
   } catch (e) {
     throw new ApiError(e instanceof Error ? `Network error: ${e.message}` : 'Network error', 0)
   }

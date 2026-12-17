@@ -89,9 +89,14 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Files page** — `/admin/files` browser: derived folder tree (from the
+  new `File.folder`, default `Home`, `folder` upload param sanitized
+  server-side), thumbnail grid, search, upload (button + drag-drop,
+  private toggle), Open preview (image/PDF embed), Save (blob download),
+  Move to folder (incl. new subfolders), Delete (blob purged).
 
-Recorded backlog from the inventory (not yet built): Files browser page,
-image gallery + map views, inbox page, quick-entry dialog, kanban board
+Recorded backlog from the inventory (not yet built): image gallery +
+map views, inbox page, quick-entry dialog, kanban board
 config persistence, form tour, system console page,
 visual builders (form/workflow/print-format), custom controls API,
 client scripts engine.

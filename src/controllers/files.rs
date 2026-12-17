@@ -359,6 +359,22 @@ struct ParsedUpload {
     is_private: bool,
     attached_to_doctype: String,
     attached_to_name: String,
+    folder: String,
+}
+
+/// Folder paths are '/'-joined names ('Home/Attachments'); empty segments
+/// and dot segments are dropped, anything unusable falls back to Home.
+fn sanitize_folder(raw: &str) -> String {
+    let segments: Vec<&str> = raw
+        .split('/')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .collect();
+    if segments.is_empty() {
+        "Home".to_string()
+    } else {
+        segments.join("/")
+    }
 }
 
 fn parse_flag(raw: &str) -> bool {
@@ -439,6 +455,7 @@ async fn upload(
     doc.set("file_url", json!(file_url.clone()));
     doc.set("file_size", json!(parsed.bytes.len() as i64));
     doc.set("is_private", json!(if parsed.is_private { 1 } else { 0 }));
+    doc.set("folder", json!(sanitize_folder(&parsed.folder)));
     doc.set("content_hash", json!(hash));
     if let Some(thumb) = &thumbnail_url {
         doc.set("thumbnail_url", json!(thumb));
@@ -533,6 +550,7 @@ async fn read_multipart(mut multipart: Multipart) -> Result<ParsedUpload> {
     let mut is_private = false;
     let mut attached_to_doctype = String::new();
     let mut attached_to_name = String::new();
+    let mut folder = String::new();
 
     while let Some(field) = multipart
         .next_field()
@@ -581,6 +599,12 @@ async fn read_multipart(mut multipart: Multipart) -> Result<ParsedUpload> {
                     .await
                     .map_err(|err| bad(format!("Invalid form field: {err}")))?;
             }
+            "folder" => {
+                folder = field
+                    .text()
+                    .await
+                    .map_err(|err| bad(format!("Invalid form field: {err}")))?;
+            }
             _ => {
                 let _ = field.bytes().await;
             }
@@ -600,6 +624,7 @@ async fn read_multipart(mut multipart: Multipart) -> Result<ParsedUpload> {
         is_private,
         attached_to_doctype,
         attached_to_name,
+        folder,
     })
 }
 

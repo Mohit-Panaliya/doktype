@@ -1523,8 +1523,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("attached_to_name", "Data", "Attached To Name"),
         field("content_hash", "Data", "Content Hash"),
         field("thumbnail_url", "Data", "Thumbnail URL"),
+        field("folder", "Data", "Folder"),
     ];
     file.fields[8].read_only = true;
+    file.fields[9].default = Some(json!("Home"));
+    file.fields[9].in_list_view = true;
     file.fields[0].reqd = true;
     file.fields[0].in_list_view = true;
     file.fields[1].in_list_view = true;

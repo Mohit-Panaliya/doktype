@@ -580,7 +580,22 @@ analyze on Frappe's print JS units (leaf, ready — no further obligations).
 Browser-verified with Playwright (headless Chromium): button → dialog →
 blob iframe → clean close, no console errors. `web/dist` rebuilt +
 binary re-embedded; sizes dist 1540 KB within budget. Next: KB UI
-backlog — Files page, then gallery/map/inbox views and quick entry.
+backlog — Files page (shipped below), then gallery/map/inbox views and
+quick entry.
+
+**Files page shipped (2026-12-17):** `File.folder` field (seed default
+`Home` + Custom Field overlay for upgraded DBs) and an optional sanitized
+`folder` multipart param on `upload_file` (dot/empty segments dropped).
+New native Desk page at `/admin/files` (sidebar nav + route): folder tree
+derived from File docs with counts, thumbnail grid (blob-fetched so
+private thumbnails work), name search, upload via button or drag-drop
+with a private toggle, Open preview dialog (image `<img>` / PDF
+`<iframe>` blob embeds; other types download), Save via authed blob
+fetch, Move to folder incl. new subfolders (`updateDoc`), Delete via
+`frappe.delete_file` (blob purged server-side). Browser-verified with
+Playwright: upload → move to new Docs folder → delete, no console
+errors. Rename (blob rename) and folder CRUD beyond move-targets remain
+backlog. Next KB items: gallery/map/inbox views, quick entry.
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
