@@ -40,7 +40,7 @@ function findChrome() {
 
 const server = spawn(BIN, ['start'], {
   cwd: REPO,
-  env: { ...process.env, DOKTYPE_DB: `${WORK}/doktype.db`, DATABASE_URL: `sqlite://${WORK}/app.db?mode=rwc`, PORT: String(PORT), LOG_LEVEL: 'info' },
+  env: { ...process.env, DOKTYPE_DB: `${WORK}/doktype.db`, DATABASE_URL: `sqlite://${WORK}/app.db?mode=rwc`, PORT: String(PORT), BINDING: '127.0.0.1', LOG_LEVEL: 'info' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 let serverLog = ''
