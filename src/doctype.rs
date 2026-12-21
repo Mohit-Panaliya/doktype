@@ -1914,6 +1914,29 @@ pub fn seed_doctypes() -> Vec<DocType> {
     form_tour.fields[5].default = Some(json!(0));
     form_tour.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
+    // Client-side scripts (Frappe custom/doctype/client_script): JS attached
+    // to a DocType's form/list view, run by the Desk script manager.
+    let mut client_script = DocType::new("Client Script", "Custom");
+    client_script.autoname = "format:CS-{#####}".into();
+    client_script.allow_rename = false;
+    client_script.fields = vec![
+        field("dt", "Link", "DocType"),
+        field("view", "Select", "View"),
+        field("enabled", "Check", "Enabled"),
+        field("script", "Code", "Script"),
+        field("module", "Link", "Module"),
+    ];
+    client_script.fields[0].options = "DocType".into();
+    client_script.fields[0].reqd = true;
+    client_script.fields[0].in_list_view = true;
+    client_script.fields[1].options = "List\nForm".into();
+    client_script.fields[1].default = Some(json!("Form"));
+    client_script.fields[1].in_list_view = true;
+    client_script.fields[2].default = Some(json!(1));
+    client_script.fields[2].in_list_view = true;
+    client_script.fields[4].options = "Module Def".into();
+    client_script.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
     let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
     form_tour_step.fields = vec![
@@ -2515,6 +2538,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         user_settings_doc,
         form_tour,
         form_tour_step,
+        client_script,
         feature_flag,
         document_naming_rule,
         document_naming_rule_condition,

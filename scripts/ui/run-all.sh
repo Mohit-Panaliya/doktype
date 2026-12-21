@@ -24,7 +24,7 @@ fi
 
 cargo build --locked --bin doktype-cli >/dev/null 2>&1 || cargo build --bin doktype-cli >/dev/null 2>&1
 
-ALL=(preview files views kanban quickentry linkcreate linkimage customizer chart console-tour)
+ALL=(preview files views kanban quickentry linkcreate linkimage customizer chart console-tour client-script)
 if [ "$#" -gt 0 ]; then
   SELECTED=("$@")
 else

@@ -12,6 +12,7 @@ import { planLayout, type FieldColumn } from '../layout'
 import { ensureLoaded, getCached, flag } from '../store'
 import { deepClone, docstatusLabel, evalCondition, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
 import { toast } from '../toast'
+import { loadClientScripts, triggerEvent, type FrmShim } from '../clientscripts'
 
 const props = defineProps<{
   doctype: string
@@ -55,6 +56,67 @@ const collapsedSections = reactive<Record<string, boolean>>({})
 const submittable = computed(() => flag(docType.value?.is_submittable))
 const docstatus = computed<number>(() => Number(doc.value.docstatus ?? 0))
 const isReadOnlyDoc = computed(() => docstatus.value === 1)
+
+/* Client Scripts (Frappe script manager): custom buttons + save flags that
+   scripts can set through the frm shim. */
+const customButtons = ref<{ label: string; action: () => void }[]>([])
+const scriptFlags = reactive({ disableSave: false })
+
+function frmShim(): FrmShim {
+  const fieldByName = (fieldname: string) =>
+    (docType.value?.fields ?? []).find((f) => f.fieldname === fieldname)
+  const setField = (fieldname: string, value: unknown) => {
+    const f = fieldByName(fieldname)
+    if (f) setValue(f, value)
+  }
+  return {
+    doctype: props.doctype,
+    get docname() {
+      return props.name ?? ''
+    },
+    get doc() {
+      return doc.value as Record<string, unknown>
+    },
+    get meta() {
+      return docType.value
+    },
+    set_value: setField,
+    get_field: (fieldname: string) => ({
+      set_value: (v: unknown) => setField(fieldname, v),
+      get_value: () => (fieldByName(fieldname) ? doc.value[fieldname] : undefined),
+    }),
+    add_custom_button: (label: string, action: () => void) => {
+      customButtons.value = [
+        ...customButtons.value.filter((b) => b.label !== label),
+        { label, action },
+      ]
+    },
+    remove_custom_button: (label: string) => {
+      customButtons.value = customButtons.value.filter((b) => b.label !== label)
+    },
+    disable_save: () => {
+      scriptFlags.disableSave = true
+    },
+    enable_save: () => {
+      scriptFlags.disableSave = false
+    },
+    refresh_field: () => undefined,
+    msgprint: (m: unknown) => {
+      toast.info(
+        typeof m === 'string' ? m : String((m as { message?: unknown })?.message ?? JSON.stringify(m)),
+      )
+    },
+    call: async (opts: { method?: string; args?: Record<string, unknown>; callback?: (r: { message?: unknown }) => void }) => {
+      const out = await callMethod(String(opts.method ?? ''), opts.args ?? {})
+      opts.callback?.({ message: out })
+      return { message: out }
+    },
+  } as FrmShim
+}
+
+async function fireClientEvent(event: string) {
+  await triggerEvent(props.doctype, event, frmShim())
+}
 
 const dataFields = computed(() => (docType.value?.fields ?? []).filter((f) => !isLayoutField(f)))
 
@@ -361,6 +423,9 @@ function setValue(f: DocField, v: unknown) {
   doc.value = { ...doc.value, [f.fieldname]: v }
   if (fieldErrors[f.fieldname]) delete fieldErrors[f.fieldname]
   void maybeConfirmFetch(f, prev, v)
+  if (JSON.stringify(prev) !== JSON.stringify(v)) {
+    void fireClientEvent(f.fieldname)
+  }
 }
 
 /* Frappe Desk fetch prompt: when a Link change would alter fetched
@@ -455,6 +520,13 @@ async function load() {
     }
     loadedSnapshot.value = JSON.stringify(doc.value)
     await loadWorkflow()
+    // Client Scripts: evaluate once, then setup + refresh (Frappe runs
+    // setup at script-manager init and refresh on every form render).
+    await loadClientScripts(props.doctype)
+    customButtons.value = []
+    scriptFlags.disableSave = false
+    await fireClientEvent('setup')
+    await fireClientEvent('refresh')
   } catch (e) {
     loadError.value = e instanceof ApiError ? e.message : 'Failed to load record'
     toast.error(loadError.value)
@@ -783,6 +855,7 @@ async function refreshAfter(action: () => Promise<Doc>) {
   versionsLoaded.value = false
   commentsLoaded.value = false
   await loadWorkflow()
+  await fireClientEvent('refresh')
 }
 
 /* ---- DocType Actions + connections (Frappe meta.actions/links) ---- */
@@ -1214,6 +1287,16 @@ watch(
           @click="duplicate"
         />
         <Button
+          v-for="b in customButtons"
+          :key="b.label"
+          theme="gray"
+          variant="subtle"
+          size="sm"
+          icon-left="lucide-wand-2"
+          :label="b.label"
+          @click="b.action"
+        />
+        <Button
           v-if="isExisting && doctype === 'Scheduled Job Type'"
           theme="gray"
           variant="subtle"
@@ -1270,7 +1353,7 @@ watch(
           icon-left="lucide-check"
           label="Save"
           :loading="saving"
-          :disabled="isReadOnlyDoc"
+          :disabled="isReadOnlyDoc || scriptFlags.disableSave"
           @click="save"
         />
       </template>
@@ -1474,7 +1557,7 @@ watch(
 
         <div class="mt-5 flex items-center justify-end gap-2">
           <Button theme="gray" variant="outline" size="sm" label="Back to List" @click="openList" />
-          <Button theme="gray" variant="solid" size="sm" label="Save" :loading="saving" :disabled="isReadOnlyDoc" @click="save" />
+          <Button theme="gray" variant="solid" size="sm" label="Save" :loading="saving" :disabled="isReadOnlyDoc || scriptFlags.disableSave" @click="save" />
         </div>
       </template>
 

@@ -807,6 +807,28 @@ CI, signed binaries — needs maintainer certificates), then Tier 4
 (portal, translations, multi-site, inbound mail-to-Doc). See
 `docs/roadmap.md` "Next up" for the ordered list.
 
+
+**Client Scripts engine v1 shipped (2026-12-17, RA-scoped):** Rust
+Anything `analyze` on Frappe's client_script.py (15 LOC, no bridgeable
+exports) showed the behaviour lives in Desk JS, so the port follows
+script_manager.js semantics. Seeded `Client Script` DocType (dt, view
+List/Form, enabled, script, module; read All + full System Manager) and
+`web/src/clientscripts.ts`: per-doctype registry loaded once per session
+(enabled Form scripts for the doctype and `*`), scripts evaluated with a
+`frappe.ui.form.on` shim, handlers run serially (exact doctype then `*`,
+errors logged/toasted without breaking the form or later handlers).
+DocForm triggers `setup`+`refresh` after load and refresh after save,
+fires fieldname events on real value changes, renders custom buttons and
+honours `disable_save`/`enable_save` on both Save buttons. frm shim:
+doc/meta getters, set_value, get_field, add/remove_custom_button,
+disable/enable_save, refresh_field (no-op), call (whitelisted method),
+msgprint. Browser-verified (`scripts/ui/client-script-smoke.mjs`, now in
+the runner): refresh handler, wildcard script, disabled skipped, save
+disable/enable, custom button, field handler, broken script isolated.
+Master matrix 97/11/25 of 133 (row 🟡: List-view scripts + custom HTML
+remain; compat 79/24/9). Next: visual form builder / custom controls, or
+Tier 4 (portal, translations, multi-site, inbound mail).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

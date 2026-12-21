@@ -47,7 +47,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **79 ✅ done · 23 🟡 partial · 10 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **79 ✅ done · 24 🟡 partial · 9 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -169,7 +169,7 @@ feature-level roll-up.
 | Persistent queue | ✅ `RQ Job` with JSON args, retries/backoff, last-error; `doktype.queue.enqueue` / `run_job` | — |
 | Email Queue | ✅ queue + retries + flush + file outbox + Desk Send Now; assignment and @mention notifications; user Email Templates rendered (`render_template`, accounts resolved at send time) | — |
 | Hooks: `doc_events`, server scripts | ✅ Sandboxed JS `Server Script` hooks inside the document service (exact + `*` wildcard; mutate/veto docs) + `permission_query_conditions`/`link_query` script hooks + whitelisted `script.*` methods + `frappe.db.*`/`frappe.get_*`/`frappe.insert`/`publish_realtime` bridge (admin-context, depth-guarded) | — |
-| Client scripts / custom HTML | ❌ | #28 (later) |
+| Client scripts / custom HTML | 🟡 Partial | Client Scripts v1: `Client Script` doctype (dt/view/enabled/script), Desk script manager with `frappe.ui.form.on` handlers (object or fieldname form), `*` wildcard scripts, serial event triggering (setup/refresh/field changes), frm shim (set_value, get_field, add/remove_custom_button, disable/enable_save, call, msgprint); List-view scripts and custom HTML pending |
 | Print formats, letter head, PDF | ✅ Built-in Typst PDF (`frappe.utils.print_format.download_pdf`, Desk button) plus user `Print Format` doctype: Typst template with `doctype`/`name`/`fields`/`field_*` bindings, per-record format selector, disabled/doctype validation, Letter Head application; Print Settings gate draft/cancelled prints with Frappe's messages. Decision: Typst is a Frappe-supported `pdf_generator` (v16) and doktype's only engine — HTML/Jinja print formats are preserved but not executed | #38 |
 | Query reports / report builder | ✅ Query Reports + Custom Reports + Script Reports; visual Report Builder v1 (DocType/columns/filters → live preview → save as Query Report) | #38 |
 | Data import/export (CSV) | ✅ `frappe.desk.reportview.export_query` writes a filtered CSV to a private File; `data_import.import_file` creates records from CSV with hooks and per-row errors; Desk Export/Import buttons | #38 |
