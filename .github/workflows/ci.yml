@@ -49,6 +49,26 @@ jobs:
           kill %1 2>/dev/null || true
       - run: bash scripts/bench.sh
 
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cargo build --locked --bin doktype-cli
+      - name: Browser harness deps
+        run: |
+          mkdir -p /tmp/opencode/uitest
+          cd /tmp/opencode/uitest
+          npm init -y
+          npm i playwright
+          npx playwright install --with-deps chromium
+      - name: Desk UI e2e
+        run: bash scripts/ui/run-all.sh
+
   variants:
     runs-on: ubuntu-latest
     steps:

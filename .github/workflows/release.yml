@@ -59,3 +59,37 @@ jobs:
             dist/*.tar.gz
             dist/*.sha256
           generate_release_notes: true
+
+  musl-static:
+    name: doktype-linux-x64-musl
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-unknown-linux-musl
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build static binary
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+        run: cargo build --release --locked --no-default-features --features full --bin doktype-cli --target x86_64-unknown-linux-musl
+      - name: Package
+        shell: bash
+        run: |
+          name=doktype-linux-x64-musl
+          mkdir -p "dist/$name/config"
+          cp target/x86_64-unknown-linux-musl/release/doktype-cli "dist/$name/"
+          cp -r config/. "dist/$name/config/"
+          cp LICENSE NOTICE README.md "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+          cd dist
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/doktype-linux-x64-musl.tar.gz
+            dist/doktype-linux-x64-musl.tar.gz.sha256
