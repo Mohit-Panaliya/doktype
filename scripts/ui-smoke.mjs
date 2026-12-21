@@ -77,7 +77,7 @@ const server = spawn(BIN, ['start'], {
     DOKTYPE_DB: `${WORK}/doktype.db`,
     DATABASE_URL: `sqlite://${WORK}/app.db?mode=rwc`,
     PORT: String(PORT),
-    LOG_LEVEL: 'warn',
+    LOG_LEVEL: 'info',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
@@ -86,7 +86,7 @@ server.stdout.on('data', (d) => (serverLog += d))
 server.stderr.on('data', (d) => (serverLog += d))
 
 async function waitHealth() {
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 300; i++) {
     if (server.exitCode !== null) throw new Error(`server exited rc=${server.exitCode}\n${serverLog.slice(-2000)}`)
     try {
       const r = await fetch(`${BASE}/api/health`)

@@ -41,7 +41,7 @@ function findChrome() {
 
 const server = spawn(BIN, ['start'], {
   cwd: REPO,
-  env: { ...process.env, DOKTYPE_DB: `${WORK}/doktype.db`, DATABASE_URL: `sqlite://${WORK}/app.db?mode=rwc`, PORT: String(PORT), LOG_LEVEL: 'warn' },
+  env: { ...process.env, DOKTYPE_DB: `${WORK}/doktype.db`, DATABASE_URL: `sqlite://${WORK}/app.db?mode=rwc`, PORT: String(PORT), LOG_LEVEL: 'info' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 let serverLog = ''
@@ -63,11 +63,12 @@ async function api(method, pathName, token, body) {
 
 let browser
 try {
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 300; i++) {
     try { const r = await fetch(`${BASE}/api/health`); if (r.ok) break } catch {}
     if (server.exitCode !== null) fail(`server exited\n${serverLog.slice(-1500)}`)
     await new Promise((r) => setTimeout(r, 500))
   }
+  { const r = await fetch(`${BASE}/api/health`).catch(() => null); if (!r?.ok) fail(`server health timeout\n${serverLog.slice(-1500)}`) }
 
   const login = await api('POST', '/api/auth/login', null, { email: 'admin@example.com', password: 'admin' })
   const token = login.body.token
