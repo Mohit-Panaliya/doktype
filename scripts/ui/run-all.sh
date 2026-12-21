@@ -24,6 +24,11 @@ fi
 
 cargo build --locked --bin doktype-cli >/dev/null 2>&1 || cargo build --bin doktype-cli >/dev/null 2>&1
 
+# The smokes resolve the repo from their own location; exporting these keeps
+# every child on the same binary even when the repo is not under $HOME (CI).
+export DOKTYPE_REPO="$PWD"
+export DOKTYPE_BIN="${DOKTYPE_BIN:-$PWD/target/debug/doktype-cli}"
+
 ALL=(preview files views kanban quickentry linkcreate linkimage customizer chart console-tour client-script)
 if [ "$#" -gt 0 ]; then
   SELECTED=("$@")
@@ -45,7 +50,7 @@ for name in "${SELECTED[@]}"; do
   fi
   echo "===== $name ====="
   if [ "$name" = "main" ]; then
-    UI_SMOKE_BIN="$PWD/target/debug/doktype-cli" node "$script"
+    UI_SMOKE_BIN="$DOKTYPE_BIN" node "$script"
   else
     node "$script"
   fi
