@@ -826,7 +826,14 @@ msgprint. Browser-verified (`scripts/ui/client-script-smoke.mjs`, now in
 the runner): refresh handler, wildcard script, disabled skipped, save
 disable/enable, custom button, field handler, broken script isolated.
 Master matrix 97/11/25 of 133 (row 🟡: List-view scripts + custom HTML
-remain; compat 79/24/9). Next: visual form builder / custom controls, or
+remain; compat 79/24/9). Distribution: musl-static Linux binary proven
+locally with cargo-zigbuild (70 MB, fully static, parity 296/296) and
+wired into the release workflow as doktype-linux-x64-musl (musl-tools);
+the Desk UI e2e suite is now a CI job (playwright + chromium,
+scripts/ui/run-all.sh, 12 smokes) after fixing CI-only issues: repo
+resolved from the script location instead of $HOME, a 150 s server boot
+wait with log surfacing, and BINDING=127.0.0.1 (localhost binds ::1 on
+runners). Next: visual form builder / custom controls, or
 Tier 4 (portal, translations, multi-site, inbound mail).
 
 Local reference checkout used for parity verification:
