@@ -81,6 +81,7 @@ try {
   const dt = await api('POST', '/api/doctype', token, {
     name: 'CItem',
     module: 'Test',
+    track_seen: 1,
     fields: [
       { fieldname: 'title', fieldtype: 'Data', label: 'Title', in_list_view: 1 },
       { fieldname: 'qty', fieldtype: 'Int', label: 'Qty', in_list_view: 1 },
@@ -164,6 +165,10 @@ try {
     return label?.parentElement?.querySelector('input')?.value === 'refreshed'
   }, null, { timeout: 20000 })
   console.log('PASS refresh handler set the Note field')
+
+  // track_seen: the form header shows seen-by avatars (title = email).
+  await page.locator('[title="admin@example.com"]').first().waitFor({ state: 'visible', timeout: 10000 })
+  console.log('PASS seen-by avatar renders for track_seen')
 
   if ((await inputValue('Secret')) !== 'wild') fail(`wildcard script did not run: Secret=${await inputValue('Secret')}`)
   console.log("PASS wildcard '*' script ran")

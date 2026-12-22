@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **97 ✅ done · 11 🟡 partial · 25 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **102 ✅ done · 8 🟡 partial · 23 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -107,8 +107,8 @@ currently 30 ✅/31 🟡 DocType and 33 ✅/23 🟡 DocField rows — the remain
 | `nsmt_parent_field` resolution | ✅ | `tree_parent_field()` |
 | `default_view` + `allow_bulk_edit` Desk gates | ✅ | list page initial view / bulk bar |
 | `fn:` / function-call depends_on expressions | 🟡 | unsupported by the safe parser (falls back to visible/not-mandatory) |
-| `track_seen` avatar display in Desk | 🟡 | `_seen` exposed on reads; no Desk seen-by UI |
-| Document `states` rendering | 🟡 | rows preserved; workflows carry state semantics instead |
+| `track_seen` avatar display in Desk | ✅ | `_seen` stamped on reads; form header shows seen-by initials avatars (email tooltip, +N overflow) |
+| Document `states` rendering | ✅ | Workflow state pill + transition action buttons render the active state (states rows preserved in meta) |
 
 ## Tier 2 — Meta-derived surfaces
 
@@ -138,8 +138,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Link widget images | ✅ | `search_link` image rendered as dropdown thumbnail (authed blob fetch + object-URL cache) |
 | Quick Entry dialog (`quick_entry`/`allow_in_quick_entry`) | ✅ | list Add opens dialog with reqd + allow_in_quick_entry fields (prompt-autoname `__newname` prepended, mandatory-Table bail-out to full form); builder toggles both flags. Link-field create-from-link shipped (row above) |
 | Child-grid advanced modes (`row_format`, compressed rows) | 🟡 | basic child editor; row_format preserved only |
-| Users management page | ❌ | Settings has flags/sessions; no dedicated Users Desk page |
-| Form tour / naming-rename prompt polish | 🟡 | prompt-name dialog shipped; tour not implemented |
+| Users management page | ✅ | Users nav entry → generic User list/form (roles child table, enable/disable, password reset via User doc) |
+| Form tour / naming-rename prompt polish | ✅ | Form Tour runner shipped (step dialog, field highlight, save-on-complete) + prompt-name dialog |
 
 ## Tier 3 — Services depth
 
@@ -162,7 +162,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | `get_all` script semantics | ✅ | bridge `get_all`/`db.get_all` run as Administrator (permission restrictions bypassed, matching internal-use semantics) |
 | Realtime beyond `doc_update` (notifications, progress) | ✅ | `list_update` alongside `doc_update`, per-user `notification` events (strictly targeted), broadcast `progress`/custom via `doktype.realtime.publish` (in-sandbox `frappe.publish_realtime` via the db bridge) |
 | Queue separation (short/default/long lanes) | 🟡 | one tick runs due cron + jobs sequentially |
-| Job log retention (TTL/count caps) | ❌ | logs grow unboundedly |
+| Job log retention (TTL/count caps) | ✅ | scheduler tick prunes finished RQ Jobs and Scheduled Job Logs by age + count (`DOKTYPE_JOB_RETENTION_DAYS`/`DOKTYPE_JOB_CAP`/`DOKTYPE_JOB_LOG_CAP`); queued work never pruned, `scripts/retention.sh` |
 | Auto Repeat | ❌ | `allow_auto_repeat` parsed only |
 | Assignment Rules (auto-assign on create) | ❌ | manual `assign_to` exists |
 

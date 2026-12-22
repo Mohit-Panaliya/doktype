@@ -30,7 +30,7 @@ for the capability matrix per edition.
 | Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from` applied on save (+ Desk fetch-confirm prompt); `depends_on`/`mandatory_depends_on` Desk-evaluated only |
 | Permissions & auth | roles, permlevel masking, `if_owner`, user permissions, doc shares, sid/CSRF sessions, API keys | ✅ Full | Role-profile expansion, key rotation, configurable password policy |
 | Desk — vendored Frappe frontend (`/desk`) | Real pinned Frappe Desk over doktype backend: boot payload, REST v2, `db.js`/`form` methods | ✅ Full | Generated workspace is a single "Home"; more `frappe.*` surface as UI testing reaches it |
-| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list (kanban/calendar/gantt/tree/gallery/map)/form/timeline, filters, settings, reports, dev page, Files page, Inbox, Quick Entry dialog, print preview (browser-verified) | 🟡 Partial | kanban board-config persistence, form tour, system console page, visual builders |
+| Desk — native doktype Desk (`/admin`) | Vue/Reka shell, list (kanban/calendar/gantt/tree/gallery/map)/form/timeline, filters, settings, reports, dev page, Files page, Inbox, Quick Entry dialog, print preview, form tour, system console, Users entry (browser-verified) | 🟡 Partial | visual builders (form/workflow/print-format), list-view client scripts, custom controls |
 | Files & attachments | `File` DocType, multipart upload, public/private serving with owner/link checks | ✅ Full | CDN/S3 backends |
 | Comments, tags, assignments | Comment/feed merge, assign_to, Tag Link, Desk Activity tab | ✅ Full | — |
 | Workflow | transitions + actions, role gating, auto submit/cancel, Desk buttons/badge | ✅ Full | — |
@@ -189,7 +189,7 @@ feature-level roll-up.
 | Session list / revoke | ✅ `/api/auth/sessions` GET/DELETE + Desk Settings page | — |
 | Desk UI (`/admin`) | ✅ doktype Desk rebuilt on Reka UI 2.12 headless primitives (Select, Dialog, DropdownMenu, Checkbox) + vue-sonner toasts; frappe-ui is kept only for its Espresso Tailwind token preset. Shell, DocType list/builder, record form + timeline, filters, Settings, Reports, Dev, Login verified in-browser (#58) | Desk users page, single-DocType page |
 | Password policy, change, reset | ✅ min 8 chars, `/api/auth/change-password`, `frappe.core.doctype.user.user.change_password`/`update_password`, admin reset `/api/auth/users/{email}/password` | configurable policy |
-| Users & roles management | ✅ `User` DocType mirrored to `tabUser`, create/disable/delete drives the login, roles from `Has Role` child table | Desk users page |
+| Users & roles management | ✅ `User` DocType mirrored to `tabUser`, create/disable/delete drives the login, roles from `Has Role` child table, Users nav entry in the Desk | — |
 | Cache (`frappe.cache`, bootinfo) | ✅ TTL cache with per-user namespaces, tag invalidation, stats, `DOKTYPE_CACHE_ENTRIES` cap | bootinfo payload |
 | Background jobs (RQ queues) | ✅ persistent `RQ Job` queue with retries/backoff (`doktype.queue.*`); Loco download worker | — |
 | Scheduler (cron, Scheduled Job Type) | ✅ background cron tick with `Scheduled Job Type`/`Log`, Desk Run Now | — |
@@ -197,7 +197,7 @@ feature-level roll-up.
 | Notifications (share/mention/assignment) | ✅ assignment and @mention emails + ToDo assignment rows | in-app notification docs |
 | File storage & serving | ✅ `data/files` + `data/private/files`, `/files/*` public, `/private/files/*` owner/linked-doc gated | CDN/S3 backends |
 | Realtime (socket.io → SSE) | ✅ `GET /api/events` (+ `/admin/api/events`) SSE stream, `doc_update` on create/update/delete/submit/cancel/amend/rename, permission-filtered per subscriber, Desk live form refresh | realtime notifications |
-| Error log / Activity log / Access log | ✅ `Activity Log`, `Access Log`, `Error Log` DocTypes written by the engine (CRUD lifecycle, login/logout/failures, 5xx, `frappe.utils.log_error`), readable in the Desk | log retention policy |
+| Error log / Activity log / Access log | ✅ `Activity Log`, `Access Log`, `Error Log` DocTypes written by the engine (CRUD lifecycle, login/logout/failures, 5xx, `frappe.utils.log_error`), readable in the Desk; RQ Job/Scheduled Job Log retention capped on the scheduler tick | — |
 | Rate limiting | ✅ `DOKTYPE_RATE_LIMIT` / `DOKTYPE_RATE_LIMIT_WINDOW` sliding window on `/api/*` and `/admin/api/*`, Frappe-shaped 429 + `Retry-After` | per-user tuning |
 | Backup / restore | ✅ `db:backup` + `db:restore` (main file and MVCC sidecars, `force:1` overwrite guard) | scheduled backups |
 | Bench CLI (migrate, console, set-config) | ✅ `start`, `task`, `db:console` (SQL arg or stdin), `db:backup`/`db:restore`/`db:checkpoint`/`db:vacuum`, `config:get`/`config:set`, `logs` | bench site/app management |

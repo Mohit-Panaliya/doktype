@@ -86,6 +86,7 @@ const userMenu = computed(() => [
 const isDoctypesActive = computed(() => route.path.startsWith('/doctypes'))
 const isReportsActive = computed(() => route.path.startsWith('/reports'))
 const isFilesActive = computed(() => route.path.startsWith('/files'))
+const isUsersActive = computed(() => route.path.startsWith('/doctypes/User'))
 const isInboxActive = computed(() => route.path.startsWith('/inbox'))
 const isConsoleActive = computed(() => route.path.startsWith('/console'))
 const canConsoleNav = computed(
@@ -217,6 +218,7 @@ onMounted(async () => {
           <SidebarSection label="Workspaces">
             <SidebarItem label="Home" icon="lucide-home" :route="{ name: 'home' }" :active="isHomeActive" />
             <SidebarItem label="DocTypes" icon="lucide-layout-grid" :route="{ name: 'doctype-list' }" :active="isDoctypesActive" />
+            <SidebarItem label="Users" icon="lucide-users" :route="{ path: '/doctypes/User/list' }" :active="isUsersActive" />
             <SidebarItem label="Reports" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
             <SidebarItem label="Files" icon="lucide-folder" :route="{ name: 'files' }" :active="isFilesActive" />
             <SidebarItem label="Inbox" icon="lucide-inbox" :route="{ name: 'inbox' }" :active="isInboxActive" />

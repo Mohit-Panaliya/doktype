@@ -127,7 +127,51 @@ pub async fn tick(ctx: &AppContext) -> Result<(), Error> {
             tracing::warn!(job = %name, "scheduled job failed: {err}");
         }
     }
+    prune_logs(db.connection()).await;
     Ok(())
+}
+
+fn knob(name: &str, default: i64) -> i64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|v| *v >= 0)
+        .unwrap_or(default)
+}
+
+/// Log retention: finished `RQ Job` rows and `Scheduled Job Log` rows are
+/// capped by age and count (they previously grew unboundedly). Only
+/// `finished` jobs are pruned, so queued/started work is never lost.
+/// Knobs: `DOKTYPE_JOB_RETENTION_DAYS` (default 7), `DOKTYPE_JOB_CAP`
+/// (default 1000 finished jobs), `DOKTYPE_JOB_LOG_CAP` (default 2000 logs).
+async fn prune_logs(db: &sea_orm_turso::TursoConnection) {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let days = knob("DOKTYPE_JOB_RETENTION_DAYS", 7);
+    let job_cap = knob("DOKTYPE_JOB_CAP", 1000);
+    let log_cap = knob("DOKTYPE_JOB_LOG_CAP", 2000);
+    let cutoff = (chrono::Utc::now() - ChronoDuration::days(days))
+        .format(DATETIME)
+        .to_string();
+    let statements = [
+        format!(
+            "DELETE FROM \"tabRQ Job\" WHERE \"status\" = 'finished' AND \"creation\" < '{cutoff}'"
+        ),
+        format!(
+            "DELETE FROM \"tabRQ Job\" WHERE \"status\" = 'finished' AND \"name\" NOT IN (SELECT \"name\" FROM \"tabRQ Job\" WHERE \"status\" = 'finished' ORDER BY \"creation\" DESC LIMIT {job_cap})"
+        ),
+        format!("DELETE FROM \"tabScheduled Job Log\" WHERE \"creation\" < '{cutoff}'"),
+        format!(
+            "DELETE FROM \"tabScheduled Job Log\" WHERE \"name\" NOT IN (SELECT \"name\" FROM \"tabScheduled Job Log\" ORDER BY \"creation\" DESC LIMIT {log_cap})"
+        ),
+    ];
+    for sql in statements {
+        if let Err(err) = db
+            .execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+        {
+            tracing::warn!("log retention failed: {err}");
+        }
+    }
 }
 
 async fn run_job(

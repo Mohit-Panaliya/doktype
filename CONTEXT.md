@@ -836,6 +836,27 @@ wait with log surfacing, and BINDING=127.0.0.1 (localhost binds ::1 on
 runners). Next: visual form builder / custom controls, or
 Tier 4 (portal, translations, multi-site, inbound mail).
 
+
+**Tiers 0-3 verification pass (2026-12-22, before Tier 4):** gates green
+on the current tree (smoke, parity 296/296, lib tests; CI at 6d799ef
+green incl. the 12-smoke UI job). Rust Anything cross-check on the
+open-row units: assignment_rule (ready, 337 LOC, priority 75),
+auto_repeat (ready, 533 LOC), background_jobs (caution), file.py
+(caution), email/receive (caution) - real subsystems, none ported yet.
+Five matrix rows were stale/closeable and are now done: Users management
+(Users nav entry over the generic User list/form), Form tour row (runner
+shipped earlier), Document states rendering (workflow pill + actions),
+track_seen seen-by avatars in the form header, and Job log retention
+(scheduler tick prunes finished RQ Jobs + Scheduled Job Logs by age and
+count via DOKTYPE_JOB_RETENTION_DAYS/DOKTYPE_JOB_CAP/DOKTYPE_JOB_LOG_CAP;
+queued work never pruned; scripts/retention.sh verifies). Master matrix
+now 102/8/23 of 133. Remaining Tier 0-3 gaps (9 + vendored-desk row):
+List-view client scripts + custom HTML, child-grid advanced modes,
+fn: depends_on, HTML print formats (deliberate: Typst only), mail-to-doc,
+private-file URL expiry tokens, queue lane separation, Auto Repeat,
+Assignment Rules. Tier 4 was requested after this check but not started
+yet; these 9 are the remaining precondition work.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

@@ -57,6 +57,30 @@ const submittable = computed(() => flag(docType.value?.is_submittable))
 const docstatus = computed<number>(() => Number(doc.value.docstatus ?? 0))
 const isReadOnlyDoc = computed(() => docstatus.value === 1)
 
+/// `track_seen` stamps readers into `_seen` (JSON array of emails, or a
+/// real array on newer reads). Frappe shows the seen-by avatars in the
+/// form header; initials circles with the email as tooltip do that here.
+const seenBy = computed<string[]>(() => {
+  const raw = doc.value._seen
+  let list: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw)
+    } catch {
+      list = raw.split(',').map((s) => s.trim())
+    }
+  }
+  if (!Array.isArray(list)) return []
+  return [...new Set(list.filter((v): v is string => typeof v === 'string' && v.trim() !== ''))]
+})
+
+function seenInitials(email: string): string {
+  const local = email.split('@')[0] ?? email
+  const parts = local.split(/[._-]+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  return local.slice(0, 2).toUpperCase()
+}
+
 /* Client Scripts (Frappe script manager): custom buttons + save flags that
    scripts can set through the frm shim. */
 const customButtons = ref<{ label: string; action: () => void }[]>([])
@@ -1210,6 +1234,19 @@ watch(
       <template #badges>
         <StatusPill :kind="statusKind" :label="docstatusLabel(docstatus)" />
         <StatusPill v-if="workflow?.state" kind="blue" :dot="false" :label="`Workflow: ${workflow.state}`" />
+        <span v-if="seenBy.length" class="flex items-center -space-x-1" title="Seen by">
+          <span
+            v-for="email in seenBy.slice(0, 5)"
+            :key="email"
+            class="flex size-5 items-center justify-center rounded-full border border-surface-base bg-surface-gray-4 text-[9px] font-semibold text-ink-gray-8"
+            :title="email"
+          >{{ seenInitials(email) }}</span>
+          <span
+            v-if="seenBy.length > 5"
+            class="flex size-5 items-center justify-center rounded-full border border-surface-base bg-surface-gray-3 text-[9px] font-semibold text-ink-gray-7"
+            :title="seenBy.slice(5).join(', ')"
+          >+{{ seenBy.length - 5 }}</span>
+        </span>
       </template>
       <template #actions>
         <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-list" label="View List" @click="openList" />
