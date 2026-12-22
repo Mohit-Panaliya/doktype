@@ -7,6 +7,7 @@ pub mod app_bundle;
 pub mod assignments;
 pub mod audit;
 pub mod authz;
+pub mod auto_repeat;
 pub mod cache;
 pub mod comments;
 pub mod controllers;

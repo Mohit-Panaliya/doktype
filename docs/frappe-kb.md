@@ -89,6 +89,8 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Auto Repeat** — recurring copies of a reference document driven by
+  the scheduler tick, with frequency advancement and end-date completion.
 - **Assignment Rules** — `Assignment Rule` DocTypes auto-assign ToDos
   on save (round robin / load balancing / based on field), close or reopen
   them from the close condition, and cancel them from the unassign

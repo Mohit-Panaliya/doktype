@@ -128,6 +128,9 @@ pub async fn tick(ctx: &AppContext) -> Result<(), Error> {
         }
     }
     prune_logs(db.connection()).await;
+    if let Err(err) = crate::auto_repeat::run_due(ctx, db.connection(), &registry).await {
+        tracing::warn!("auto repeat tick failed: {err}");
+    }
     Ok(())
 }
 

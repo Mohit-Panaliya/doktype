@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **103 ✅ done · 8 🟡 partial · 22 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **104 ✅ done · 8 🟡 partial · 21 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -163,7 +163,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Realtime beyond `doc_update` (notifications, progress) | ✅ | `list_update` alongside `doc_update`, per-user `notification` events (strictly targeted), broadcast `progress`/custom via `doktype.realtime.publish` (in-sandbox `frappe.publish_realtime` via the db bridge) |
 | Queue separation (short/default/long lanes) | 🟡 | one tick runs due cron + jobs sequentially |
 | Job log retention (TTL/count caps) | ✅ | scheduler tick prunes finished RQ Jobs and Scheduled Job Logs by age + count (`DOKTYPE_JOB_RETENTION_DAYS`/`DOKTYPE_JOB_CAP`/`DOKTYPE_JOB_LOG_CAP`); queued work never pruned, `scripts/retention.sh` |
-| Auto Repeat | ❌ | `allow_auto_repeat` parsed only |
+| Auto Repeat | ✅ | `Auto Repeat` doctype + scheduler tick copies the reference doc (draft, `auto_repeat` stamped, optional submit), advances by frequency (repeat_on_day honoured), completes past the end date; Desk Auto Repeat button via `make_auto_repeat`; `scripts/autorepeat.sh` 10/10 |
 | Assignment Rules (auto-assign on create) | ✅ | `Assignment Rule` + users child seeded; on save: unassign → assign (round robin with persisted cursor / load balancing / based on field) → close/reopen; JS conditions via the QuickJS sandbox, ToDo target forbidden; `scripts/assignment.sh` 12/12 |
 
 ## Tier 4 — Customization & ecosystem

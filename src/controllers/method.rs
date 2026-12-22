@@ -2145,6 +2145,47 @@ async fn call(
             message(JsonValue::Object(payload))
         }
 
+        // Frappe auto_repeat.make_auto_repeat (whitelisted): create an
+        // Auto Repeat for a document from the Desk form button.
+        "frappe.automation.doctype.auto_repeat.auto_repeat.make_auto_repeat" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let doctype = args
+                .str("doctype")
+                .ok_or_else(|| missing("doctype"))?
+                .to_string();
+            let docname = args
+                .str("docname")
+                .ok_or_else(|| missing("docname"))?
+                .to_string();
+            let frequency = args.str("frequency").unwrap_or("Daily").to_string();
+            let start_date = args
+                .str("start_date")
+                .map(str::to_string)
+                .unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+            let mut doc = json!({
+                "reference_doctype": doctype,
+                "reference_document": docname,
+                "frequency": frequency,
+                "start_date": start_date,
+                "next_schedule_date": start_date,
+                "status": "Active",
+            });
+            if let Some(end_date) = args.str("end_date") {
+                doc["end_date"] = json!(end_date);
+            }
+            let created = document_service::create(
+                &ctx,
+                db.connection(),
+                &registry,
+                "Auto Repeat",
+                Document::from_value(doc),
+                &user,
+            )
+            .await
+            .map_err(engine_error)?;
+            message(created.as_json())
+        }
+
         // System Console eval (Frappe executes Python here; doktype runs
         // the same sandboxed JS as Server Scripts, admin-gated server-side
         // and behind the server_scripts feature flag).

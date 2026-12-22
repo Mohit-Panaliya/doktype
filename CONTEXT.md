@@ -851,12 +851,12 @@ track_seen seen-by avatars in the form header, and Job log retention
 count via DOKTYPE_JOB_RETENTION_DAYS/DOKTYPE_JOB_CAP/DOKTYPE_JOB_LOG_CAP;
 queued work never pruned; scripts/retention.sh verifies). Master matrix
 now 102/8/23 of 133 (Assignment Rules shipped after the check,
-below). Remaining Tier 0-3 gaps (8 + vendored-desk row):
+below). Remaining Tier 0-3 gaps (7 + vendored-desk row):
 List-view client scripts + custom HTML, child-grid advanced modes,
 fn: depends_on, HTML print formats (deliberate: Typst only), mail-to-doc,
-private-file URL expiry tokens, queue lane separation, Auto Repeat.
-Tier 4 was requested after the check but not started; these gaps are
-the precondition work.
+private-file URL expiry tokens, queue lane separation. Auto Repeat
+shipped (below). Tier 4 was requested after the check but not started;
+these gaps are the precondition work.
 
 
 **Assignment Rules shipped (2026-12-22, RA-scoped):** RA analyze on
@@ -875,6 +875,24 @@ notifications or weighted distribution; description not
 template-rendered. ToDo target forbidden (Frappe validate). Verified by
 `scripts/assignment.sh` (12 checks), smoke and parity 296/296; master
 matrix 103/8/22 of 133.
+**Auto Repeat shipped (2026-12-22, RA-scoped):** RA analyze on Frappe's
+auto_repeat.py (ready, 533 LOC). Seeded `Auto Repeat` (reference
+doctype/document, frequency, start/end, repeat_on_day, next schedule,
+status, disabled, submit_on_creation). `src/auto_repeat.rs`: save
+validation refuses references whose DocType lacks allow_auto_repeat
+(Frappe validate_reference_doctype); the scheduler tick (every few
+seconds) takes Active due rules, copies the reference document as a
+fresh draft (system fields stripped, `auto_repeat` stamped when the
+DocType has it, optional submit on creation), advances
+next_schedule_date by frequency skipping past dates (chrono Months,
+repeat_on_day clamped to month length), and marks the rule Completed
+once the end date passed. Desk gains the Auto Repeat toolbar button on
+DocTypes with allow_auto_repeat via the whitelisted `make_auto_repeat`
+method. v1 limits documented in the module (no email notification,
+assignees, print formats, weekday/last-day monthly options). Verified by
+`scripts/autorepeat.sh` (10 checks), smoke and parity 296/296; master
+104/8/21 of 133.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

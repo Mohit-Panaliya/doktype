@@ -138,6 +138,20 @@ function frmShim(): FrmShim {
   } as FrmShim
 }
 
+async function makeAutoRepeat() {
+  if (!props.name) return
+  try {
+    await callMethod('frappe.automation.doctype.auto_repeat.auto_repeat.make_auto_repeat', {
+      doctype: props.doctype,
+      docname: props.name,
+      frequency: 'Daily',
+    })
+    toast.success('Auto Repeat created (Daily) — edit it under DocTypes → Auto Repeat')
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not create Auto Repeat')
+  }
+}
+
 async function fireClientEvent(event: string) {
   await triggerEvent(props.doctype, event, frmShim())
 }
@@ -1322,6 +1336,15 @@ watch(
           label="Duplicate"
           :loading="busy === 'duplicate'"
           @click="duplicate"
+        />
+        <Button
+          v-if="isExisting && flag(docType?.allow_auto_repeat)"
+          theme="gray"
+          variant="subtle"
+          size="sm"
+          icon-left="lucide-repeat"
+          label="Auto Repeat"
+          @click="makeAutoRepeat"
         />
         <Button
           v-for="b in customButtons"

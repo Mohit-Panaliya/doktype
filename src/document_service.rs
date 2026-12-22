@@ -2460,6 +2460,7 @@ async fn validate_and_coerce(
     options: &SaveOptions,
 ) -> EngineResult<()> {
     crate::assignments::validate_rule(dt, &Document::from(data.clone()))?;
+    crate::auto_repeat::validate(registry, dt, &Document::from(data.clone()))?;
     let fields: Vec<DocField> = dt.data_fields().cloned().collect();
     let tables: Vec<DocField> = dt.table_fields().cloned().collect();
 

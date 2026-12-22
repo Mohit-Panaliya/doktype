@@ -1970,6 +1970,39 @@ pub fn seed_doctypes() -> Vec<DocType> {
     assignment_rule.fields[9].options = "User".into();
     assignment_rule.permissions = vec![full_perm("System Manager")];
 
+    let mut auto_repeat = DocType::new("Auto Repeat", "Automation");
+    auto_repeat.autoname = "format:AR-{#####}".into();
+    auto_repeat.allow_rename = false;
+    auto_repeat.fields = vec![
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("reference_document", "Data", "Reference Document"),
+        field("frequency", "Select", "Frequency"),
+        field("start_date", "Date", "Start Date"),
+        field("end_date", "Date", "End Date"),
+        field("repeat_on_day", "Int", "Repeat On Day"),
+        field("next_schedule_date", "Date", "Next Schedule Date"),
+        field("status", "Select", "Status"),
+        field("disabled", "Check", "Disabled"),
+        field("submit_on_creation", "Check", "Submit On Creation"),
+    ];
+    auto_repeat.fields[0].options = "DocType".into();
+    auto_repeat.fields[0].reqd = true;
+    auto_repeat.fields[0].in_list_view = true;
+    auto_repeat.fields[1].reqd = true;
+    auto_repeat.fields[1].in_list_view = true;
+    auto_repeat.fields[2].options =
+        "Daily\nWeekly\nFortnightly\nMonthly\nQuarterly\nHalf-yearly\nYearly".into();
+    auto_repeat.fields[2].reqd = true;
+    auto_repeat.fields[2].default = Some(json!("Daily"));
+    auto_repeat.fields[2].in_list_view = true;
+    auto_repeat.fields[3].reqd = true;
+    auto_repeat.fields[6].in_list_view = true;
+    auto_repeat.fields[7].options = "Active\nDisabled\nCompleted".into();
+    auto_repeat.fields[7].default = Some(json!("Active"));
+    auto_repeat.fields[7].in_list_view = true;
+    auto_repeat.fields[8].default = Some(json!(0));
+    auto_repeat.permissions = vec![full_perm("System Manager")];
+
     let mut assignment_rule_user = DocType::new("Assignment Rule User", "Automation");
     assignment_rule_user.istable = true;
     assignment_rule_user.fields = vec![field("user", "Link", "User")];
@@ -2581,6 +2614,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         client_script,
         assignment_rule,
         assignment_rule_user,
+        auto_repeat,
         feature_flag,
         document_naming_rule,
         document_naming_rule_condition,
