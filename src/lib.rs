@@ -4,6 +4,7 @@ pub mod admin;
 pub mod api_keys;
 pub mod app;
 pub mod app_bundle;
+pub mod assignments;
 pub mod audit;
 pub mod authz;
 pub mod cache;

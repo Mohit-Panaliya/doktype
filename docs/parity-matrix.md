@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **102 ✅ done · 8 🟡 partial · 23 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **103 ✅ done · 8 🟡 partial · 22 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -164,7 +164,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Queue separation (short/default/long lanes) | 🟡 | one tick runs due cron + jobs sequentially |
 | Job log retention (TTL/count caps) | ✅ | scheduler tick prunes finished RQ Jobs and Scheduled Job Logs by age + count (`DOKTYPE_JOB_RETENTION_DAYS`/`DOKTYPE_JOB_CAP`/`DOKTYPE_JOB_LOG_CAP`); queued work never pruned, `scripts/retention.sh` |
 | Auto Repeat | ❌ | `allow_auto_repeat` parsed only |
-| Assignment Rules (auto-assign on create) | ❌ | manual `assign_to` exists |
+| Assignment Rules (auto-assign on create) | ✅ | `Assignment Rule` + users child seeded; on save: unassign → assign (round robin with persisted cursor / load balancing / based on field) → close/reopen; JS conditions via the QuickJS sandbox, ToDo target forbidden; `scripts/assignment.sh` 12/12 |
 
 ## Tier 4 — Customization & ecosystem
 

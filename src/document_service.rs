@@ -211,6 +211,9 @@ pub async fn create_with_options(
         &user.email,
     ))
     .await;
+    if let Err(err) = crate::assignments::apply(ctx, db, registry, &dt.name, &doc_json).await {
+        tracing::warn!("assignment rules failed after create: {err}");
+    }
     Ok(result)
 }
 
@@ -465,6 +468,9 @@ pub async fn update_with_options(
             &user.email,
         ))
         .await;
+        if let Err(err) = crate::assignments::apply(ctx, db, registry, &dt.name, &doc_json).await {
+            tracing::warn!("assignment rules failed after single save: {err}");
+        }
         return Ok(saved);
     }
     if dt.istable {
@@ -501,6 +507,11 @@ pub async fn update_with_options(
                         &user.email,
                     ))
                     .await;
+                    if let Err(err) =
+                        crate::assignments::apply(ctx, db, registry, &dt.name, &doc_json).await
+                    {
+                        tracing::warn!("assignment rules failed after update: {err}");
+                    }
                     return Ok(saved);
                 }
                 Err(err) => {
@@ -2448,6 +2459,7 @@ async fn validate_and_coerce(
     current_name: Option<&str>,
     options: &SaveOptions,
 ) -> EngineResult<()> {
+    crate::assignments::validate_rule(dt, &Document::from(data.clone()))?;
     let fields: Vec<DocField> = dt.data_fields().cloned().collect();
     let tables: Vec<DocField> = dt.table_fields().cloned().collect();
 

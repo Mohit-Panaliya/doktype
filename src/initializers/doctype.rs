@@ -280,6 +280,23 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
+    // Upgraded databases: ToDo gained assignment_rule with Assignment Rules.
+    if defs
+        .iter()
+        .any(|d| d.name == "ToDo" && d.field("assignment_rule").is_none())
+    {
+        let now_ar = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('ToDo-assignment_rule', 'ToDo', 'assignment_rule', 'Assignment Rule', 'Link', 'Assignment Rule', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now_ar.clone())),
+                    SqlValue::String(Some(now_ar.clone())),
+                ],
+            ))
+            .await;
+    }
     // Upgraded databases: File gained `folder` in the Files page slice.
     if defs
         .iter()

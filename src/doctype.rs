@@ -1368,7 +1368,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("allocated_to", "Data", "Allocated To"),
         field("reference_type", "Data", "Reference Type"),
         field("reference_name", "Data", "Reference Name"),
+        field("assignment_rule", "Link", "Assignment Rule"),
     ];
+    todo.fields[7].options = "Assignment Rule".into();
     todo.fields[0].reqd = true;
     todo.fields[0].in_list_view = true;
     todo.fields[1].options = "Open\nClosed\nCancelled".into();
@@ -1936,6 +1938,44 @@ pub fn seed_doctypes() -> Vec<DocType> {
     client_script.fields[2].in_list_view = true;
     client_script.fields[4].options = "Module Def".into();
     client_script.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    // Auto Rules (documents): assign ToDos on save from a condition.
+    let mut assignment_rule = DocType::new("Assignment Rule", "Automation");
+    assignment_rule.autoname = "prompt".into();
+    assignment_rule.fields = vec![
+        field("document_type", "Link", "Document Type"),
+        field("priority", "Int", "Priority"),
+        field("disabled", "Check", "Disabled"),
+        field("description", "Small Text", "Description"),
+        field("assign_condition", "Code", "Assign Condition"),
+        field("unassign_condition", "Code", "Unassign Condition"),
+        field("close_condition", "Code", "Close Condition"),
+        field("rule", "Select", "Rule"),
+        field("users", "Table", "Users"),
+        field("last_user", "Link", "Last User"),
+        field("field", "Data", "Field"),
+    ];
+    assignment_rule.fields[0].options = "DocType".into();
+    assignment_rule.fields[0].reqd = true;
+    assignment_rule.fields[0].in_list_view = true;
+    assignment_rule.fields[1].default = Some(json!(0));
+    assignment_rule.fields[2].default = Some(json!(0));
+    assignment_rule.fields[3].reqd = true;
+    assignment_rule.fields[3].in_list_view = true;
+    assignment_rule.fields[4].reqd = true;
+    assignment_rule.fields[5].in_list_view = true;
+    assignment_rule.fields[7].options = "Round Robin\nLoad Balancing\nBased on Field".into();
+    assignment_rule.fields[7].default = Some(json!("Round Robin"));
+    assignment_rule.fields[8].options = "Assignment Rule User".into();
+    assignment_rule.fields[9].options = "User".into();
+    assignment_rule.permissions = vec![full_perm("System Manager")];
+
+    let mut assignment_rule_user = DocType::new("Assignment Rule User", "Automation");
+    assignment_rule_user.istable = true;
+    assignment_rule_user.fields = vec![field("user", "Link", "User")];
+    assignment_rule_user.fields[0].options = "User".into();
+    assignment_rule_user.fields[0].in_list_view = true;
+    assignment_rule_user.permissions = vec![full_perm("System Manager")];
 
     let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
@@ -2539,6 +2579,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
         form_tour,
         form_tour_step,
         client_script,
+        assignment_rule,
+        assignment_rule_user,
         feature_flag,
         document_naming_rule,
         document_naming_rule_condition,
