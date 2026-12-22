@@ -89,6 +89,10 @@ Found by comparing the KB/JS inventory against the native Desk:
 - **Print preview embed** — form toolbar Preview button renders the PDF
   (selected print format) inline in a dialog iframe (blob URL), with
   Download alongside; verified end-to-end in headless Chromium.
+- **Assignment Rules** — `Assignment Rule` DocTypes auto-assign ToDos
+  on save (round robin / load balancing / based on field), close or reopen
+  them from the close condition, and cancel them from the unassign
+  condition; conditions run in the JS sandbox.
 - **Link widget images** — Link dropdown results render the target
   doc's `image_field` thumbnail (authed blob fetch, cached object URLs).
 - **Report charts** — Script Reports can return a `chart` (object key or

@@ -850,13 +850,31 @@ track_seen seen-by avatars in the form header, and Job log retention
 (scheduler tick prunes finished RQ Jobs + Scheduled Job Logs by age and
 count via DOKTYPE_JOB_RETENTION_DAYS/DOKTYPE_JOB_CAP/DOKTYPE_JOB_LOG_CAP;
 queued work never pruned; scripts/retention.sh verifies). Master matrix
-now 102/8/23 of 133. Remaining Tier 0-3 gaps (9 + vendored-desk row):
+now 102/8/23 of 133 (Assignment Rules shipped after the check,
+below). Remaining Tier 0-3 gaps (8 + vendored-desk row):
 List-view client scripts + custom HTML, child-grid advanced modes,
 fn: depends_on, HTML print formats (deliberate: Typst only), mail-to-doc,
-private-file URL expiry tokens, queue lane separation, Auto Repeat,
-Assignment Rules. Tier 4 was requested after this check but not started
-yet; these 9 are the remaining precondition work.
+private-file URL expiry tokens, queue lane separation, Auto Repeat.
+Tier 4 was requested after the check but not started; these gaps are
+the precondition work.
 
+
+**Assignment Rules shipped (2026-12-22, RA-scoped):** RA analyze on
+Frappe's assignment_rule.py (ready, 337 LOC, priority 75) guided a
+faithful v1. Seeded `Assignment Rule` (+ istable `Assignment Rule User`)
+and a ToDo `assignment_rule` field (with upgrade overlay).
+`src/assignments.rs` mirrors `assignment_rule.apply` on every save
+(post-commit, best-effort): the unassign condition cancels ToDos owned by
+the rule; with none live, the first matching assign condition assigns one
+user (Round Robin with persisted last_user cursor, Load Balancing by open
+ToDo count, Based on Field) and creates the ToDo; the close condition
+then closes assignments and reopens them when it no longer holds.
+Conditions evaluate as JS in the QuickJS sandbox (no Python runtime).
+Deliberate v1 limits (module doc): no assignment_days, due dates,
+notifications or weighted distribution; description not
+template-rendered. ToDo target forbidden (Frappe validate). Verified by
+`scripts/assignment.sh` (12 checks), smoke and parity 296/296; master
+matrix 103/8/22 of 133.
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
