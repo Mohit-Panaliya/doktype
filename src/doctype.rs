@@ -1842,6 +1842,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("template", "Text", "Typst Template"),
         field("disabled", "Check", "Disabled"),
         field("letterhead", "Link", "Letterhead"),
+        field("print_format_type", "Select", "Print Format Type"),
+        field("html", "Code", "HTML"),
+        field("css", "Code", "CSS"),
     ];
     print_format.fields[4].options = "Letter Head".into();
     print_format.fields[0].reqd = true;
@@ -1849,8 +1852,12 @@ pub fn seed_doctypes() -> Vec<DocType> {
     print_format.fields[0].in_list_view = true;
     print_format.fields[1].options = "DocType".into();
     print_format.fields[1].in_list_view = true;
-    print_format.fields[2].reqd = true;
+    // template (Typst) or html (Jinja) is enforced per print_format_type in
+    // document_service validation, so neither is unconditionally required.
     print_format.fields[3].default = Some(json!(0));
+    print_format.fields[5].options = "Typst\nJinja".into();
+    print_format.fields[5].default = Some(json!("Typst"));
+    print_format.fields[5].in_list_view = true;
     print_format.fields[3].in_list_view = true;
     print_format.permissions = vec![read_perm("All"), full_perm("System Manager")];
 

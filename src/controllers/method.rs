@@ -1228,6 +1228,197 @@ async fn call(
             ))
         }
 
+        // HTML/Jinja print formats for preview + browser print (Frappe needs
+        // an external wkhtmltopdf/Chrome for HTML->PDF; doktype keeps Typst
+        // for server-side PDF and executes HTML here for the browser).
+        "doktype.print.render_html" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let doctype = args.str("doctype").ok_or_else(|| missing("doctype"))?;
+            let name = args.str("name").ok_or_else(|| missing("name"))?;
+            let doc = document_service::get_with_ctx(
+                db.connection(),
+                &registry,
+                doctype,
+                name,
+                &user,
+                Some(&ctx),
+            )
+            .await
+            .map_err(engine_error)?;
+            let dt = document_service::meta(&registry, doctype).map_err(engine_error)?;
+
+            let mut fmt_doc = None;
+            if let Some(format_name) = args.str("print_format").or_else(|| args.str("format")) {
+                let fmt = document_service::get(
+                    db.connection(),
+                    &registry,
+                    "Print Format",
+                    format_name,
+                    &user,
+                )
+                .await
+                .map_err(engine_error)?;
+                if fmt.get_i64("disabled").unwrap_or(0) != 0 {
+                    return Err(Error::BadRequest(format!(
+                        "Print Format {format_name} is disabled"
+                    )));
+                }
+                if let Some(target) = fmt.get_str("doc_type") {
+                    if !target.is_empty() && !target.eq_ignore_ascii_case(doctype) {
+                        return Err(Error::BadRequest(format!(
+                            "Print Format {format_name} is for {target}, not {doctype}"
+                        )));
+                    }
+                }
+                if !fmt
+                    .get_str("print_format_type")
+                    .unwrap_or("Typst")
+                    .eq_ignore_ascii_case("Jinja")
+                {
+                    return Err(Error::BadRequest(format!(
+                        "Print Format {format_name} is a Typst format: use the PDF download"
+                    )));
+                }
+                fmt_doc = Some(fmt);
+            } else {
+                let opts = ListOptions {
+                    fields: vec!["*".to_string()],
+                    filters: json!([
+                        ["doc_type", "=", doctype],
+                        ["disabled", "=", 0],
+                        ["print_format_type", "=", "Jinja"],
+                    ]),
+                    limit: 1,
+                    ..Default::default()
+                };
+                if let Ok((rows, _)) = document_service::list(
+                    db.connection(),
+                    &registry,
+                    "Print Format",
+                    &user,
+                    &opts,
+                )
+                .await
+                {
+                    fmt_doc = rows
+                        .first()
+                        .cloned()
+                        .map(Document::from_value);
+                }
+            }
+
+            let doc_json = doc.as_json();
+            let mut context = doc_json.as_object().cloned().unwrap_or_default();
+            context.insert("doc".to_string(), doc_json.clone());
+            context.insert("doctype".to_string(), json!(dt.name));
+            context.insert("print_letterhead".to_string(), json!(true));
+            context.insert(
+                "frappe".to_string(),
+                json!({
+                    "session": { "user": user.email },
+                    "utils": { "nowdate": chrono::Local::now().format("%Y-%m-%d").to_string() },
+                }),
+            );
+
+            // Letterhead markup (HTML source only in v1).
+            let mut letterhead_html = String::new();
+            let mut letterhead_footer = String::new();
+            let wanted_lh = fmt_doc
+                .as_ref()
+                .and_then(|f| f.get_str("letterhead"))
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string);
+            let lh_name = match wanted_lh {
+                Some(n) => Some(n),
+                None => {
+                    let opts = ListOptions {
+                        fields: vec!["name".to_string()],
+                        filters: json!([["is_default", "=", 1], ["disabled", "!=", 1]]),
+                        limit: 1,
+                        ..Default::default()
+                    };
+                    document_service::list(db.connection(), &registry, "Letter Head", &user, &opts)
+                        .await
+                        .ok()
+                        .and_then(|(rows, _)| {
+                            rows.first()
+                                .and_then(|r| r.get("name"))
+                                .and_then(JsonValue::as_str)
+                                .map(str::to_string)
+                        })
+                }
+            };
+            if let Some(lh_name) = lh_name {
+                if let Ok(lh) = document_service::get_unchecked(
+                    db.connection(),
+                    &registry,
+                    "Letter Head",
+                    &lh_name,
+                )
+                .await
+                {
+                    if lh.get_i64("disabled").unwrap_or(0) == 0
+                        && lh.get_str("source").unwrap_or("HTML").eq_ignore_ascii_case("HTML")
+                    {
+                        letterhead_html = lh.get_str("content").unwrap_or("").to_string();
+                        letterhead_footer = lh.get_str("footer").unwrap_or("").to_string();
+                    }
+                }
+            }
+
+            let (html_source, css) = match &fmt_doc {
+                Some(fmt) => (
+                    fmt.get_str("html").unwrap_or("").to_string(),
+                    fmt.get_str("css").unwrap_or("").to_string(),
+                ),
+                None => {
+                    // No HTML format configured: a plain field table.
+                    let mut body = "<h2>{{ doctype }} {{ name }}</h2><table class=\"doktype-print\"><tbody>"
+                        .to_string();
+                    for field in dt.data_fields() {
+                        if field.hidden || field.is_table() {
+                            continue;
+                        }
+                        let label = if field.label.is_empty() {
+                            field.fieldname.clone()
+                        } else {
+                            field.label.clone()
+                        };
+                        body.push_str(&format!(
+                            "<tr><th>{{{{ \"{label}\" | e }}}}</th><td>{{{{ doc.\"{fname}\" | default(\"\", true) | e }}}}</td></tr>",
+                            label = label,
+                            fname = field.fieldname
+                        ));
+                    }
+                    body.push_str("</tbody></table>");
+                    (body, String::new())
+                }
+            };
+
+            let rendered = {
+                let mut env = minijinja::Environment::new();
+                env.add_template("print", &html_source)
+                    .map_err(|err| Error::BadRequest(format!("Invalid print template: {err}")))?;
+                let template = env
+                    .get_template("print")
+                    .map_err(|err| Error::BadRequest(format!("Invalid print template: {err}")))?;
+                template
+                    .render(minijinja::Value::from_serialize(JsonValue::Object(context)))
+                    .map_err(|err| Error::BadRequest(format!("Print template failed: {err}")))?
+            };
+
+            let page = format!(
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title} {name}</title><style>body{{font-family:system-ui,sans-serif;margin:24px;color:#171717}} .doktype-print{{border-collapse:collapse;width:100%}} .doktype-print th,.doktype-print td{{border:1px solid #d4d4d4;padding:4px 8px;text-align:left;font-size:13px}} .doktype-print th{{background:#f5f5f5;width:30%}} {css}</style></head><body>{lh}{body}{lhf}</body></html>",
+                title = dt.name,
+                name = name,
+                css = css,
+                lh = letterhead_html,
+                body = rendered,
+                lhf = letterhead_footer,
+            );
+            message(json!({ "html": page }))
+        }
+
         "frappe.utils.print_format.download_pdf" | "frappe.typst.download_pdf" => {
             if !crate::feature_flags::enabled(&ctx, "pdf_generation").await {
                 return Err(Error::BadRequest(
@@ -1370,6 +1561,15 @@ async fn call(
                             "Print Format {format_name} is for {target}, not {doctype}"
                         )));
                     }
+                }
+                if fmt_doc
+                    .get_str("print_format_type")
+                    .unwrap_or("Typst")
+                    .eq_ignore_ascii_case("Jinja")
+                {
+                    return Err(Error::BadRequest(format!(
+                        "Print Format {format_name} is an HTML/Jinja format: use Preview and print from the browser (server-side PDF renders Typst formats; a single binary has no browser engine)"
+                    )));
                 }
                 letterhead_name = fmt_doc
                     .get_str("letterhead")

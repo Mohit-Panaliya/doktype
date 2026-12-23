@@ -2461,6 +2461,33 @@ async fn validate_and_coerce(
 ) -> EngineResult<()> {
     crate::assignments::validate_rule(dt, &Document::from(data.clone()))?;
     crate::auto_repeat::validate(registry, dt, &Document::from(data.clone()))?;
+    if dt.name == "Print Format" {
+        // A format is either Typst (server PDF) or Jinja/HTML (preview +
+        // browser print); each needs its own body.
+        let kind = data
+            .get("print_format_type")
+            .and_then(Json::as_str)
+            .unwrap_or("Typst");
+        if kind.eq_ignore_ascii_case("Jinja") {
+            let html = data.get("html").and_then(Json::as_str).unwrap_or("").trim();
+            if html.is_empty() {
+                return Err(EngineError::Validation(
+                    "HTML is required for a Jinja print format".to_string(),
+                ));
+            }
+        } else {
+            let template = data
+                .get("template")
+                .and_then(Json::as_str)
+                .unwrap_or("")
+                .trim();
+            if template.is_empty() {
+                return Err(EngineError::Validation(
+                    "Typst Template is required for a Typst print format".to_string(),
+                ));
+            }
+        }
+    }
     let fields: Vec<DocField> = dt.data_fields().cloned().collect();
     let tables: Vec<DocField> = dt.table_fields().cloned().collect();
 

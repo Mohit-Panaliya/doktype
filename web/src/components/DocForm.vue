@@ -198,6 +198,7 @@ async function loadPrintFormats() {
         ['doc_type', '=', props.doctype],
         ['disabled', '=', 0],
       ],
+      fields: ['*'],
       limit_page_length: 100,
     })
   } catch {
@@ -209,6 +210,21 @@ async function previewPdf() {
   if (!isExisting.value || !props.name) return
   previewLoading.value = true
   try {
+    const fmt = printFormats.value.find((f) => String(f.name) === selectedFormat.value)
+    if (fmt && String(fmt.print_format_type ?? 'Typst') === 'Jinja') {
+      // HTML/Jinja formats render server-side for preview + browser print;
+      // the PDF engine stays Typst (no browser engine in a single binary).
+      const out = await callMethod('doktype.print.render_html', {
+        doctype: props.doctype,
+        name: props.name,
+        print_format: selectedFormat.value,
+      })
+      const html = typeof out === 'string' ? out : String((out as { html?: string })?.html ?? '')
+      releasePreviewUrl()
+      previewUrl.value = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+      previewOpen.value = true
+      return
+    }
     const blob = await downloadPdf(props.doctype, props.name, selectedFormat.value || undefined)
     releasePreviewUrl()
     previewUrl.value = URL.createObjectURL(blob)

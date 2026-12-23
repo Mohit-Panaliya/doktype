@@ -80,6 +80,9 @@ reports 4.3k, workspace, calendar, gantt, image, map, inbox, file, dashboard),
 
 Found by comparing the KB/JS inventory against the native Desk:
 
+- **HTML print format preview** — Jinja print formats (`print_format_type`,
+  `html`, `css`) render server-side and preview in the Desk dialog; PDF
+  downloads stay Typst-only.
 - **List-view client scripts** — `frappe.listview_settings` hooks run in
   the Desk list: `onload`/`refresh`, `add_fields` (extra projection),
   `get_indicator` (status pill replaces the docstatus pill).

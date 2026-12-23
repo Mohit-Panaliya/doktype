@@ -72,6 +72,20 @@ try {
   if (!todoName) fail(`ToDo create failed: ${JSON.stringify(todoBody).slice(0, 300)}`)
   console.log('todo:', todoName)
 
+  // Jinja/HTML print format for the same DocType: the Desk preview renders
+  // it as HTML (server-side) instead of fetching a PDF.
+  const fmtRes = await fetch(`${BASE}/api/resource/Print Format`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      format_name: 'ToDo HTML',
+      doc_type: 'ToDo',
+      print_format_type: 'Jinja',
+      html: "<h1>{{ doc.description }}</h1><p class='tag'>html format</p>",
+      css: 'p.tag { color: rgb(200, 0, 0); }',
+    }),
+  })
+  if (!fmtRes.ok) fail(`jinja format create failed: ${fmtRes.status} ${(await fmtRes.text()).slice(0, 200)}`)
+
   browser = await chromium.launch({ executablePath: findChrome(), headless: true, args: ['--no-sandbox'] })
   const page = await browser.newPage()
   const errors = []
@@ -109,6 +123,25 @@ try {
   await page.waitForTimeout(500)
   if (await frame.count() > 0 && await frame.first().isVisible().catch(() => false)) fail('dialog did not close')
   console.log('PASS dialog closed')
+
+  // HTML preview: pick the Jinja format and assert the iframe carries the
+  // rendered HTML page (not a PDF blob).
+  await page.locator('select[title="Print format"]').selectOption({ label: 'ToDo HTML' })
+  await page.getByRole('button', { name: /Preview/ }).click()
+  await frame.waitFor({ state: 'visible', timeout: 20000 })
+  const htmlText = await page.evaluate(async () => {
+    const iframe = document.querySelector('iframe[title="Print preview"]')
+    if (!iframe) return ''
+    const res = await fetch(iframe.getAttribute('src'))
+    return res.text()
+  })
+  if (!htmlText.startsWith('<!doctype html>')) fail(`HTML preview is not a page: ${htmlText.slice(0, 120)}`)
+  if (!htmlText.includes('preview todo') || !htmlText.includes('html format')) {
+    fail(`HTML preview missing rendered content: ${htmlText.slice(0, 300)}`)
+  }
+  console.log('PASS HTML/Jinja format previews as rendered HTML')
+  await page.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await page.waitForTimeout(400)
 
   if (errors.length) fail(`console/page errors: ${errors.slice(0, 5).join(' | ')}`)
   console.log('preview-smoke: all checks passed')

@@ -280,6 +280,44 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
+    // Upgraded databases: Print Format gained HTML/Jinja fields.
+    if defs
+        .iter()
+        .any(|d| d.name == "Print Format" && d.field("print_format_type").is_none())
+    {
+        let now_pf = crate::naming::now_str();
+        for (cname, fname, label, ftype) in [
+            (
+                "Print Format-print_format_type",
+                "print_format_type",
+                "Print Format Type",
+                "Select",
+            ),
+            ("Print Format-html", "html", "HTML", "Code"),
+            ("Print Format-css", "css", "CSS", "Code"),
+        ] {
+            let options = if fname == "print_format_type" {
+                "Typst\nJinja"
+            } else {
+                ""
+            };
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES (?, 'Print Format', ?, ?, ?, ?, 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                    [
+                        SqlValue::String(Some(cname.to_string())),
+                        SqlValue::String(Some(fname.to_string())),
+                        SqlValue::String(Some(label.to_string())),
+                        SqlValue::String(Some(ftype.to_string())),
+                        SqlValue::String(Some(options.to_string())),
+                        SqlValue::String(Some(now_pf.clone())),
+                        SqlValue::String(Some(now_pf.clone())),
+                    ],
+                ))
+                .await;
+        }
+    }
     // Upgraded databases: RQ Job gained `queue` with queue lanes.
     if defs
         .iter()

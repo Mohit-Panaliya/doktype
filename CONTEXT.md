@@ -956,6 +956,24 @@ after reload) and added to run-all. Master matrix 108/5/20 of 133.
 Remaining Tier 0-3 gaps: child-grid advanced modes, mail-to-doc, HTML
 print formats (deliberate).
 
+
+**HTML/Jinja print formats execute (2026-12-23):** Print Format gained
+print_format_type (Typst/Jinja), html and css (upgrade overlay); save
+validation requires the body matching the type (HTML for Jinja, Typst
+template otherwise), and download_pdf refuses Jinja formats with a
+clear message (server-side HTML->PDF needs an external engine, which
+Frappe also requires - a single binary has none). New whitelisted
+`doktype.print.render_html` resolves the format (explicit, else first
+enabled Jinja format for the DocType, else a plain field table), renders
+with MiniJinja (doc + top-level fields, frappe.session.user, nowdate),
+wraps in an HTML page with the format CSS and HTML-source letterhead
+header/footer, and the Desk Preview dialog iframes the HTML blob for
+Jinja formats. Verified: scripts/printhtml.sh 13/13 (render, default
+pick, CSS, user, PDF refusal, Typst PDF intact, validation, disabled)
+and the preview browser smoke (HTML branch). Matrix print row stays 🟡:
+PDF from HTML remains impossible by design. Remaining Tier 0-3 gaps:
+child-grid advanced modes, mail-to-doc.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
