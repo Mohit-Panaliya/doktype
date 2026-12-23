@@ -796,7 +796,27 @@ async fn call(
                             .filter(|s| !s.is_empty())
                             .unwrap_or(value)
                     };
-                    let mut item = json!({ "label": label, "value": value });
+                    // Frappe build_for_autosuggest: description joins the
+                    // title/search field values (deduped, non-empty).
+                    let mut parts: Vec<String> = Vec::new();
+                    let mut push = |v: Option<&str>| {
+                        if let Some(text) = v.map(str::trim).filter(|s| !s.is_empty()) {
+                            if text != label && text != value && !parts.iter().any(|p| p == text) {
+                                parts.push(text.to_string());
+                            }
+                        }
+                    };
+                    if !title_field.is_empty() {
+                        push(row.get(&title_field).and_then(JsonValue::as_str));
+                    }
+                    for sf in dt_meta.search_fields.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                        push(row.get(sf).and_then(JsonValue::as_str));
+                    }
+                    let mut item = json!({
+                        "label": label,
+                        "value": value,
+                        "description": parts.join(", "),
+                    });
                     if !image_field.is_empty() {
                         if let Some(img) = row
                             .get(&image_field)
@@ -2772,6 +2792,76 @@ async fn call(
                 }
             };
             message(json!(saved_name))
+        }
+
+        // Classic list query (frappe.desk.reportview.get): keys/values/
+        // user_info shape over the list engine. v1 returns uncompressed
+        // values (Frappe compresses repeated link values) and no with_total.
+        "frappe.desk.reportview.get" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let doctype = args
+                .str("doctype")
+                .ok_or_else(|| missing("doctype"))?
+                .to_string();
+            let fields: Vec<String> = match args.json("fields") {
+                Some(JsonValue::Array(items)) => items
+                    .iter()
+                    .filter_map(JsonValue::as_str)
+                    .map(|s| s.split(':').next().unwrap_or(s).trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect(),
+                Some(JsonValue::String(raw)) => raw
+                    .split(',')
+                    .map(|s| s.split(':').next().unwrap_or(s).trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let fields = if fields.is_empty() {
+                vec!["name".to_string()]
+            } else {
+                fields
+            };
+            let mut options = ListOptions::from_query(&args.params).map_err(engine_error)?;
+            if let Some(filters) = args.json("filters") {
+                options.filters = filters;
+            }
+            if let Some(order) = args.str("order_by") {
+                options.order_by = order.to_string();
+            }
+            if let Some(limit) = args.str("limit_page_length").or_else(|| args.str("limit")) {
+                options.limit = limit.trim().parse().unwrap_or(options.limit);
+            }
+            if let Some(start) = args.str("limit_start") {
+                options.limit_start = start.trim().parse().unwrap_or(0);
+            }
+            options.fields = fields.clone();
+            let (rows, _) = document_service::list_with_ctx(
+                db.connection(),
+                &registry,
+                &doctype,
+                &user,
+                &options,
+                Some(&ctx),
+            )
+            .await
+            .map_err(engine_error)?;
+            let values: Vec<JsonValue> = rows
+                .iter()
+                .map(|row| {
+                    JsonValue::Array(
+                        fields
+                            .iter()
+                            .map(|f| row.get(f).cloned().unwrap_or(JsonValue::Null))
+                            .collect(),
+                    )
+                })
+                .collect();
+            message(json!({
+                "keys": fields,
+                "values": values,
+                "user_info": {},
+            }))
         }
 
         "frappe.desk.listview.get_saved_filters" => {

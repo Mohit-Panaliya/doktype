@@ -276,16 +276,19 @@ browser smokes) establishes, and it is green.
 `scripts/live-compare.py` calls the same API endpoints against a running
 Frappe bench and a running doktype server and compares status codes and
 response shapes (values differ by database). On this machine's bench
-(`ds.localhost`, Werkzeug :8000, MariaDB + Redis up): login/ping/
-get_logged_user/get_count are **identical**; four documented divergences
-are classified KNOWN so the script still fails on regressions:
+(`ds.localhost`, Werkzeug :8000, MariaDB + Redis up) over an 11-call
+battery: ping, get_logged_user, get_count, search_link and
+reportview.get are **identical**; six documented divergences are
+classified KNOWN so the script still fails on regressions:
 `/api/resource/DocType/<name>` (doktype keeps meta in its own store, use
 `/api/doctype/<name>`), the superset list projection (rows carry
 `doctype`, default projection has standard + in_list_view columns where
-Frappe returns `name` only), and `search_link` lacking the `description`
-key. Unauthenticated calls answer 401 in doktype vs Frappe's 403
-PermissionError (the Desk redirects to login on 401). `ping` was missing
-and has been added.
+Frappe returns `name` only), and the error envelope being a superset
+(extra `error`/`exception`/`http_status_code`/`message` keys the Desk
+reads). Unauthenticated calls answer 401 in doktype vs Frappe's 403
+PermissionError (the Desk redirects to login on 401). Fixed during the
+comparison: `ping` was missing and `search_link` lacked the
+`description` key.
 
 ### `app capture` / `replay` — recorded-behavior check
 

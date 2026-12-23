@@ -21,6 +21,9 @@ Rows marked KNOWN are documented divergences (structural, not regressions):
   ``doctype`` key and the default projection includes standard columns and
   in_list_view fields, where Frappe's REST list defaults to ``name`` only.
 - ``search_link`` results omit the ``description`` key Frappe adds.
+- Error envelopes are a superset: doktype adds ``error``, ``exception``,
+  ``http_status_code`` and ``message`` to Frappe's ``_server_messages`` +
+  ``exc_type`` (the Desk reads the extra keys, so they stay).
 """
 
 import argparse
@@ -120,6 +123,8 @@ def main():
         "/api/method/frappe.client.get_list": "list rows are a superset (doctype key included)",
         "/api/resource/ToDo?limit_page_length=2": "default list projection is a superset of Frappe's name-only default",
         "/api/method/frappe.desk.search.search_link": "result description key not emitted yet",
+        "/api/method/frappe.client.get": "error envelope is a documented superset",
+        "/api/resource/NoSuchDocType": "error envelope is a documented superset",
     }
 
     checks = [
@@ -131,6 +136,14 @@ def main():
         ("GET", "/api/resource/ToDo?limit_page_length=2", None),
         ("POST", "/api/method/frappe.desk.search.search_link", {"doctype": "ToDo", "txt": ""}),
         ("GET", "/api/resource/DocType/ToDo", None),
+        # Method-level single-document reads and errors.
+        ("POST", "/api/method/frappe.client.get",
+         {"doctype": "ToDo", "name": "__live_compare_seed__"}),
+        ("POST", "/api/method/frappe.client.get",
+         {"doctype": "ToDo", "name": "no-such-doc-xyz"}),
+        ("GET", "/api/resource/NoSuchDocType", None),
+        ("POST", "/api/method/frappe.desk.reportview.get",
+         {"doctype": "ToDo", "fields": ["name"], "limit": 2}),
     ]
 
     failures = 0
