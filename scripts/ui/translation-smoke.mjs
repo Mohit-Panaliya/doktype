@@ -70,8 +70,14 @@ try {
   if (!token) fail(`login failed: ${JSON.stringify(login.body).slice(0, 200)}`)
 
   if ((await api('POST', '/api/resource/Language', token, { language_code: 'hi', language_name: 'Hindi' })).status >= 400) fail('language create failed')
-  const tr = await api('POST', '/api/resource/Translation', token, { language: 'hi', source_text: 'Save', translated_text: 'सहेजें' })
-  if (tr.status >= 400) fail(`translation create: ${JSON.stringify(tr.body).slice(0, 200)}`)
+  for (const [src, dst] of [
+    ['Save', 'सहेजें'],
+    ['Reports', 'रिपोर्ट्स'],
+    ['Kanban', 'कानबन'],
+  ]) {
+    const tr = await api('POST', '/api/resource/Translation', token, { language: 'hi', source_text: src, translated_text: dst })
+    if (tr.status >= 400) fail(`translation create ${src}: ${JSON.stringify(tr.body).slice(0, 200)}`)
+  }
   const user = await api('PUT', '/api/resource/User/admin%40example.com', token, { language: 'hi' })
   if (user.status >= 400) fail(`user language: ${JSON.stringify(user.body).slice(0, 200)}`)
   console.log('PASS language, translation and user language seeded')
@@ -89,6 +95,13 @@ try {
   await page.waitForURL(/doctypes/, { timeout: 15000 })
   await page.getByText('ToDo', { exact: true }).first().waitFor({ state: 'visible', timeout: 20000 })
   await page.waitForTimeout(800)
+
+  await page.getByText('रिपोर्ट्स', { exact: true }).first().waitFor({ state: 'visible', timeout: 20000 })
+  console.log('PASS sidebar label renders translated')
+
+  await page.goto(`${BASE}/admin/doctypes/ToDo/list`, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'कानबन' }).first().waitFor({ state: 'visible', timeout: 30000 })
+  console.log('PASS view-switcher label renders translated')
 
   await page.goto(`${BASE}/admin/doctypes/ToDo/new`, { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'सहेजें' }).first().waitFor({ state: 'visible', timeout: 30000 })

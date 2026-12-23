@@ -175,7 +175,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Fixtures sync (app-declared records, both ways) | ❌ | bundles carry doctypes+scripts, no records |
 | Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |
 | Portal/website engine (`has_web_view`, Web Page, routes) | ❌ | static web edition serves prebuilt sites by design |
-| Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot and the Save buttons use it (browser-verified). `.po` import/export, plural/context forms and full UI adoption pending |
+| Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot (fixed: it was skipped when the login page had already set the user) and the sidebar, list view switcher and form actions use it (browser-verified). `.po` import/export, plural/context forms and the remaining UI strings pending |
 | Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
 | Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |
 | Release engineering (Docker image, signed binaries, checksums) | ❌ | docs site deploys via GitHub Actions; no release artifacts |

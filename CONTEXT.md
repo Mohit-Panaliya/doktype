@@ -992,6 +992,16 @@ child-grid advanced modes, mail-to-doc.
   9/9 + translation browser smoke. .po import/export, plural/context
   forms and full UI adoption remain.
 Master matrix 110/5/18 of 133 (compat 79/25/8).
+**i18n UI adoption widened (2026-12-23):** 20 more Desk labels run
+through `__()` (AppShell sidebar nav; DocListPage view switcher; DocForm
+toolbar actions). Fixed a real bug found by the browser smoke: the
+translation dict never loaded when the login page had already set the
+user, because loading sat behind loadUser's early return - it now runs
+from its own mount-time loader. Translation smoke asserts the sidebar,
+view-switcher and Save labels in Hindi. Master count unchanged (the
+translations row stays 🟡 until all UI strings and .po import/export
+land).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

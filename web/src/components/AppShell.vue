@@ -12,6 +12,7 @@ import {
   TextInput,
 } from '../ui'
 import { auth, clearToken, setUser, userInitials } from '../auth'
+import { __ } from '../i18n'
 import { setTranslations } from '../i18n'
 import { clearStore, store } from '../store'
 import { paths } from '../router'
@@ -29,6 +30,22 @@ const loadingMe = ref(false)
 const initials = computed(() => userInitials(auth.user?.name, auth.user?.email))
 const roles = computed(() => auth.user?.roles ?? [])
 const primaryRole = computed(() => roles.value.find((r) => r !== 'All') || roles.value[0] || 'Guest')
+
+let translationsLoaded = false
+async function loadTranslations() {
+  if (translationsLoaded) return
+  translationsLoaded = true
+  try {
+    const { callMethod } = await import('../api')
+    const out = (await callMethod('frappe.translate.get_translation_dict', {})) as {
+      language?: string
+      dict?: Record<string, string>
+    }
+    if (out?.dict) setTranslations(String(out.language ?? 'en'), out.dict)
+  } catch {
+    // translations are optional; English stays
+  }
+}
 
 async function loadUser() {
   if (auth.user) return
@@ -48,17 +65,7 @@ async function loadUser() {
     if (route.name === 'dev' && me.features?.dev !== true) {
       router.replace({ name: 'doctype-list' })
     }
-    // Load the translation dict for the user's language (frappe.translate).
-    try {
-      const { callMethod } = await import('../api')
-      const out = (await callMethod('frappe.translate.get_translation_dict', {})) as {
-        language?: string
-        dict?: Record<string, string>
-      }
-      if (out?.dict) setTranslations(String(out.language ?? 'en'), out.dict)
-    } catch {
-      // translations are optional; English stays
-    }
+
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 0)) {
       clearToken()
@@ -207,6 +214,7 @@ function onSearchEnter() {
 
 onMounted(async () => {
   await loadUser()
+  void loadTranslations()
   try {
     if (!store.doctypeList) store.doctypeList = await listDocTypes()
   } catch (e) {
@@ -228,15 +236,15 @@ onMounted(async () => {
 
         <div class="flex-1 overflow-y-auto px-2 py-2">
           <SidebarSection label="Workspaces">
-            <SidebarItem label="Home" icon="lucide-home" :route="{ name: 'home' }" :active="isHomeActive" />
-            <SidebarItem label="DocTypes" icon="lucide-layout-grid" :route="{ name: 'doctype-list' }" :active="isDoctypesActive" />
-            <SidebarItem label="Users" icon="lucide-users" :route="{ path: '/doctypes/User/list' }" :active="isUsersActive" />
-            <SidebarItem label="Reports" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
-            <SidebarItem label="Files" icon="lucide-folder" :route="{ name: 'files' }" :active="isFilesActive" />
-            <SidebarItem label="Inbox" icon="lucide-inbox" :route="{ name: 'inbox' }" :active="isInboxActive" />
+            <SidebarItem :label="__('Home')" icon="lucide-home" :route="{ name: 'home' }" :active="isHomeActive" />
+            <SidebarItem :label="__('DocTypes')" icon="lucide-layout-grid" :route="{ name: 'doctype-list' }" :active="isDoctypesActive" />
+            <SidebarItem :label="__('Users')" icon="lucide-users" :route="{ path: '/doctypes/User/list' }" :active="isUsersActive" />
+            <SidebarItem :label="__('Reports')" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
+            <SidebarItem :label="__('Files')" icon="lucide-folder" :route="{ name: 'files' }" :active="isFilesActive" />
+            <SidebarItem :label="__('Inbox')" icon="lucide-inbox" :route="{ name: 'inbox' }" :active="isInboxActive" />
             <SidebarItem
               v-if="canConsoleNav"
-              label="Console"
+              :label="__('Console')"
               icon="lucide-terminal"
               :route="{ name: 'console' }"
               :active="isConsoleActive"
@@ -250,7 +258,7 @@ onMounted(async () => {
               :active="isDevActive"
             />
             <SidebarItem v-else label="Dev" icon="lucide-sliders-horizontal" suffix="off" class="pointer-events-none opacity-50" />
-            <SidebarItem label="Settings" icon="lucide-key-round" :route="{ name: 'settings' }" :active="isSettingsActive" />
+            <SidebarItem :label="__('Settings')" icon="lucide-key-round" :route="{ name: 'settings' }" :active="isSettingsActive" />
           </SidebarSection>
         </div>
 

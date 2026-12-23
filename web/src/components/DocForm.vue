@@ -1300,7 +1300,7 @@ watch(
         </span>
       </template>
       <template #actions>
-        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-list" label="View List" @click="openList" />
+        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-list" :label="__('View List')" @click="openList" />
         <select
           v-if="isExisting && printFormats.length"
           v-model="selectedFormat"
@@ -1318,7 +1318,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-eye"
-          label="Preview"
+          :label="__('Preview')"
           :loading="previewLoading"
           @click="previewPdf"
         />
@@ -1337,7 +1337,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-file-text"
-          label="PDF"
+          :label="__('PDF')"
           :loading="printing"
           @click="printPdf"
         />
@@ -1347,7 +1347,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-trash-2"
-          label="Delete"
+          :label="__('Delete')"
           :disabled="docstatus === 1"
           :loading="busy === 'delete'"
           :title="docstatus === 1 ? 'Cannot delete a submitted document' : 'Delete'"
@@ -1370,7 +1370,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-copy"
-          label="Duplicate"
+          :label="__('Duplicate')"
           :loading="busy === 'duplicate'"
           @click="duplicate"
         />

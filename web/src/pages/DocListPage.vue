@@ -10,6 +10,7 @@ import { ApiError, bulkUpdate, deleteFilter, exportCsv, fetchFileBlob, getSavedF
 import { ensureLoaded, flag } from '../store'
 import { docstatusLabel, formatDateTime, formatNumber, isLayoutField, isTableField, NUMERIC_FIELD_TYPES, toText } from '../utils'
 import { toast } from '../toast'
+import { __ } from '../i18n'
 import { getListSettings, loadClientScripts } from '../clientscripts'
 
 const props = defineProps<{ doctype: string }>()
@@ -1108,13 +1109,13 @@ onMounted(load)
             </template>
           </TextInput>
         </div>
-        <Button theme="gray" :variant="viewMode === 'list' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list" label="List" @click="viewMode = 'list'" />
-        <Button theme="gray" :variant="viewMode === 'kanban' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-layout-grid" label="Kanban" @click="viewMode = 'kanban'" />
-        <Button theme="gray" :variant="viewMode === 'calendar' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-calendar" label="Calendar" @click="viewMode = 'calendar'" />
-        <Button theme="gray" :variant="viewMode === 'gantt' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-chart-gantt" label="Gantt" @click="viewMode = 'gantt'" />
-        <Button theme="gray" :variant="viewMode === 'tree' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list-tree" label="Tree" @click="viewMode = 'tree'" />
-        <Button theme="gray" :variant="viewMode === 'gallery' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-image" label="Gallery" @click="viewMode = 'gallery'" />
-        <Button theme="gray" :variant="viewMode === 'map' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-map-pin" label="Map" @click="viewMode = 'map'" />
+        <Button theme="gray" :variant="viewMode === 'list' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list" :label="__('List')" @click="viewMode = 'list'" />
+        <Button theme="gray" :variant="viewMode === 'kanban' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-layout-grid" :label="__('Kanban')" @click="viewMode = 'kanban'" />
+        <Button theme="gray" :variant="viewMode === 'calendar' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-calendar" :label="__('Calendar')" @click="viewMode = 'calendar'" />
+        <Button theme="gray" :variant="viewMode === 'gantt' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-chart-gantt" :label="__('Gantt')" @click="viewMode = 'gantt'" />
+        <Button theme="gray" :variant="viewMode === 'tree' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-list-tree" :label="__('Tree')" @click="viewMode = 'tree'" />
+        <Button theme="gray" :variant="viewMode === 'gallery' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-image" :label="__('Gallery')" @click="viewMode = 'gallery'" />
+        <Button theme="gray" :variant="viewMode === 'map' ? 'solid' : 'subtle'" size="sm" icon-left="lucide-map-pin" :label="__('Map')" @click="viewMode = 'map'" />
         <Button
           theme="gray"
           variant="subtle"
