@@ -1228,6 +1228,157 @@ async fn call(
             ))
         }
 
+        // Translations (Frappe frappe.translate.*): the Desk loads the dict
+        // for the user's language at boot and resolves strings through __().
+        // v1: dictionary lookup only (no plural forms, context keys or
+        // .po import/export).
+        "frappe.translate.get_translation_dict" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let language = match args.str("language") {
+                Some(l) => l.to_string(),
+                None => document_service::get(db.connection(), &registry, "User", &user.email, &user)
+                    .await
+                    .ok()
+                    .and_then(|u| u.get_str("language").map(str::to_string))
+                    .unwrap_or_else(|| "en".to_string()),
+            };
+            let opts = ListOptions {
+                limit: 5000,
+                fields: vec!["source_text".to_string(), "translated_text".to_string()],
+                filters: json!([["language", "=", language]]),
+                ..Default::default()
+            };
+            let (rows, _) =
+                document_service::list(db.connection(), &registry, "Translation", &user, &opts)
+                    .await
+                    .map_err(engine_error)?;
+            let mut dict = Map::new();
+            for row in rows {
+                if let (Some(src), Some(dst)) = (
+                    row.get("source_text").and_then(JsonValue::as_str),
+                    row.get("translated_text").and_then(JsonValue::as_str),
+                ) {
+                    dict.insert(src.to_string(), json!(dst));
+                }
+            }
+            message(json!({ "language": language, "dict": JsonValue::Object(dict) }))
+        }
+
+        "frappe.translate.translate" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let text = args.str("text").ok_or_else(|| missing("text"))?;
+            let language = args
+                .str("language")
+                .unwrap_or("en")
+                .to_string();
+            if language == "en" {
+                return message(json!(text));
+            }
+            let opts = ListOptions {
+                limit: 1,
+                fields: vec!["translated_text".to_string()],
+                filters: json!([
+                    ["language", "=", language],
+                    ["source_text", "=", text],
+                ]),
+                ..Default::default()
+            };
+            let (rows, _) =
+                document_service::list(db.connection(), &registry, "Translation", &user, &opts)
+                    .await
+                    .map_err(engine_error)?;
+            let translated = rows
+                .first()
+                .and_then(|r| r.get("translated_text"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or(text);
+            message(json!(translated))
+        }
+
+        // Mail-to-doc (Frappe email account append_to + receive.py
+        // _create_reference_document): an inbound email creates a document of
+        // an `email_append_to` DocType, deriving subject/sender/account
+        // fields from the DocType meta, and links a Communication.
+        // v1: no IMAP pulling (mail is handed in by the mail system) and no
+        // subject-matching against existing documents (always creates).
+        "doktype.email.receive" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Receiving email requires an administrator"));
+            }
+            let doctype = args
+                .str("doctype")
+                .ok_or_else(|| missing("doctype"))?
+                .to_string();
+            let meta = document_service::meta(&registry, &doctype).map_err(engine_error)?;
+            if !meta.email_append_to {
+                return Err(Error::BadRequest(format!(
+                    "DocType {doctype} does not allow email append (email_append_to)"
+                )));
+            }
+            let subject = args.str("subject").unwrap_or("").to_string();
+            let sender = args
+                .str("sender")
+                .ok_or_else(|| missing("sender"))?
+                .to_string();
+            let mut data = Map::new();
+            if !meta.subject_field.is_empty() {
+                // Frappe truncates the subject to 140 chars for the title.
+                data.insert(
+                    meta.subject_field.clone(),
+                    json!(subject.chars().take(140).collect::<String>()),
+                );
+            }
+            if !meta.sender_field.is_empty() {
+                data.insert(meta.sender_field.clone(), json!(sender));
+            }
+            if !meta.sender_name_field.is_empty() {
+                if let Some(name) = args.str("sender_name") {
+                    data.insert(meta.sender_name_field.clone(), json!(name));
+                }
+            }
+            if !meta.recipient_account_field.is_empty() {
+                if let Some(account) = args.str("email_account") {
+                    data.insert(meta.recipient_account_field.clone(), json!(account));
+                }
+            }
+            // Frappe sets ignore_mandatory for mail-created docs.
+            let saved = document_service::create_with_options(
+                &ctx,
+                db.connection(),
+                &registry,
+                &doctype,
+                Document::from_value(JsonValue::Object(data)),
+                &user,
+                document_service::SaveOptions {
+                    ignore_mandatory: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(engine_error)?;
+            let saved_name = saved.name().unwrap_or("").to_string();
+            let comm = Document::from_value(json!({
+                "subject": subject,
+                "sender": args.str("sender").unwrap_or(""),
+                "content": args.str("content").unwrap_or(""),
+                "communication_type": "Email",
+                "sent_or_received": "Received",
+                "reference_doctype": doctype,
+                "reference_name": saved_name,
+                "message_id": args.str("message_id").unwrap_or(""),
+                "email_account": args.str("email_account").unwrap_or(""),
+            }));
+            let communication =
+                document_service::create(&ctx, db.connection(), &registry, "Communication", comm, &user)
+                    .await
+                    .map_err(engine_error)?;
+            message(json!({
+                "document": saved_name,
+                "communication": communication.name().unwrap_or(""),
+            }))
+        }
+
         // HTML/Jinja print formats for preview + browser print (Frappe needs
         // an external wkhtmltopdf/Chrome for HTML->PDF; doktype keeps Typst
         // for server-side PDF and executes HTML here for the browser).

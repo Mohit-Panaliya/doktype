@@ -47,7 +47,7 @@ for the capability matrix per edition.
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
 
-Counted across the exact + detailed tables below: **79 ✅ done · 24 🟡 partial · 9 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
+Counted across the exact + detailed tables below: **79 ✅ done · 25 🟡 partial · 8 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
 parity; the gaps are authoring conveniences (Singles/users pages, templates,
 visual report builder), field-behaviour corners (`depends_on` conditional-mandatory),
@@ -175,7 +175,7 @@ feature-level roll-up.
 | Data import/export (CSV) | ✅ `frappe.desk.reportview.export_query` writes a filtered CSV to a private File; `data_import.import_file` creates records from CSV with hooks and per-row errors; Desk Export/Import buttons | #38 |
 | Global search | ✅ `frappe.utils.global_search.search` (name/title/`in_global_search` fields, permission-filtered) + Desk palette records section | — |
 | Saved filters | ✅ `List Filter` doctype (owner-scoped, `reference_doctype`/`user`/`filter_name`/`filters`), `frappe.desk.listview.get_saved_filters/save_filter/delete_filter`; Desk list filter builder with save/apply/delete chips | #39 |
-| Translations / date-time formats | ❌ | later |
+| Translations / date-time formats | 🟡 Partial | `Language`/`Translation` doctypes, `frappe.translate.translate`/`get_translation_dict`, per-user language, Desk `__()` helper (Save buttons wired); .po import/export and date-time formats pending |
 | Custom Fields / Property Setters | ✅ `Custom Field` + `Property Setter` doctypes seeded; rows merge into every meta load (insert_after positioning, cast property setters, invalid merges fall back to standard with a warning); stored DocType JSON stays standard-only | Customize Form UI (Tier 4) |
 | Schema migrations (`bench migrate`) | ✅ online column adds + background type backfill with resume (`frappe.schema.migration_status`), no table rebuild | rename/drop columns |
 | Multi-tenancy (sites) | ❌ intentional (single site per binary) | later, optional |

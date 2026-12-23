@@ -974,6 +974,24 @@ and the preview browser smoke (HTML branch). Matrix print row stays 🟡:
 PDF from HTML remains impossible by design. Remaining Tier 0-3 gaps:
 child-grid advanced modes, mail-to-doc.
 
+
+**Child-grid row resolved + mail-to-doc + translations v1 (2026-12-23):**
+- Child-grid advanced modes: source-verified that Frappe v16's grid JS
+  never consumes `row_format`/compressed either (meta-only), so the row
+  is ✅ (basic editor + meta round-trip matches upstream).
+- Mail-to-doc: DocType gains `email_append_to`, `subject_field`,
+  `sender_field`, `sender_name_field`, `recipient_account_field`;
+  `Email Account.append_to`; `Communication` seeded; whitelisted
+  `doktype.email.receive` creates the target document (ignore_mandatory,
+  140-char subject cap) plus a linked Communication, admin-gated.
+  `scripts/mailtodoc.sh` 9/9. No IMAP pulling / subject matching (v1).
+- Translations (first Tier 4 item): `Language` + `Translation` seeded,
+  `frappe.translate.translate` and `get_translation_dict` (User.language,
+  upgrade overlay, English seeded at boot), Desk `i18n.ts` `__()` loads
+  the dict at boot and the Save buttons use it. `scripts/translations.sh`
+  9/9 + translation browser smoke. .po import/export, plural/context
+  forms and full UI adoption remain.
+Master matrix 110/5/18 of 133 (compat 79/25/8).
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

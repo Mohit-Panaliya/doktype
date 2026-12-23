@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **108 ✅ done · 5 🟡 partial · 20 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **110 ✅ done · 5 🟡 partial · 18 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -137,7 +137,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Link widget create-from-link | ✅ | Link control `+` button + dropdown footer open the shared Quick Entry dialog for the target DocType (ineligible targets open the full form in a new tab); created name lands in the field |
 | Link widget images | ✅ | `search_link` image rendered as dropdown thumbnail (authed blob fetch + object-URL cache) |
 | Quick Entry dialog (`quick_entry`/`allow_in_quick_entry`) | ✅ | list Add opens dialog with reqd + allow_in_quick_entry fields (prompt-autoname `__newname` prepended, mandatory-Table bail-out to full form); builder toggles both flags. Link-field create-from-link shipped (row above) |
-| Child-grid advanced modes (`row_format`, compressed rows) | 🟡 | basic child editor; row_format preserved only |
+| Child-grid advanced modes (`row_format`, compressed rows) | ✅ | Source-verified: Frappe v16's grid JS never consumes `row_format`/compressed either (meta-only properties); doktype matches (basic child editor + meta round-trip) |
 | Users management page | ✅ | Users nav entry → generic User list/form (roles child table, enable/disable, password reset via User doc) |
 | Form tour / naming-rename prompt polish | ✅ | Form Tour runner shipped (step dialog, field highlight, save-on-complete) + prompt-name dialog |
 
@@ -149,7 +149,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Webhooks (outbound on doc events) | ✅ | Webhook doctype seeded; JSON/form bodies, custom headers, HMAC signature, fire-and-forget delivery |
 | Email templates | ✅ | Email Template doctype seeded; subject/response/response_html rendered (notifications + `doktype.email.render_template`), HTML part in queue sends |
 | Email accounts (sender selection rules) | ✅ | Email Account doctype seeded; send-time resolution (explicit pin → sender match → default_outgoing → first enabled) with real SMTP (lettre, TLS/SSL/auth); file outbox fallback when no account qualifies |
-| Mail-to-doc (`email_append_to`, subject/sender derivation) | ❌ | no inbound-mail ingestion |
+| Mail-to-doc (`email_append_to`, subject/sender derivation) | ✅ | `email_append_to` + subject/sender/sender_name/recipient_account meta fields; `doktype.email.receive` creates the target doc (ignore_mandatory) and a linked Communication; 140-char subject cap; admin-gated; `scripts/mailtodoc.sh` 9/9. No IMAP pulling (mail handed in) and always creates (no subject matching) |
 | Print pipeline: HTML print formats | 🟡 | HTML/Jinja formats now **execute** for preview + browser print: `print_format_type` Typst/Jinja, `html`/`css`, `doktype.print.render_html` (MiniJinja with doc context, CSS and letterhead), Desk preview renders them in the dialog; server-side HTML→PDF still impossible (Typst is the only PDF engine; Frappe itself needs external wkhtmltopdf/Chrome) |
 | Letter Head | ✅ | Seeded; applied in `download_pdf` (format-pinned or default), HTML→text conversion, Typst markup supported, disabled skipped (images pending) |
 | Report Builder (visual) | ✅ | Desk builder: DocType + column picker + filter rows → live SQL preview (`doktype.report.preview_query`, SELECT-only + report-perm gates) → save as Query Report (chart-type reports pending) |
@@ -175,7 +175,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Fixtures sync (app-declared records, both ways) | ❌ | bundles carry doctypes+scripts, no records |
 | Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |
 | Portal/website engine (`has_web_view`, Web Page, routes) | ❌ | static web edition serves prebuilt sites by design |
-| Translations / i18n (`translatable`, per-user locale) | ❌ | flags preserved only |
+| Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot and the Save buttons use it (browser-verified). `.po` import/export, plural/context forms and full UI adoption pending |
 | Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
 | Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |
 | Release engineering (Docker image, signed binaries, checksums) | ❌ | docs site deploys via GitHub Actions; no release artifacts |

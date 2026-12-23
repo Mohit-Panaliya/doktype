@@ -12,6 +12,7 @@ import {
   TextInput,
 } from '../ui'
 import { auth, clearToken, setUser, userInitials } from '../auth'
+import { setTranslations } from '../i18n'
 import { clearStore, store } from '../store'
 import { paths } from '../router'
 import { listDocTypes, logout, globalSearch, ApiError, type GlobalSearchHit } from '../api'
@@ -46,6 +47,17 @@ async function loadUser() {
     })
     if (route.name === 'dev' && me.features?.dev !== true) {
       router.replace({ name: 'doctype-list' })
+    }
+    // Load the translation dict for the user's language (frappe.translate).
+    try {
+      const { callMethod } = await import('../api')
+      const out = (await callMethod('frappe.translate.get_translation_dict', {})) as {
+        language?: string
+        dict?: Record<string, string>
+      }
+      if (out?.dict) setTranslations(String(out.language ?? 'en'), out.dict)
+    } catch {
+      // translations are optional; English stays
     }
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 0)) {

@@ -12,6 +12,7 @@ import { planLayout, type FieldColumn } from '../layout'
 import { ensureLoaded, getCached, flag } from '../store'
 import { deepClone, docstatusLabel, evalCondition, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
 import { toast } from '../toast'
+import { __ } from '../i18n'
 import { eventResult, fnEvents, loadClientScripts, scriptTick, triggerEvent, type FrmShim } from '../clientscripts'
 
 const props = defineProps<{
@@ -1447,7 +1448,7 @@ watch(
           variant="solid"
           size="sm"
           icon-left="lucide-check"
-          label="Save"
+          :label="__('Save')"
           :loading="saving"
           :disabled="isReadOnlyDoc || scriptFlags.disableSave"
           @click="save"
@@ -1653,7 +1654,7 @@ watch(
 
         <div class="mt-5 flex items-center justify-end gap-2">
           <Button theme="gray" variant="outline" size="sm" label="Back to List" @click="openList" />
-          <Button theme="gray" variant="solid" size="sm" label="Save" :loading="saving" :disabled="isReadOnlyDoc || scriptFlags.disableSave" @click="save" />
+          <Button theme="gray" variant="solid" size="sm" :label="__('Save')" :loading="saving" :disabled="isReadOnlyDoc || scriptFlags.disableSave" @click="save" />
         </div>
       </template>
 

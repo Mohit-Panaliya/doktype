@@ -710,6 +710,21 @@ pub struct DocType {
         deserialize_with = "flex_bool::de",
         serialize_with = "flex_bool::ser"
     )]
+    pub email_append_to: bool,
+    /// Fields filled from an inbound email (Frappe receive.py get_email_fields).
+    #[serde(default)]
+    pub subject_field: String,
+    #[serde(default)]
+    pub sender_field: String,
+    #[serde(default)]
+    pub sender_name_field: String,
+    #[serde(default)]
+    pub recipient_account_field: String,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
     pub editable_grid: bool,
     #[serde(
         default,
@@ -1494,7 +1509,10 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("user_type", "Select", "User Type"),
         field("role_profile", "Link", "Role Profile"),
         field("roles", "Table", "Roles"),
+        field("language", "Link", "Language"),
     ];
+    user.fields[8].options = "Language".into();
+    user.fields[8].default = Some(json!("en"));
     user.fields[0].reqd = true;
     user.fields[0].unique = true;
     user.fields[0].in_list_view = true;
@@ -2542,6 +2560,67 @@ pub fn seed_doctypes() -> Vec<DocType> {
     email_template.fields[1].options = "DocType".into();
     email_template.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
+    // Languages + translation dictionary (Frappe core Language/Translation;
+    // the Desk loads the dict at boot and resolves strings through __()).
+    let mut language = DocType::new("Language", "Core");
+    language.autoname = "field:language_code".into();
+    language.fields = vec![
+        field("language_code", "Data", "Language Code"),
+        field("language_name", "Data", "Language Name"),
+        field("enabled", "Check", "Enabled"),
+    ];
+    language.fields[0].reqd = true;
+    language.fields[0].unique = true;
+    language.fields[0].in_list_view = true;
+    language.fields[1].reqd = true;
+    language.fields[1].in_list_view = true;
+    language.fields[2].default = Some(json!(1));
+    language.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut translation = DocType::new("Translation", "Core");
+    translation.autoname = "format:TR-{#####}".into();
+    translation.allow_rename = false;
+    translation.fields = vec![
+        field("language", "Link", "Language"),
+        field("source_text", "Data", "Source Text"),
+        field("translated_text", "Data", "Translated Text"),
+        field("context", "Data", "Context"),
+    ];
+    translation.fields[0].options = "Language".into();
+    translation.fields[0].reqd = true;
+    translation.fields[0].in_list_view = true;
+    translation.fields[1].reqd = true;
+    translation.fields[1].in_list_view = true;
+    translation.fields[2].reqd = true;
+    translation.fields[2].in_list_view = true;
+    translation.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut communication = DocType::new("Communication", "Core");
+    communication.autoname = "format:COMM-{#####}".into();
+    communication.allow_rename = false;
+    communication.fields = vec![
+        field("subject", "Data", "Subject"),
+        field("sender", "Data", "Sender"),
+        field("content", "Text", "Content"),
+        field("communication_type", "Select", "Communication Type"),
+        field("sent_or_received", "Select", "Sent Or Received"),
+        field("reference_doctype", "Data", "Reference DocType"),
+        field("reference_name", "Data", "Reference Name"),
+        field("message_id", "Data", "Message ID"),
+        field("email_account", "Link", "Email Account"),
+    ];
+    communication.fields[0].in_list_view = true;
+    communication.fields[1].in_list_view = true;
+    communication.fields[3].options = "Communication\nEmail".into();
+    communication.fields[3].default = Some(json!("Communication"));
+    communication.fields[4].options = "Received\nSent".into();
+    communication.fields[4].default = Some(json!("Received"));
+    communication.fields[7].in_list_view = true;
+    communication.fields[8].options = "Email Account".into();
+    let mut owner_comm = full_perm("All");
+    owner_comm.if_owner = true;
+    communication.permissions = vec![full_perm("System Manager"), owner_comm];
+
     let mut email_account = DocType::new("Email Account", "Core");
     email_account.autoname = "field:email_account_name".into();
     email_account.fields = vec![
@@ -2557,7 +2636,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("default_outgoing", "Check", "Default Outgoing"),
         field("auth_method", "Select", "Auth Method"),
         field("module", "Link", "Module"),
+        field("append_to", "Link", "Append To"),
     ];
+    email_account.fields[12].options = "DocType".into();
     email_account.fields[0].reqd = true;
     email_account.fields[0].unique = true;
     email_account.fields[0].in_list_view = true;
@@ -2613,6 +2694,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         scheduled_job_log,
         rq_job,
         email_queue,
+        communication,
+        language,
+        translation,
         activity_log,
         access_log,
         error_log,

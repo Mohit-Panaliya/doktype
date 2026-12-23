@@ -280,6 +280,23 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
+    // Upgraded databases: User gained `language` with the translations slice.
+    if defs
+        .iter()
+        .any(|d| d.name == "User" && d.field("language").is_none())
+    {
+        let now_lang = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('User-language', 'User', 'language', 'Language', 'Link', 'Language', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now_lang.clone())),
+                    SqlValue::String(Some(now_lang.clone())),
+                ],
+            ))
+            .await;
+    }
     // Upgraded databases: Print Format gained HTML/Jinja fields.
     if defs
         .iter()
@@ -456,6 +473,21 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         for m in modules {
             ensure_module_def(conn, &m).await;
         }
+    }
+    // Seed the default English language (User.language defaults to "en",
+    // and Language is a Link target).
+    if merged.iter().any(|d| d.name == "Language") {
+        let now_lang = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabLanguage\" (\"name\", \"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\", \"language_code\", \"language_name\", \"enabled\") VALUES ('en', ?, ?, 'Administrator', 'Administrator', 0, 0, 'en', 'English', 1)",
+                [
+                    SqlValue::String(Some(now_lang.clone())),
+                    SqlValue::String(Some(now_lang.clone())),
+                ],
+            ))
+            .await;
     }
     // Seed the default Home workspace (Frappe ships one per site).
     if merged.iter().any(|d| d.name == "Workspace") {
