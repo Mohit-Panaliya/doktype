@@ -271,6 +271,22 @@ here is scoping and obligation cross-checking; behavioural identity is
 what the differential harness above (parity sweep, named scripts,
 browser smokes) establishes, and it is green.
 
+### Live comparison against a running Frappe bench (2026-12-23)
+
+`scripts/live-compare.py` calls the same API endpoints against a running
+Frappe bench and a running doktype server and compares status codes and
+response shapes (values differ by database). On this machine's bench
+(`ds.localhost`, Werkzeug :8000, MariaDB + Redis up): login/ping/
+get_logged_user/get_count are **identical**; four documented divergences
+are classified KNOWN so the script still fails on regressions:
+`/api/resource/DocType/<name>` (doktype keeps meta in its own store, use
+`/api/doctype/<name>`), the superset list projection (rows carry
+`doctype`, default projection has standard + in_list_view columns where
+Frappe returns `name` only), and `search_link` lacking the `description`
+key. Unauthenticated calls answer 401 in doktype vs Frappe's 403
+PermissionError (the Desk redirects to login on 401). `ping` was missing
+and has been added.
+
 ### `app capture` / `replay` — recorded-behavior check
 
 Capturing live doktype traffic through the proxy (`--save-cases`):

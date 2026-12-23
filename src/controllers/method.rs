@@ -812,6 +812,9 @@ async fn call(
             message(JsonValue::Array(results))
         }
 
+        // Frappe ping (public): the canonical liveness method.
+        "ping" => message(json!("pong")),
+
         "frappe.auth.get_logged_user" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             message(json!(user.email))
