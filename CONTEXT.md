@@ -851,12 +851,13 @@ track_seen seen-by avatars in the form header, and Job log retention
 count via DOKTYPE_JOB_RETENTION_DAYS/DOKTYPE_JOB_CAP/DOKTYPE_JOB_LOG_CAP;
 queued work never pruned; scripts/retention.sh verifies). Master matrix
 now 102/8/23 of 133 (Assignment Rules shipped after the check,
-below). Remaining Tier 0-3 gaps (7 + vendored-desk row):
+below). Remaining Tier 0-3 gaps (5 + vendored-desk row):
 List-view client scripts + custom HTML, child-grid advanced modes,
 fn: depends_on, HTML print formats (deliberate: Typst only), mail-to-doc,
-private-file URL expiry tokens, queue lane separation. Auto Repeat
-shipped (below). Tier 4 was requested after the check but not started;
-these gaps are the precondition work.
+private-file URL expiry tokens, queue lane separation. Auto Repeat,
+queue lanes and the private-file row shipped (below). Tier 4 was
+requested after the check but not started; the remaining gaps are the
+precondition work.
 
 
 **Assignment Rules shipped (2026-12-22, RA-scoped):** RA analyze on
@@ -892,6 +893,23 @@ method. v1 limits documented in the module (no email notification,
 assignees, print formats, weekday/last-day monthly options). Verified by
 `scripts/autorepeat.sh` (10 checks), smoke and parity 296/296; master
 104/8/21 of 133.
+
+
+**Queue lanes + private-file token row resolved (2026-12-23):** RQ Job
+gained a `queue` Select (short/default/long, upgrade overlay);
+`poll_queue` drains only DOKTYPE_QUEUE_LANES (default all lanes) and
+orders short → default → long within a poll; `enqueue_in` backs the
+whitelisted enqueue's new `queue` argument (`enqueue` = default lane);
+`scripts/queuelanes.sh` proves a lanes=short process finishes the short
+job while default/long stay queued (8/8). Private-file URL expiry tokens
+turned out to be a **legacy Frappe feature**: the 16.66 clone has no
+`get_file_token`/expiry logic and serves private files through read
+permission checks, which doktype already mirrors (owner/admin/
+attached-document via session/Bearer auth) — the matrix row is now ✅
+with the source-verified note instead of implementing a divergence.
+Master matrix 106/7/20 of 133; smoke and parity 296/296 green. Remaining
+Tier 0-3 gaps: mail-to-doc, child-grid advanced modes, list-view client
+scripts + custom HTML, fn: depends_on, HTML print formats (deliberate).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

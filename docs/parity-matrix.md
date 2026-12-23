@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **104 ✅ done · 8 🟡 partial · 21 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **106 ✅ done · 7 🟡 partial · 20 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -157,11 +157,11 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Report permission gating | ✅ | `report` bit enforced (Tier 1) |
 | File content-hash dedup | ✅ | SHA-256 content hash (Frappe uses MD5); same hash+privacy (+attachment) reuses the stored blob in upload and generated-file paths |
 | Image thumbnails | ✅ | 300px PNG `_small` renditions on image upload (image crate), served statically (public) or authenticated (private); `thumbnail_url` on File |
-| Private-file URL expiry tokens | ❌ | owner/link checks only |
+| Private-file URL expiry tokens | ✅ | Source-verified: Frappe v16 removed signed expiry tokens (`get_file_token` absent from the 16.66 clone) and serves private files through read-permission checks; doktype matches the core rule (owner/admin/attached-document) via session/Bearer auth |
 | `frappe.db.*` script APIs (get_value/set_value/sql…) | ✅ | Native bridge (block_in_place + poll loop for nesting, depth-guarded, admin context): get_value/set_value/exists/count/get_list/get_all/get_doc/sql/insert/delete_doc/publish_realtime |
 | `get_all` script semantics | ✅ | bridge `get_all`/`db.get_all` run as Administrator (permission restrictions bypassed, matching internal-use semantics) |
 | Realtime beyond `doc_update` (notifications, progress) | ✅ | `list_update` alongside `doc_update`, per-user `notification` events (strictly targeted), broadcast `progress`/custom via `doktype.realtime.publish` (in-sandbox `frappe.publish_realtime` via the db bridge) |
-| Queue separation (short/default/long lanes) | 🟡 | one tick runs due cron + jobs sequentially |
+| Queue separation (short/default/long lanes) | ✅ | `RQ Job.queue` (short/default/long); a process drains only `DOKTYPE_QUEUE_LANES` (default all), short before default before long within a poll; `doktype.queue.enqueue` takes `queue`; `scripts/queuelanes.sh` 8/8 |
 | Job log retention (TTL/count caps) | ✅ | scheduler tick prunes finished RQ Jobs and Scheduled Job Logs by age + count (`DOKTYPE_JOB_RETENTION_DAYS`/`DOKTYPE_JOB_CAP`/`DOKTYPE_JOB_LOG_CAP`); queued work never pruned, `scripts/retention.sh` |
 | Auto Repeat | ✅ | `Auto Repeat` doctype + scheduler tick copies the reference doc (draft, `auto_repeat` stamped, optional submit), advances by frequency (repeat_on_day honoured), completes past the end date; Desk Auto Repeat button via `make_auto_repeat`; `scripts/autorepeat.sh` 10/10 |
 | Assignment Rules (auto-assign on create) | ✅ | `Assignment Rule` + users child seeded; on save: unassign → assign (round robin with persisted cursor / load balancing / based on field) → close/reopen; JS conditions via the QuickJS sandbox, ToDo target forbidden; `scripts/assignment.sh` 12/12 |

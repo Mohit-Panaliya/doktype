@@ -1714,6 +1714,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("method", "Data", "Method"),
         field("args", "Long Text", "Args"),
         field("status", "Data", "Status"),
+        field("queue", "Select", "Queue"),
         field("retry_count", "Int", "Retry Count"),
         field("max_retries", "Int", "Max Retries"),
         field("next_run", "Datetime", "Next Run"),
@@ -1724,9 +1725,12 @@ pub fn seed_doctypes() -> Vec<DocType> {
     rq_job.fields[0].in_list_view = true;
     rq_job.fields[2].default = Some(json!("queued"));
     rq_job.fields[2].in_list_view = true;
-    rq_job.fields[3].default = Some(json!(0));
-    rq_job.fields[4].default = Some(json!(3));
-    rq_job.fields[5].in_list_view = true;
+    rq_job.fields[3].options = "short\ndefault\nlong".into();
+    rq_job.fields[3].default = Some(json!("default"));
+    rq_job.fields[3].in_list_view = true;
+    rq_job.fields[4].default = Some(json!(0));
+    rq_job.fields[5].default = Some(json!(3));
+    rq_job.fields[6].in_list_view = true;
     rq_job.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
     let mut email_queue = DocType::new("Email Queue", "Core");

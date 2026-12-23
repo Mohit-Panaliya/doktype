@@ -280,6 +280,23 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
+    // Upgraded databases: RQ Job gained `queue` with queue lanes.
+    if defs
+        .iter()
+        .any(|d| d.name == "RQ Job" && d.field("queue").is_none())
+    {
+        let now_q = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('RQ Job-queue', 'RQ Job', 'queue', 'Queue', 'Select', 'short\ndefault\nlong', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now_q.clone())),
+                    SqlValue::String(Some(now_q.clone())),
+                ],
+            ))
+            .await;
+    }
     // Upgraded databases: ToDo gained assignment_rule with Assignment Rules.
     if defs
         .iter()

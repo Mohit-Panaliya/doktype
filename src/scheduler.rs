@@ -302,13 +302,34 @@ pub async fn enqueue(
     max_retries: i64,
     delay_secs: i64,
 ) -> EngineResult<Json> {
+    enqueue_in(ctx, method, args, max_retries, delay_secs, "default").await
+}
+
+/// Enqueue into a lane: `short`, `default` or `long` (Frappe queue names).
+/// A deployment can run several doktype processes, each draining a subset
+/// with DOKTYPE_QUEUE_LANES, so latency-sensitive work is not stuck behind
+/// long jobs.
+#[allow(clippy::too_many_arguments)]
+pub async fn enqueue_in(
+    ctx: &AppContext,
+    method: &str,
+    args: Json,
+    max_retries: i64,
+    delay_secs: i64,
+    queue: &str,
+) -> EngineResult<Json> {
     let db = shared::turso_db(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let registry = shared::registry(ctx).map_err(|err| EngineError::Validation(err.to_string()))?;
     let user = system_user();
+    let queue = match queue {
+        "short" | "long" => queue,
+        _ => "default",
+    };
     let mut doc = Document::new();
     doc.set("method", method.to_string());
     doc.set("args", args.to_string());
     doc.set("status", "queued");
+    doc.set("queue", queue.to_string());
     doc.set("retry_count", 0);
     doc.set("max_retries", max_retries.clamp(0, 10));
     doc.set(
@@ -343,6 +364,7 @@ async fn poll_queue(ctx: &AppContext) -> Result<(), Error> {
             "method".into(),
             "status".into(),
             "next_run".into(),
+            "queue".into(),
         ],
         filters: json!([["status", "in", ["queued", "started"]]]),
         ..Default::default()
@@ -356,9 +378,45 @@ async fn poll_queue(ctx: &AppContext) -> Result<(), Error> {
     )
     .await
     .map_err(|err| Error::Message(format!("queue list: {err}")))?;
+    // Lane separation: this process drains DOKTYPE_QUEUE_LANES (default all).
+    // Within a poll, short-lane work runs before default, then long.
+    let lanes: Vec<String> = std::env::var("DOKTYPE_QUEUE_LANES")
+        .map(|raw| {
+            raw.split(',')
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_else(|_| {
+            vec![
+                "short".to_string(),
+                "default".to_string(),
+                "long".to_string(),
+            ]
+        });
+    fn lane_rank(queue: &str) -> u8 {
+        match queue {
+            "short" => 0,
+            "long" => 2,
+            _ => 1,
+        }
+    }
+    let mut jobs: Vec<Document> = jobs
+        .into_iter()
+        .map(Document::from_value)
+        .filter(|job| {
+            let lane = job.get_str("queue").unwrap_or("default");
+            lanes.iter().any(|l| l == lane)
+        })
+        .collect();
+    jobs.sort_by_key(|job| {
+        (
+            lane_rank(job.get_str("queue").unwrap_or("default")),
+            job.get_str("next_run").unwrap_or("").to_string(),
+        )
+    });
     let now = chrono::Utc::now().naive_utc();
     for job in jobs {
-        let job = Document::from_value(job);
         let Some(name) = job.name().map(str::to_string) else {
             continue;
         };

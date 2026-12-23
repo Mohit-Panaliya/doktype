@@ -2798,7 +2798,9 @@ async fn call(
                 .str("delay")
                 .and_then(|value| value.parse::<i64>().ok())
                 .unwrap_or(0);
-            let job = crate::scheduler::enqueue(&ctx, method, job_args, max_retries, delay)
+            let queue = args.str("queue").unwrap_or("default");
+            let job =
+                crate::scheduler::enqueue_in(&ctx, method, job_args, max_retries, delay, queue)
                 .await
                 .map_err(engine_error)?;
             message(job)
