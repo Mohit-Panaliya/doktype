@@ -12,7 +12,7 @@ import { planLayout, type FieldColumn } from '../layout'
 import { ensureLoaded, getCached, flag } from '../store'
 import { deepClone, docstatusLabel, evalCondition, evalDepends, formatDateTime, isLayoutField, isTableField, toText } from '../utils'
 import { toast } from '../toast'
-import { loadClientScripts, triggerEvent, type FrmShim } from '../clientscripts'
+import { eventResult, fnEvents, loadClientScripts, scriptTick, triggerEvent, type FrmShim } from '../clientscripts'
 
 const props = defineProps<{
   doctype: string
@@ -354,6 +354,17 @@ interface RenderedTab {
   sections: RenderedSection[]
 }
 
+/// Shared depends_on evaluation: `fn:<event>` reads the event handler's
+/// last return value (re-triggered on change below), everything else runs
+/// through the same safe expression evaluator as before.
+function dependsValue(expr: string): boolean | null {
+  // Read the tick so depends_on re-renders when handler results change.
+  void scriptTick.value
+  const e = expr.trim()
+  if (e.startsWith('fn:')) return eventResult(props.doctype, e.slice(3).trim())
+  return evalCondition(e, doc.value as Record<string, unknown>)
+}
+
 function visible(f: DocField): boolean {
   if (flag(f.hidden)) return false
   if (isLayoutField(f)) return true
@@ -361,7 +372,7 @@ function visible(f: DocField): boolean {
   if (dep) {
     // A field whose depends_on is false is hidden; unsupported
     // expressions keep it visible (Frappe fallback parity).
-    if ((evalCondition(dep, doc.value as Record<string, unknown>) ?? true) === false) return false
+    if ((dependsValue(dep) ?? true) === false) return false
   }
   return true
 }
@@ -426,14 +437,14 @@ function isReqd(f: DocField): boolean {
   const m = String(f.mandatory_depends_on || '').trim()
   // Frappe evaluates mandatory_depends_on client-side only; unsupported
   // expressions do not make the field mandatory.
-  if (m) return evalCondition(m, doc.value as Record<string, unknown>) === true
+  if (m) return dependsValue(m) === true
   return false
 }
 
 function isReadOnly(f: DocField): boolean {
   if (flag(f.read_only)) return true
   const r = String(f.read_only_depends_on || '').trim()
-  if (r && evalCondition(r, doc.value as Record<string, unknown>) === true) return true
+  if (r && dependsValue(r) === true) return true
   if (isReadOnlyDoc.value) return !flag(f.allow_on_submit)
   return false
 }
@@ -463,6 +474,11 @@ function setValue(f: DocField, v: unknown) {
   void maybeConfirmFetch(f, prev, v)
   if (JSON.stringify(prev) !== JSON.stringify(v)) {
     void fireClientEvent(f.fieldname)
+    // Frappe re-evaluates depends_on after every change; fn: expressions
+    // read event results, so re-run those events (e.g. fn:gate).
+    for (const event of fnEvents(docType.value?.fields ?? [])) {
+      void fireClientEvent(event)
+    }
   }
 }
 
@@ -565,6 +581,10 @@ async function load() {
     scriptFlags.disableSave = false
     await fireClientEvent('setup')
     await fireClientEvent('refresh')
+    // Populate fn: depends_on results before the first change.
+    for (const event of fnEvents(dt.fields ?? [])) {
+      await fireClientEvent(event)
+    }
   } catch (e) {
     loadError.value = e instanceof ApiError ? e.message : 'Failed to load record'
     toast.error(loadError.value)

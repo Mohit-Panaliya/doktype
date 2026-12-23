@@ -851,11 +851,11 @@ track_seen seen-by avatars in the form header, and Job log retention
 count via DOKTYPE_JOB_RETENTION_DAYS/DOKTYPE_JOB_CAP/DOKTYPE_JOB_LOG_CAP;
 queued work never pruned; scripts/retention.sh verifies). Master matrix
 now 102/8/23 of 133 (Assignment Rules shipped after the check,
-below). Remaining Tier 0-3 gaps (5 + vendored-desk row):
+below). Remaining Tier 0-3 gaps (4 + vendored-desk row):
 List-view client scripts + custom HTML, child-grid advanced modes,
 fn: depends_on, HTML print formats (deliberate: Typst only), mail-to-doc,
 private-file URL expiry tokens, queue lane separation. Auto Repeat,
-queue lanes and the private-file row shipped (below). Tier 4 was
+queue lanes, the private-file row and fn: depends_on shipped (below). Tier 4 was
 requested after the check but not started; the remaining gaps are the
 precondition work.
 
@@ -926,6 +926,18 @@ limit recorded: RA cannot certify identity or measure performance for
 these units because no RA bridge/recording exists for a hand
 reimplementation - diff/gate/bench need recorded cases. Behavioural
 identity is evidenced by the differential harness, not by RA alone.
+
+
+**fn: depends_on shipped (2026-12-23):** client-script handler return
+values are cached per (doctype, event) with a reactive tick; `fn:<event>`
+depends_on reads them (Frappe evaluate_depends_on_value truthiness:
+arrays by length, null until the event ran → existing fallback). Events
+run on load and re-trigger after every document change, mirroring
+Frappe re-evaluating depends_on. Browser-verified in the client-script
+smoke (field hidden until the gate handler returns true). Master matrix
+107/6/20 of 133. Remaining Tier 0-3 gaps: list-view client scripts +
+custom HTML, child-grid advanced modes, mail-to-doc, HTML print formats
+(deliberate).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,

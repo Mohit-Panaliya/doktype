@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **106 ✅ done · 7 🟡 partial · 20 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **107 ✅ done · 6 🟡 partial · 20 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -106,7 +106,7 @@ currently 30 ✅/31 🟡 DocType and 33 ✅/23 🟡 DocField rows — the remain
 | Singles Desk page (list route → form) | ✅ | `DocListPage` redirect |
 | `nsmt_parent_field` resolution | ✅ | `tree_parent_field()` |
 | `default_view` + `allow_bulk_edit` Desk gates | ✅ | list page initial view / bulk bar |
-| `fn:` / function-call depends_on expressions | 🟡 | unsupported by the safe parser (falls back to visible/not-mandatory) |
+| `fn:` / function-call depends_on expressions | ✅ | `fn:<event>` reads the client-script handler's return value (arrays by length, Frappe truthiness); events re-trigger on load and after each change so depends_on re-renders (browser-verified in client-script smoke) |
 | `track_seen` avatar display in Desk | ✅ | `_seen` stamped on reads; form header shows seen-by initials avatars (email tooltip, +N overflow) |
 | Document `states` rendering | ✅ | Workflow state pill + transition action buttons render the active state (states rows preserved in meta) |
 

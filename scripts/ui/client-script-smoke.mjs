@@ -87,6 +87,7 @@ try {
       { fieldname: 'qty', fieldtype: 'Int', label: 'Qty', in_list_view: 1 },
       { fieldname: 'note', fieldtype: 'Data', label: 'Note' },
       { fieldname: 'secret', fieldtype: 'Data', label: 'Secret' },
+      { fieldname: 'conditional', fieldtype: 'Data', label: 'Conditional', depends_on: 'fn:gate' },
     ],
     permissions: [
       { role: 'System Manager', read: 1, write: 1, create: 1, delete: 1, report: 1 },
@@ -108,6 +109,7 @@ try {
         "    frm.disable_save();",
         "  },",
         "  title(frm) { frm.set_value('qty', 7); },",
+        "  gate(frm) { return !!frm.doc.title; },",
         "});",
       ].join('\n'),
     },
@@ -199,6 +201,16 @@ try {
     return label?.parentElement?.querySelector('input')?.value === '7'
   }, null, { timeout: 10000 })
   console.log('PASS field-change handler ran on Title change (Qty=7)')
+
+  // fn: depends_on reads the gate handler result; the title change above
+  // re-triggered it, so the conditional field is now visible.
+  const conditionalVisible = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Conditional'))
+    const input = label?.parentElement?.querySelector('input')
+    return !!input && input.offsetParent !== null
+  })
+  if (!conditionalVisible) fail('fn: depends_on field stayed hidden after the gate returned true')
+  console.log('PASS fn: depends_on shows the field after the gate event returns true')
 
   const realErrors = errors.filter(
     (e) => !/Client Script|invalid javascript|Unexpected token|SyntaxError/.test(e),

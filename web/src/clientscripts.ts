@@ -7,6 +7,7 @@
  * exact-doctype handlers before `*` handlers, and a throwing handler is
  * logged without breaking the form or later handlers.
  */
+import { ref } from 'vue'
 import { listDocs } from './api'
 import { toast } from './toast'
 
@@ -21,6 +22,12 @@ type Handler = (frm: FrmShim, dt?: string, dn?: string) => unknown
 
 const handlers = new Map<string, Map<string, Handler[]>>()
 const loaded = new Set<string>()
+/// Last handler return value per (doctype, event) — read by `fn:` depends_on
+/// expressions (Frappe evaluate_depends_on_value triggers the event and uses
+/// its return value).
+const eventResults = new Map<string, Map<string, unknown>>()
+/// Bumped whenever handler results change so depends_on computeds re-render.
+export const scriptTick = ref(0)
 
 function bucket(doctype: string, event: string): Handler[] {
   let byEvent = handlers.get(doctype)
@@ -58,15 +65,47 @@ export async function triggerEvent(doctype: string, event: string, frm: FrmShim)
     ...(handlers.get(doctype)?.get(event) ?? []),
     ...(handlers.get('*')?.get(event) ?? []),
   ]
+  if (!list.length) return
+  let last: unknown
   for (const fn of list) {
     try {
-      const out = fn(frm, doctype, frm.docname)
-      if (out && typeof (out as Promise<unknown>).then === 'function') await out
+      let out = fn(frm, doctype, frm.docname)
+      if (out && typeof (out as Promise<unknown>).then === 'function') out = await out
+      if (out !== undefined) last = out
     } catch (e) {
       console.error(`Error in Client Script (${doctype}.${event})`, e)
       toast.error(`Error in Client Script: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
+  if (last !== undefined) {
+    let byEvent = eventResults.get(doctype)
+    if (!byEvent) {
+      byEvent = new Map()
+      eventResults.set(doctype, byEvent)
+    }
+    byEvent.set(event, last)
+    scriptTick.value++
+  }
+}
+
+/// Frappe truthiness for a handler result: null until the event ran, arrays
+/// by length (evaluate_depends_on_value), everything else by JS truthiness.
+export function eventResult(doctype: string, event: string): boolean | null {
+  const value = eventResults.get(doctype)?.get(event)
+  if (value === undefined) return null
+  if (Array.isArray(value)) return value.length > 0
+  return !!value
+}
+
+/// Events referenced by `fn:` depends_on expressions, for re-triggering
+/// after a document change (Frappe re-evaluates depends_on on every change).
+export function fnEvents(fields: { depends_on?: unknown }[]): string[] {
+  const out = new Set<string>()
+  for (const f of fields) {
+    const dep = String(f.depends_on ?? '').trim()
+    if (dep.startsWith('fn:')) out.add(dep.slice(3).trim())
+  }
+  return [...out]
 }
 
 /** Load + evaluate enabled Form-view Client Scripts for a DocType (once). */
@@ -122,4 +161,6 @@ export async function loadClientScripts(doctype: string): Promise<void> {
 export function resetClientScripts(): void {
   handlers.clear()
   loaded.clear()
+  eventResults.clear()
+  scriptTick.value++
 }
