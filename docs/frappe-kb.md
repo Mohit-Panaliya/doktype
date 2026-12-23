@@ -80,6 +80,9 @@ reports 4.3k, workspace, calendar, gantt, image, map, inbox, file, dashboard),
 
 Found by comparing the KB/JS inventory against the native Desk:
 
+- **List-view client scripts** — `frappe.listview_settings` hooks run in
+  the Desk list: `onload`/`refresh`, `add_fields` (extra projection),
+  `get_indicator` (status pill replaces the docstatus pill).
 - **List group-by sidebar** — pick a Select field in the filter bar; counts
   per value render as clickable chips that toggle a server filter
   (Frappe `ui/group_by` parity, client-aggregated over a 500-row fetch).
@@ -141,5 +144,4 @@ Found by comparing the KB/JS inventory against the native Desk:
   Move to folder (incl. new subfolders), Delete (blob purged).
 
 Recorded backlog from the inventory (not yet built):
-visual builders (form/workflow/print-format), custom controls API,
-client scripts engine.
+visual builders (form/workflow/print-format), custom controls API.

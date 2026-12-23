@@ -29,7 +29,7 @@ cargo build --locked --bin doktype-cli >/dev/null 2>&1 || cargo build --bin dokt
 export DOKTYPE_REPO="$PWD"
 export DOKTYPE_BIN="${DOKTYPE_BIN:-$PWD/target/debug/doktype-cli}"
 
-ALL=(preview files views kanban quickentry linkcreate linkimage customizer chart console-tour client-script)
+ALL=(preview files views kanban quickentry linkcreate linkimage customizer chart console-tour client-script list-script)
 if [ "$#" -gt 0 ]; then
   SELECTED=("$@")
 else

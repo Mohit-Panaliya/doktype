@@ -26,6 +26,8 @@ const loaded = new Set<string>()
 /// expressions (Frappe evaluate_depends_on_value triggers the event and uses
 /// its return value).
 const eventResults = new Map<string, Map<string, unknown>>()
+/// `frappe.listview_settings[doctype]` objects from List-view Client Scripts.
+const listSettings = new Map<string, Record<string, unknown>>()
 /// Bumped whenever handler results change so depends_on computeds re-render.
 export const scriptTick = ref(0)
 
@@ -108,10 +110,17 @@ export function fnEvents(fields: { depends_on?: unknown }[]): string[] {
   return [...out]
 }
 
-/** Load + evaluate enabled Form-view Client Scripts for a DocType (once). */
-export async function loadClientScripts(doctype: string): Promise<void> {
-  if (loaded.has(doctype)) return
-  loaded.add(doctype)
+/** The merged list-view settings for a DocType, when a List Client Script
+/// defined `frappe.listview_settings[doctype]` (or `['*']`). */
+export function getListSettings(doctype: string): Record<string, unknown> | null {
+  return listSettings.get(doctype) ?? null
+}
+
+/** Load + evaluate enabled Client Scripts for a DocType view (once). */
+export async function loadClientScripts(doctype: string, view: 'Form' | 'List' = 'Form'): Promise<void> {
+  const loadKey = `${view}:${doctype}`
+  if (loaded.has(loadKey)) return
+  loaded.add(loadKey)
   let scripts
   try {
     scripts = await listDocs('Client Script', {
@@ -120,7 +129,7 @@ export async function loadClientScripts(doctype: string): Promise<void> {
         // frappe.ui.form.handlers["*"] after the doctype's own handlers).
         ['dt', 'in', [doctype, '*']],
         ['enabled', '=', 1],
-        ['view', '=', 'Form'],
+        ['view', '=', view],
       ],
       limit_page_length: 100,
     })
@@ -132,6 +141,7 @@ export async function loadClientScripts(doctype: string): Promise<void> {
       typeof m === 'string' ? m : String((m as { message?: unknown })?.message ?? JSON.stringify(m))
     toast.info(text)
   }
+  const listShim: Record<string, Record<string, unknown>> = {}
   const frappeShim = {
     ui: {
       form: {
@@ -139,6 +149,8 @@ export async function loadClientScripts(doctype: string): Promise<void> {
         trigger: () => undefined,
       },
     },
+    // List-view scripts assign frappe.listview_settings[doctype] = {...}.
+    listview_settings: listShim,
     msgprint: msg,
     show_alert: (m: unknown) => msg(m),
     utils: {},
@@ -155,6 +167,13 @@ export async function loadClientScripts(doctype: string): Promise<void> {
       toast.error(`Client Script ${String(s.name)} failed to load`)
     }
   }
+  if (view === 'List') {
+    const merged: Record<string, unknown> = {
+      ...(listShim['*'] ?? {}),
+      ...(listShim[doctype] ?? {}),
+    }
+    if (Object.keys(merged).length) listSettings.set(doctype, merged)
+  }
 }
 
 /** Test/regression helper: forget loaded scripts (fresh eval after re-seed). */
@@ -162,5 +181,6 @@ export function resetClientScripts(): void {
   handlers.clear()
   loaded.clear()
   eventResults.clear()
+  listSettings.clear()
   scriptTick.value++
 }

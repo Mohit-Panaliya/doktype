@@ -10,6 +10,7 @@ import { ApiError, bulkUpdate, deleteFilter, exportCsv, fetchFileBlob, getSavedF
 import { ensureLoaded, flag } from '../store'
 import { docstatusLabel, formatDateTime, formatNumber, isLayoutField, isTableField, NUMERIC_FIELD_TYPES, toText } from '../utils'
 import { toast } from '../toast'
+import { getListSettings, loadClientScripts } from '../clientscripts'
 
 const props = defineProps<{ doctype: string }>()
 
@@ -47,6 +48,49 @@ const viewMode = ref<'list' | 'kanban' | 'calendar' | 'gantt' | 'tree' | 'galler
 )
 const kanbanField = ref('')
 const kanbanSettings = ref<Record<string, unknown>>({})
+// List-view Client Scripts (frappe.listview_settings hooks).
+const listSettings = ref<Record<string, unknown> | null>(null)
+const listOnloadedFor = ref('')
+const lvShim = {
+  get doctype() {
+    return doctypeParam.value
+  },
+  refresh: () => void load(),
+  set_title: () => undefined,
+}
+
+function settingsFn(name: string): ((...args: unknown[]) => unknown) | null {
+  const fn = listSettings.value?.[name]
+  return typeof fn === 'function' ? (fn as (...args: unknown[]) => unknown) : null
+}
+
+function listIndicator(row: Doc): { label: string; color: string } | null {
+  const fn = settingsFn('get_indicator')
+  if (!fn) return null
+  try {
+    const out = fn(row)
+    if (Array.isArray(out) && typeof out[0] === 'string') {
+      return { label: out[0] as string, color: String(out[1] ?? 'gray') }
+    }
+  } catch {
+    // a broken indicator must not break the list
+  }
+  return null
+}
+
+const INDICATOR_CLASSES: Record<string, string> = {
+  green: 'bg-surface-green-1 text-ink-green-7',
+  red: 'bg-surface-red-1 text-ink-red-7',
+  orange: 'bg-yellow-100 text-yellow-800',
+  yellow: 'bg-yellow-100 text-yellow-800',
+  blue: 'bg-blue-100 text-blue-700',
+  purple: 'bg-purple-100 text-purple-700',
+  gray: 'bg-surface-gray-2 text-ink-gray-6',
+}
+
+function indicatorClass(color: string): string {
+  return INDICATOR_CLASSES[color] ?? INDICATOR_CLASSES.gray
+}
 const kanbanSettingsLoadedFor = ref('')
 let lastAppliedKanbanSetting: string | null = null
 const dragName = ref<string | null>(null)
@@ -735,6 +779,16 @@ async function load() {
     if (!docType.value || docType.value.name !== name) {
       docType.value = await ensureLoaded(name)
     }
+    await loadClientScripts(name, 'List')
+    listSettings.value = getListSettings(name)
+    if (listSettings.value && listOnloadedFor.value !== name) {
+      listOnloadedFor.value = name
+      try {
+        await settingsFn('onload')?.(lvShim)
+      } catch (e) {
+        console.error('List Client Script onload failed', e)
+      }
+    }
     if (!route.query.view && !defaultViewApplied.value && docType.value) {
       // Frappe default_view: open the DocType in its default list view.
       defaultViewApplied.value = true
@@ -802,12 +856,21 @@ async function load() {
       limit_page_length: wide ? 500 : PAGE_SIZE,
       order_by: orderBy,
       filters: listFilters,
-      // Gallery/Map read fields that are usually not in_list_view (image /
-      // geolocation), which the default list projection would omit.
-      ...(viewMode.value === 'gallery' || viewMode.value === 'map' ? { fields: ['*'] } : {}),
+      // Gallery/Map and list-script add_fields read fields that are usually
+      // not in_list_view, which the default list projection would omit.
+      ...(viewMode.value === 'gallery' ||
+      viewMode.value === 'map' ||
+      Array.isArray(listSettings.value?.add_fields)
+        ? { fields: ['*'] }
+        : {}),
     })
     rows.value = data
     selected.value = {}
+    try {
+      await settingsFn('refresh')?.(lvShim)
+    } catch (e) {
+      console.error('List Client Script refresh failed', e)
+    }
     if (grouping.value) {
       try {
         groupRows.value = await listDocs(name, {
@@ -833,6 +896,8 @@ async function load() {
 }
 
 watch(doctypeParam, () => {
+  listSettings.value = null
+  listOnloadedFor.value = ''
   kanbanSettingsLoadedFor.value = ''
   kanbanSettings.value = {}
   revokeGalleryUrls()
@@ -1520,7 +1585,13 @@ onMounted(load)
               </td>
               <td class="px-3 py-2.5 tabular-nums text-ink-gray-5">{{ formatDateTime(row.modified) || '—' }}</td>
               <td class="px-3 py-2.5">
+                <span
+                  v-if="listIndicator(row)"
+                  class="inline-flex whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-medium"
+                  :class="indicatorClass(listIndicator(row)?.color ?? 'gray')"
+                >{{ listIndicator(row)?.label }}</span>
                 <StatusPill
+                  v-else
                   :kind="row.docstatus === 1 ? 'submitted' : row.docstatus === 2 ? 'cancelled' : 'draft'"
                   :label="docstatusLabel(Number(row.docstatus ?? 0))"
                 />

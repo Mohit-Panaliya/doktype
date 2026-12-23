@@ -851,11 +851,12 @@ track_seen seen-by avatars in the form header, and Job log retention
 count via DOKTYPE_JOB_RETENTION_DAYS/DOKTYPE_JOB_CAP/DOKTYPE_JOB_LOG_CAP;
 queued work never pruned; scripts/retention.sh verifies). Master matrix
 now 102/8/23 of 133 (Assignment Rules shipped after the check,
-below). Remaining Tier 0-3 gaps (4 + vendored-desk row):
+below). Remaining Tier 0-3 gaps (3 + vendored-desk row):
 List-view client scripts + custom HTML, child-grid advanced modes,
 fn: depends_on, HTML print formats (deliberate: Typst only), mail-to-doc,
 private-file URL expiry tokens, queue lane separation. Auto Repeat,
-queue lanes, the private-file row and fn: depends_on shipped (below). Tier 4 was
+queue lanes, the private-file row, fn: depends_on and list-view client
+scripts shipped (below). Tier 4 was
 requested after the check but not started; the remaining gaps are the
 precondition work.
 
@@ -935,9 +936,25 @@ arrays by length, null until the event ran → existing fallback). Events
 run on load and re-trigger after every document change, mirroring
 Frappe re-evaluating depends_on. Browser-verified in the client-script
 smoke (field hidden until the gate handler returns true). Master matrix
-107/6/20 of 133. Remaining Tier 0-3 gaps: list-view client scripts +
+107/6/20 of 133 (list-view client scripts shipped below; 108/5/20).
+Remaining Tier 0-3 gaps:
 custom HTML, child-grid advanced modes, mail-to-doc, HTML print formats
 (deliberate).
+
+
+**List-view client scripts shipped (2026-12-23):** `loadClientScripts`
+takes a view (Form/List); List scripts fill a `frappe.listview_settings`
+shim, merged (`*` then doctype) into per-doctype settings.
+DocListPage runs `onload` once per DocType and `refresh` after every
+load with an `lv` shim (doctype/refresh/set_title), projects
+`add_fields` via fields=["*"] (merged with the gallery/map case), and
+renders `get_indicator(doc)` as a coloured pill in place of the
+docstatus pill (Frappe colour names mapped to Desk classes).
+Browser-verified by `scripts/ui/list-script-smoke.mjs` (indicator pill
+proves add_fields delivery; onload ran once, refresh per load; restored
+after reload) and added to run-all. Master matrix 108/5/20 of 133.
+Remaining Tier 0-3 gaps: child-grid advanced modes, mail-to-doc, HTML
+print formats (deliberate).
 
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
