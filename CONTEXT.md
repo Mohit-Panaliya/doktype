@@ -911,6 +911,22 @@ Master matrix 106/7/20 of 133; smoke and parity 296/296 green. Remaining
 Tier 0-3 gaps: mail-to-doc, child-grid advanced modes, list-view client
 scripts + custom HTML, fn: depends_on, HTML print formats (deliberate).
 
+
+**RA confirmation pass (2026-12-23):** re-ran the Rust Anything audit
+(doctor ok; obligations families unchanged: exports 11583, commands 14,
+flags 312, routes 53, env 82, error-paths 1143, all partial; analyze 314
+units) plus a scoped analyze over every Frappe unit behind the shipped
+slices (query_report, report, assignment_rule, auto_repeat,
+background_jobs, file, client_script, form_tour). All units map to a
+shipped doktype slice with a green behavioural gate (parity 296 +
+named scripts + browser smokes) - the mapping table now lives in
+docs/parity-matrix.md under the RA cross-check section, and the stale
+group rows (printing/automation/email/templates) were refreshed. Honest
+limit recorded: RA cannot certify identity or measure performance for
+these units because no RA bridge/recording exists for a hand
+reimplementation - diff/gate/bench need recorded cases. Behavioural
+identity is evidenced by the differential harness, not by RA alone.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

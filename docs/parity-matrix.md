@@ -208,15 +208,15 @@ above. Repeatable via `scripts/rust-anything-audit.sh`.
 | website (57) + www (5) | Tier 4 | portal/website engine — deliberate scope-out (static web edition) |
 | desk (40) | Tier 2 + Tier 0 vendored | native surfaces shipped; vendored Desk is protocol reference |
 | flow (25) | Tier 4 | new v16 agent harness (`FLOW_*` env, provider/session services) — not previously named in our tiers; now tracked |
-| printing (19) | Tier 3 | HTML print pipeline decision pending |
+| printing (19) | Tier 3 | decision recorded: Typst-only (HTML/Jinja formats preserved, not executed) |
 | integrations (16) | Tier 4 | ecosystem scope-out until app phase |
-| automation (15) | Tier 3 | Notification/Webhook/Auto Repeat — next Tier-3 items |
-| email (12) | Tier 3 | templates/accounts pending |
+| automation (15) | Tier 3 | Notification, Webhook, Assignment Rules and Auto Repeat shipped |
+| email (12) | Tier 3 | Email Templates + Accounts shipped; inbound mail-to-doc pending |
 | workflow (10) | Tier 0 | shipped |
 | custom (9) | Tier 1.5 + Tier 4 | overlay engine shipped; Customize Form UI pending |
 | patches (9) | Tier 4 | no patch runner (documented) |
 | studio (8) | Tier 4 | scope-out (Desk builder is our low-code surface) |
-| templates (7) | Tier 3 | email/print templates pending |
+| templates (7) | Tier 3 | email templates shipped; print templates are Typst-only |
 | contacts (6) | Tier 4 | Contact/Address doctypes not seeded |
 | geo (2) | Tier 4 | Country/Currency data doctypes not seeded |
 
@@ -244,6 +244,32 @@ Python repo), and only `export` is ever called complete by the tool.
 Treat obligations as a completeness *cross-check* (did we miss a whole
 subsystem?), not as a feature list — the tier tables above, read from
 Frappe source, remain the parity authority.
+
+### `analyze` scoped per shipped slice (2026-12-23)
+
+RA re-run over the Frappe unit behind each recently shipped slice
+(`scripts/rust-anything-audit.sh` stays the repeatable whole-repo view;
+these are scoped `include` calls). Status/readiness are RA's static
+verdict on the original, not on doktype.
+
+| Shipped slice | Frappe unit (RA status) | Behaviour evidence in doktype |
+| --- | --- | --- |
+| Custom Reports, builder dialog, charts | `desk/query_report.py` (caution, readiness 50) + `core/doctype/report` (ready, 76) | `scripts/customreport.sh` 21/21 · customizer + chart browser smokes |
+| Assignment Rules | `automation/assignment_rule` (ready, 78, priority 75) | `scripts/assignment.sh` 12/12 |
+| Auto Repeat | `automation/auto_repeat` (ready, 62) | `scripts/autorepeat.sh` 10/10 |
+| Queue lanes + log retention | `utils/background_jobs.py` (caution, 49) | `scripts/queuelanes.sh` 8/8 · `scripts/retention.sh` 13/13 |
+| Private files | `core/doctype/file` (caution, 37) | parity file checks · Files-page browser smoke |
+| Client Scripts, quick entry | `custom/doctype/client_script` (caution, 15 LOC) + Desk JS `script_manager.js`/`quick_entry.js` | client-script browser smoke 9 checks · quick-entry smokes |
+| Form Tour | `desk/doctype/form_tour` (ready, 98, priority 73) | console + tour browser smoke |
+| Whole HTTP surface | dynamic dispatch (invisible to RA's route detector) | `scripts/parity.py` 296/296 |
+
+Honest limit: RA cannot certify these as *identical* (or time them for
+performance) by itself. `diff`/`gate`/`bench` need an RA-generated
+bridge with recorded cases, and doktype is a hand reimplementation, not
+an RA port, so there is nothing for RA to replay or benchmark. RA's role
+here is scoping and obligation cross-checking; behavioural identity is
+what the differential harness above (parity sweep, named scripts,
+browser smokes) establishes, and it is green.
 
 ### `app capture` / `replay` — recorded-behavior check
 
