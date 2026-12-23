@@ -1002,6 +1002,27 @@ view-switcher and Save labels in Hindi. Master count unchanged (the
 translations row stays 🟡 until all UI strings and .po import/export
 land).
 
+
+**Portal pages v1 shipped (2026-12-23, Tier 4, RA-scoped):** RA
+analyzed Frappe's Portal Settings (caution, priority 74) and `/me`
+(ready). Seeded `Portal Settings` (Single: default home + menu table) and
+istable `Portal Menu Item` (title/route/reference_doctype/role).
+`src/portal.rs` serves server-rendered pages: `/me` (menu cards with
+per-DocType counts, role-gated items), `/portal/<route>` (readable
+documents via the list engine, search on the title field or first
+visible text field, pagination) and `/portal/<route>/<name>` (data fields
++ comment timeline); anonymous requests redirect to
+`/admin/login?next=...`. Routes live under `/portal` (bare DocType routes
+would collide with the API surface). **Engine fix found by the portal
+test:** Singles ignored child tables - `save_single_in_tx` now runs the
+same child save path and `get_single` loads them (Portal Settings menu is
+Frappe's own Single-with-child design). `scripts/portal.sh` 11/11.
+Master matrix gains a Tier-4 portal row (🟡, v1 subset) -
+110/6/18 of 134. The full UI suite was also run once in Chromium:
+13/14 passed, the main Desk smoke failing only on its 15 s DocType-save
+wait (raised to 60 s, then green; the runner now includes main).
+Next Tier 4 candidates: multi-site, OAuth2/connected apps, portal
+website themes/public pages.
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

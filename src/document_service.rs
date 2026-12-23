@@ -751,7 +751,7 @@ pub async fn save_single(
         match result {
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
-                    let saved = get_single(db, dt, user).await?;
+                    let saved = get_single(db, registry, dt, user).await?;
                     audit::record(db, registry, &user.email, "Update", &dt.name, &dt.name, "")
                         .await;
                     return Ok(saved);
@@ -837,6 +837,11 @@ async fn save_single_in_tx(
     }
 
     validate_and_coerce(tx, registry, dt, &mut data, None, options).await?;
+
+    // Child tables on a Single: same child save path as normal documents
+    // (deletes existing parent rows, re-inserts with idx order).
+    let now = now_str();
+    save_children(tx, registry, dt, &mut data, user, &now, options).await?;
 
     for field in dt.data_fields() {
         if field.is_virtual {
@@ -1804,7 +1809,7 @@ pub async fn get_with_ctx(
         return get_virtual(ctx, &dt, name, user);
     }
     if dt.issingle {
-        return get_single(db, &dt, user).await;
+        return get_single(db, registry, &dt, user).await;
     }
 
     let data = fetch_full(db, &dt, name)
@@ -1897,6 +1902,7 @@ pub async fn get_unchecked(
 
 async fn get_single(
     db: &TursoConnection,
+    registry: &DocTypeRegistry,
     dt: &DocType,
     user: &UserContext,
 ) -> EngineResult<Document> {
@@ -1924,6 +1930,12 @@ async fn get_single(
         if let Some(value) = col_string(row, "value") {
             data.insert(fieldname, coerce_from_text(field, &value));
         }
+    }
+    // Child tables on a Single (e.g. Portal Settings menu) live in their own
+    // tables keyed by parent = the Single's name.
+    let children = load_children(db, registry, dt, &dt.name, None, user).await?;
+    for (fieldname, value) in children {
+        data.insert(fieldname, value);
     }
     Ok(masked_document(dt, &data, user, None))
 }
@@ -2080,7 +2092,7 @@ pub async fn list_with_ctx(
 ) -> EngineResult<(Vec<Json>, i64)> {
     let dt = meta(registry, doctype)?;
     if dt.issingle {
-        let doc = get_single(db, &dt, user).await?;
+        let doc = get_single(db, registry, &dt, user).await?;
         return Ok((vec![doc.as_json()], 1));
     }
     if dt.is_virtual {

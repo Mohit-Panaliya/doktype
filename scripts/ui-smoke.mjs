@@ -128,7 +128,14 @@ try {
   await page.getByText('In list view', { exact: true }).click()
   await page.getByRole('button', { name: 'Add Field' }).last().click()
   await page.getByRole('button', { name: 'Save', exact: true }).first().click()
-  await page.getByText(/DocType UITask saved/).waitFor({ state: 'visible', timeout: 15000 })
+  try {
+    // DocType creation can take ~15s on a loaded debug build.
+    await page.getByText(/DocType UITask saved/).waitFor({ state: 'visible', timeout: 60000 })
+  } catch (e) {
+    console.log('TOASTS:', JSON.stringify(await page.locator('[data-sonner-toast], [role="status"]').allInnerTexts().catch(() => [])))
+    await shot('02-failed-builder.png')
+    throw e
+  }
   await shot('02-doctype-builder.png')
   console.log('doctype created via UI ok')
 

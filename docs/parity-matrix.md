@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **110 ✅ done · 5 🟡 partial · 18 ❌ missing** (133 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **110 ✅ done · 6 🟡 partial · 18 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -175,6 +175,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Fixtures sync (app-declared records, both ways) | ❌ | bundles carry doctypes+scripts, no records |
 | Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |
 | Portal/website engine (`has_web_view`, Web Page, routes) | ❌ | static web edition serves prebuilt sites by design |
+| Website portal (`/me`, DocType pages) | 🟡 | Server-rendered portal v1: `/me` lists `Portal Settings` menu items with counts, `/portal/<route>` lists readable documents (search on the primary display field + pager), `/portal/<route>/<name>` shows fields + timeline; role-gated menu items; anonymous visitors redirect to the Desk login. Bare DocType routes, website themes and public web pages remain |
 | Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot (fixed: it was skipped when the login page had already set the user) and the sidebar, list view switcher and form actions use it (browser-verified). `.po` import/export, plural/context forms and the remaining UI strings pending |
 | Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
 | Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |

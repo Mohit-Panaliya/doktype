@@ -30,6 +30,7 @@ pub mod openapi;
 pub mod password_crypto;
 pub mod pdf;
 pub mod permissions;
+pub mod portal;
 pub mod rate_limit;
 pub mod realtime;
 pub mod scheduler;

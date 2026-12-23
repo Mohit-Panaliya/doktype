@@ -95,6 +95,7 @@ impl Hooks for App {
             .add_route(crate::realtime::admin_routes())
             .add_route(crate::admin::routes())
             .add_route(crate::desk::routes())
+            .add_route(crate::portal::routes())
             .add_route(crate::frontend::routes());
         // Process supervisor routes exist in every edition; handlers gate on
         // the process_supervisor feature flag (default on in full, off in

@@ -2114,6 +2114,33 @@ pub fn seed_doctypes() -> Vec<DocType> {
     print_settings.fields[1].default = Some(json!(0));
     print_settings.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
+    // Website portal (Frappe Portal Settings + Portal Menu Item): the
+    // server-rendered /me page lists these menu entries for signed-in users.
+    let mut portal_settings = DocType::new("Portal Settings", "Website");
+    portal_settings.issingle = true;
+    portal_settings.allow_rename = false;
+    portal_settings.fields = vec![
+        field("default_portal_home", "Data", "Default Portal Home"),
+        field("portal_menu_items", "Table", "Portal Menu Items"),
+    ];
+    portal_settings.fields[1].options = "Portal Menu Item".into();
+    portal_settings.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut portal_menu_item = DocType::new("Portal Menu Item", "Website");
+    portal_menu_item.istable = true;
+    portal_menu_item.fields = vec![
+        field("title", "Data", "Title"),
+        field("route", "Data", "Route"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("role", "Link", "Role"),
+    ];
+    portal_menu_item.fields[0].in_list_view = true;
+    portal_menu_item.fields[1].in_list_view = true;
+    portal_menu_item.fields[2].options = "DocType".into();
+    portal_menu_item.fields[2].in_list_view = true;
+    portal_menu_item.fields[3].options = "Role".into();
+    portal_menu_item.permissions = vec![full_perm("System Manager")];
+
     // Frappe customization overlays (merged into every meta load).
     let mut custom_field = DocType::new("Custom Field", "Core");
     custom_field.fields = vec![
@@ -2706,6 +2733,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
         user_settings_doc,
         form_tour,
         form_tour_step,
+        portal_settings,
+        portal_menu_item,
         client_script,
         assignment_rule,
         assignment_rule_user,

@@ -101,6 +101,9 @@ Found by comparing the KB/JS inventory against the native Desk:
   on save (round robin / load balancing / based on field), close or reopen
   them from the close condition, and cancel them from the unassign
   condition; conditions run in the JS sandbox.
+- **Website portal v1** — server-rendered `/me` plus per-DocType list and
+  detail pages from Portal Settings menu entries (counts, search, pager,
+  timeline); anonymous visitors go to the Desk login.
 - **Link widget images** — Link dropdown results render the target
   doc's `image_field` thumbnail (authed blob fetch, cached object URLs).
 - **Report charts** — Script Reports can return a `chart` (object key or
