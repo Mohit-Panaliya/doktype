@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **111 ✅ done · 7 🟡 partial · 16 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **111 ✅ done · 8 🟡 partial · 15 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -174,8 +174,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Client Scripts (browser form scripts) | ❌ | server scripts only |
 | Fixtures sync (app-declared records, both ways) | ✅ | bundle `fixtures` specs (`{doctype, filters, max}`) resolve to record sets on export and import identity-matched by name with fail/skip/overwrite (`ignore_permissions`+`ignore_mandatory`, missing DocTypes skipped, DocType/Page refused); directory bundles carry `fixtures/<doctype>.json`; `scripts/fixtures.sh` 8/8 |
 | Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |
-| Portal/website engine (`has_web_view`, Web Page, routes) | ❌ | static web edition serves prebuilt sites by design |
-| Website portal (`/me`, DocType pages) | 🟡 | Server-rendered portal v1: `/me` lists `Portal Settings` menu items with counts, `/portal/<route>` lists readable documents (search on the primary display field + pager), `/portal/<route>/<name>` shows fields + timeline; role-gated menu items; anonymous visitors redirect to the Desk login. Bare DocType routes, website themes and public web pages remain |
+| Portal/website engine (`has_web_view`, Web Page, routes) | 🟡 | `has_web_view` + `route` meta; bare list/detail routes (guests only with `allow_guest_to_view`, else login + read permission); `Web Page`/`Web Page Block` seeded and rendered at `/webpages/<route>` (MiniJinja main section, date windows, blocks, page CSS); default `Website Theme` CSS injected site-wide; `scripts/website.sh` 16/16. Dynamic routes, slideshows, context scripts and SCSS theme compilation pending |
+| Website portal (`/me`, DocType pages) | 🟡 | Server-rendered portal v1: `/me` lists `Portal Settings` menu items with counts, `/portal/<route>` lists readable documents (search on the primary display field + pager), `/portal/<route>/<name>` shows fields + timeline; role-gated menu items; anonymous visitors redirect to the Desk login. Bare DocType routes (public Web Pages + themes) shipped in the website-engine row below |
 | Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot (fixed: it was skipped when the login page had already set the user) and the sidebar, list view switcher and form actions use it (browser-verified). `.po` import/export, plural/context forms and the remaining UI strings pending |
 | Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
 | Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |

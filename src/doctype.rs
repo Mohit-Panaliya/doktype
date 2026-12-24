@@ -779,6 +779,15 @@ pub struct DocType {
         deserialize_with = "flex_bool::de",
         serialize_with = "flex_bool::ser"
     )]
+    pub has_web_view: bool,
+    /// Bare website route for documents (Frappe `route` shortcut field).
+    #[serde(default)]
+    pub route: String,
+    #[serde(
+        default,
+        deserialize_with = "flex_bool::de",
+        serialize_with = "flex_bool::ser"
+    )]
     pub in_create: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Json>,
@@ -796,6 +805,19 @@ impl DocType {
 
     pub fn table(&self) -> String {
         table_name(&self.name)
+    }
+
+    /// DocTypes exposed on bare website routes (Frappe `has_web_view`).
+    pub fn web_view_route(&self) -> String {
+        if !self.route.trim().is_empty() {
+            return self.route.trim().trim_matches('/').to_string();
+        }
+        let base = self.name.to_ascii_lowercase().replace(' ', "");
+        if base.ends_with('s') {
+            base
+        } else {
+            format!("{base}s")
+        }
     }
 
     pub fn as_json(&self) -> Json {
@@ -1266,6 +1288,21 @@ impl DocTypeRegistry {
 
     pub fn list(&self) -> Vec<DocType> {
         let mut out: Vec<DocType> = self.types.read().unwrap().values().cloned().collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        out
+    }
+
+    /// DocTypes exposed on bare website routes (Frappe `has_web_view`),
+    /// in name order for deterministic route resolution.
+    pub fn web_view_doctypes(&self) -> Vec<DocType> {
+        let mut out: Vec<DocType> = self
+            .types
+            .read()
+            .unwrap()
+            .values()
+            .filter(|dt| dt.has_web_view && !dt.istable && !dt.issingle && !dt.is_virtual)
+            .cloned()
+            .collect();
         out.sort_by(|a, b| a.name.cmp(&b.name));
         out
     }
@@ -2141,6 +2178,73 @@ pub fn seed_doctypes() -> Vec<DocType> {
     portal_menu_item.fields[3].options = "Role".into();
     portal_menu_item.permissions = vec![full_perm("System Manager")];
 
+    // Published website pages and appearance (Frappe website module subset).
+    let mut web_page = DocType::new("Web Page", "Website");
+    web_page.autoname = "format:WP-{#####}".into();
+    web_page.allow_rename = false;
+    web_page.fields = vec![
+        field("title", "Data", "Title"),
+        field("route", "Data", "Route"),
+        field("published", "Check", "Published"),
+        field("content_type", "Select", "Content Type"),
+        field("main_section", "Text Editor", "Main Section"),
+        field("css", "Code", "CSS"),
+        field("javascript", "Code", "JavaScript"),
+        field("show_title", "Check", "Show Title"),
+        field("start_date", "Datetime", "Start Date"),
+        field("end_date", "Datetime", "End Date"),
+        field("page_blocks", "Table", "Page Blocks"),
+        field("meta_title", "Data", "Meta Title"),
+        field("meta_description", "Small Text", "Meta Description"),
+        field("enable_comments", "Check", "Enable Comments"),
+    ];
+    web_page.fields[0].reqd = true;
+    web_page.fields[0].in_list_view = true;
+    web_page.fields[1].unique = true;
+    web_page.fields[1].in_list_view = true;
+    web_page.fields[2].default = Some(json!(1));
+    web_page.fields[2].in_list_view = true;
+    web_page.fields[3].options = "Rich Text\nMarkdown\nHTML\nPage Builder".into();
+    web_page.fields[3].default = Some(json!("Rich Text"));
+    web_page.fields[7].default = Some(json!(1));
+    web_page.fields[10].options = "Web Page Block".into();
+    web_page.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut web_page_block = DocType::new("Web Page Block", "Website");
+    web_page_block.istable = true;
+    web_page_block.fields = vec![
+        field("web_template", "Data", "Heading Template"),
+        field("content", "Text Editor", "Content"),
+        field("css_class", "Small Text", "CSS Class"),
+        field("add_shade", "Check", "Add Shade"),
+        field("add_container", "Check", "Add Container"),
+        field("hide_block", "Check", "Hide Block"),
+    ];
+    web_page_block.permissions = vec![full_perm("System Manager")];
+
+    let mut website_theme = DocType::new("Website Theme", "Website");
+    website_theme.autoname = "field:theme".into();
+    website_theme.fields = vec![
+        field("theme", "Data", "Theme"),
+        field("custom", "Check", "Custom"),
+        field("custom_scss", "Code", "Custom SCSS"),
+        field("custom_css", "Code", "Custom CSS"),
+        field("js", "Code", "JavaScript"),
+        field("google_font", "Data", "Google Font"),
+        field("font_size", "Data", "Font Size"),
+        field("primary_color", "Data", "Primary Color"),
+        field("text_color", "Data", "Text Color"),
+        field("background_color", "Data", "Background Color"),
+        field("is_default", "Check", "Is Default"),
+    ];
+    website_theme.fields[0].reqd = true;
+    website_theme.fields[0].unique = true;
+    website_theme.fields[0].in_list_view = true;
+    website_theme.fields[1].default = Some(json!(0));
+    website_theme.fields[10].default = Some(json!(0));
+    website_theme.fields[10].in_list_view = true;
+    website_theme.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
     // Frappe customization overlays (merged into every meta load).
     let mut custom_field = DocType::new("Custom Field", "Core");
     custom_field.fields = vec![
@@ -2735,6 +2839,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         form_tour_step,
         portal_settings,
         portal_menu_item,
+        web_page,
+        web_page_block,
+        website_theme,
         client_script,
         assignment_rule,
         assignment_rule_user,

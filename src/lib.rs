@@ -45,6 +45,7 @@ pub mod turso_db;
 pub mod user_permissions;
 pub mod users_sync;
 pub mod views;
+pub mod website;
 #[cfg(feature = "full")]
 pub mod workers;
 pub mod workflow;

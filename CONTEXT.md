@@ -1054,6 +1054,20 @@ website themes/public pages, multi-site, OAuth2, Sentry, backup
 encryption, Domains, Docker/signed releases, crate split, marketplace
 and other scope-outs.
 
+**Website engine shipped (2026-12-23, Tier 4, RA-scoped):** RA analyzed
+Frappe's web_page (ready 85), website_theme (ready 88) and page_renderers
+(caution). DocType gains `has_web_view` + `route`; bare list/detail routes
+serve at the DocType's route (default lowercased-plural) through the SPA
+fallback dispatcher - guests only with `allow_guest_to_view`, otherwise
+login redirect + read permission (Frappe DocumentPage rules). `Web Page`
+(+ Web Page Block child) render at `/webpages/<route>`: MiniJinja main
+section with doc context, published/start/end-date gating, page CSS, and
+simple Page Builder blocks; the default `Website Theme` custom CSS is
+injected into every website page (read as system user - site chrome).
+Unknown one-segment paths now 404 instead of serving the SPA shell.
+`scripts/website.sh` 16/16. Master matrix 111/8/15 of 134 (website
+engine row ❌→🟡).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

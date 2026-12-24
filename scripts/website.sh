@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Website engine: bare DocType web-view routes (guest only when
+# allow_guest_to_view, else login + read permission), published Web Pages
+# at /webpages/<route>, and Website Theme CSS injection.
+#
+#   bash scripts/website.sh
+set -uo pipefail
+cd "$(dirname "$0")/.."
+PORT=${PORT:-8478}
+PY=${PYTHON:-$(command -v python3 || command -v python)}
+BIN=${DOKTYPE_BIN:-}
+if [ -z "$BIN" ]; then
+  for candidate in target/debug/doktype-cli.exe target/debug/doktype-cli; do
+    [ -x "$candidate" ] && BIN=$candidate && break
+  done
+fi
+[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL website | binary missing"; exit 1; }
+
+WORK=target/website
+rm -rf "$WORK"; mkdir -p "$WORK"
+DOKTYPE_DB="$WORK/doktype.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
+  PORT="$PORT" BINDING=127.0.0.1 LOG_LEVEL=warn \
+  "./$BIN" start > "$WORK/server.log" 2>&1 &
+pid=$!
+cleanup() {
+  kill "$pid" 2>/dev/null || true
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //PID "$pid" //T //F >/dev/null 2>&1 || true ;; esac
+}
+trap cleanup EXIT
+
+for _ in $(seq 1 120); do
+  curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break
+  sleep 0.5
+done
+
+"$PY" - "$PORT" <<'PY'
+import json, sys, urllib.error, urllib.parse, urllib.request
+
+port = sys.argv[1]
+base = f"http://127.0.0.1:{port}"
+failures = []
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+no_redirect = urllib.request.build_opener(NoRedirect)
+
+def call(method, path, token=None, body=None):
+    req = urllib.request.Request(base + path, method=method, headers={"Content-Type": "application/json"})
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    data = json.dumps(body).encode() if body is not None else None
+    try:
+        with urllib.request.urlopen(req, data) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as err:
+        raw = err.read()
+        try:
+            return err.code, json.loads(raw) if raw else {}
+        except Exception:
+            return err.code, {"raw": str(raw)[:300]}
+
+def get_page(path, token=None):
+    req = urllib.request.Request(base + path, method="GET")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        with no_redirect.open(req) as resp:
+            return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as err:
+        return err.code, dict(err.headers), err.read().decode("utf-8", "replace")
+
+def unwrap(body):
+    if isinstance(body, dict):
+        for key in ("data", "message"):
+            if key in body:
+                return body[key]
+    return body
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  <- {detail}"))
+    if not cond:
+        failures.append(name)
+
+st, body = call("POST", "/api/auth/login", body={"email": "admin@example.com", "password": "admin"})
+token = body.get("token") if st == 200 else None
+check("login admin", bool(token), f"{st} {str(body)[:160]}")
+if not token:
+    sys.exit(1)
+
+call("POST", "/api/resource/Module%20Def", token, {"module_name": "Test", "app_name": "website"})
+def make_doctype(name, extra):
+    st, body = call("POST", "/api/doctype", token, {
+        "name": name, "module": "Test",
+        "fields": [
+            {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1},
+            {"fieldname": "secret", "fieldtype": "Data", "label": "Secret"},
+        ],
+        "permissions": [
+            {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+            {"role": "All", "read": 1, "write": 1, "create": 1},
+        ],
+        **extra,
+    })
+    return st, body
+
+st, body = make_doctype("PublicItem", {"has_web_view": 1, "route": "public-items", "allow_guest_to_view": 1})
+check("PublicItem (guest-allowed) created", st in (200, 201), f"{st} {str(body)[:200]}")
+st, body = make_doctype("PrivateItem", {"has_web_view": 1, "route": "private-items"})
+check("PrivateItem (login-required) created", st in (200, 201), f"{st} {str(body)[:200]}")
+st, body = make_doctype("PlainItem", {})
+check("PlainItem (no web view) created", st in (200, 201), f"{st} {str(body)[:200]}")
+
+st, body = call("POST", "/api/resource/PublicItem", token, {"title": "Open Item", "secret": "visible-note"})
+pub = unwrap(body).get("name") if isinstance(unwrap(body), dict) else None
+st, body = call("POST", "/api/resource/PrivateItem", token, {"title": "Vault Item", "secret": "vault-note"})
+priv = unwrap(body).get("name") if isinstance(unwrap(body), dict) else None
+check("items created", bool(pub) and bool(priv), f"{pub}/{priv}")
+
+st, _, page = get_page("/public-items")
+check("guest can list allow_guest_to_view docs", st == 200 and "Open Item" in page, f"{st} {page[:200]}")
+st, _, page = get_page(f"/public-items/{urllib.parse.quote(pub)}")
+check("guest can read detail", st == 200 and "visible-note" in page, f"{st} {page[:200]}")
+
+st, headers, _ = get_page("/private-items")
+check("guest redirected to login for private list", st == 302 and headers.get("location", "").startswith("/admin/login"),
+      f"{st} {headers.get('location')}")
+st, _, page = get_page("/private-items", token)
+check("logged-in user lists private docs", st == 200 and "Vault Item" in page, f"{st} {page[:200]}")
+st, _, page = get_page(f"/private-items/{urllib.parse.quote(priv)}", token)
+check("logged-in user reads private detail", st == 200 and "vault-note" in page, f"{st} {page[:200]}")
+
+st, _, _ = get_page("/plainitems")
+check("DocType without has_web_view 404s", st == 404, st)
+
+call("POST", "/api/resource/Website%20Theme", token, {
+    "theme": "Test Theme", "custom_css": "body { background: rgb(1, 2, 3); }", "is_default": 1,
+})
+st, _, page = get_page("/plainitems", token)
+# (404 route expected; theme check runs through a web page next)
+
+st, body = call("POST", "/api/resource/Web%20Page", token, {
+    "title": "About Us", "route": "about", "published": 1,
+    "main_section": "<p>Welcome to {{ frappe.session.user }}</p>",
+    "css": ".lead { color: rgb(9, 9, 9); }",
+})
+check("Web Page created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, _, page = get_page("/webpages/about")
+check("published Web Page renders for guests", st == 200 and "Welcome to Guest" in page, f"{st} {page[:300]}")
+check("Web Page CSS applied", ".lead { color: rgb(9, 9, 9); }" in page, page[:400])
+check("default Website Theme CSS injected", "rgb(1, 2, 3)" in page, page[:400])
+
+call("PUT", "/api/resource/Web%20Page/" + urllib.parse.quote((unwrap(body) or {}).get("name", "x")), token, {"published": 0})
+st, _, _ = get_page("/webpages/about")
+check("unpublished Web Page 404s", st == 404, st)
+
+print(f"website: {len(failures)} failure(s)")
+sys.exit(1 if failures else 0)
+PY
