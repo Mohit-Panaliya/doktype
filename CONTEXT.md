@@ -1037,6 +1037,23 @@ Standard DocType JSON is never rewritten here. Browser-verified by
 and a stray position dialog sharing editorOpen). Master matrix
 110/7/17 of 134 (row 🟡).
 
+**Fixtures sync shipped (2026-12-23, Tier 4, RA-scoped):** RA analyze
+found Frappe's `frappe/utils/fixtures.py` ready-100 (84 LOC) - spec-driven
+export/import. App bundles now carry a `fixtures` section: export
+resolves `{doctype, filters, max?}` specs (ordered idx/creation, system
+fields stripped, 5000-row cap, missing DocTypes skipped, DocType/Page
+refused 400) and import writes rows identity-matched by name honouring
+fail/skip/overwrite with `ignore_permissions`+`ignore_mandatory`+links
+(Frappe sync semantics). Directory bundles round-trip them as
+`fixtures/<doctype>.json` (bare arrays accepted, doctype from filename).
+Bundle import reports gain a `fixtures` section. Verified by
+`scripts/fixtures.sh` 8/8 (two-server export/import/overwrite/skip),
+smoke and parity 296 green in the same run. Master matrix 111/7/16 of
+134. Remaining Tier 4: contacts/geo data doctypes, portal bare routes +
+website themes/public pages, multi-site, OAuth2, Sentry, backup
+encryption, Domains, Docker/signed releases, crate split, marketplace
+and other scope-outs.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

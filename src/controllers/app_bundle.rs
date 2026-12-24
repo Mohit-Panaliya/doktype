@@ -15,8 +15,9 @@ fn require_admin(user: &UserContext) -> Result<()> {
     }
 }
 
-/// `POST /api/app-bundle/export` — `{name?, version?}` → one bundle document
-/// containing every DocType and Server Script.
+/// `POST /api/app-bundle/export` — `{name?, version?, fixtures?: [{doctype,
+/// filters?, max?}]}` → one bundle document containing every DocType,
+/// Server Script and the resolved fixture record sets.
 async fn export_app(
     auth: authz::Authenticated,
     State(ctx): State<AppContext>,
@@ -29,9 +30,14 @@ async fn export_app(
         .get("version")
         .and_then(|v| v.as_str())
         .unwrap_or("0.1.0");
-    let bundle = app_bundle::export_bundle(&ctx, name, version)
+    let fixture_specs: Vec<Value> = body
+        .get("fixtures")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let bundle = app_bundle::export_bundle(&ctx, name, version, &fixture_specs)
         .await
-        .map_err(Error::Message)?;
+        .map_err(Error::BadRequest)?;
     format::json(bundle)
 }
 

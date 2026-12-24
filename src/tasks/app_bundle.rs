@@ -35,7 +35,7 @@ impl Task for AppExport {
             .ok_or_else(|| err("to is mandatory (e.g. to:dist/my-app or to:bundle.json)"))?;
         let name = arg(vars, "name").unwrap_or_else(|| "app".to_string());
         let version = arg(vars, "version").unwrap_or_else(|| "0.1.0".to_string());
-        let bundle = app_bundle::export_bundle(app_context, &name, &version)
+        let bundle = app_bundle::export_bundle(app_context, &name, &version, &[])
             .await
             .map_err(err)?;
         if to.ends_with(".json") {

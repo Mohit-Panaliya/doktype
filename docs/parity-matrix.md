@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **110 ✅ done · 7 🟡 partial · 17 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **111 ✅ done · 7 🟡 partial · 16 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -172,7 +172,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | --- | --- | --- |
 | Customize Form UI (visual meta editor) | 🟡 | `/customize` page: DocType property setters, custom-field add/edit/delete/move, standard-field label/visibility overrides — all written as Custom Field/Property Setter overlays (standard JSON untouched); browser-verified. Drag-drop field reordering and DocType-property coverage beyond the curated list pending |
 | Client Scripts (browser form scripts) | ❌ | server scripts only |
-| Fixtures sync (app-declared records, both ways) | ❌ | bundles carry doctypes+scripts, no records |
+| Fixtures sync (app-declared records, both ways) | ✅ | bundle `fixtures` specs (`{doctype, filters, max}`) resolve to record sets on export and import identity-matched by name with fail/skip/overwrite (`ignore_permissions`+`ignore_mandatory`, missing DocTypes skipped, DocType/Page refused); directory bundles carry `fixtures/<doctype>.json`; `scripts/fixtures.sh` 8/8 |
 | Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |
 | Portal/website engine (`has_web_view`, Web Page, routes) | ❌ | static web edition serves prebuilt sites by design |
 | Website portal (`/me`, DocType pages) | 🟡 | Server-rendered portal v1: `/me` lists `Portal Settings` menu items with counts, `/portal/<route>` lists readable documents (search on the primary display field + pager), `/portal/<route>/<name>` shows fields + timeline; role-gated menu items; anonymous visitors redirect to the Desk login. Bare DocType routes, website themes and public web pages remain |

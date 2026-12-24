@@ -1,13 +1,18 @@
-//! App bundles: portable packages of DocTypes + Server Scripts.
+//! App bundles: portable packages of DocTypes + Server Scripts + Fixtures.
 //!
 //! A bundle is one JSON document
 //! (`{"format": "doktype-bundle", "version": 1, "manifest": {...},
-//!   "doctypes": [...], "scripts": [...]}`)
-//! or, on disk, a directory with `manifest.json`, `doctypes/*.json` and
-//! `scripts/*.json`. DocTypes are data, so installing a bundle is DDL at
-//! import time — no recompile. Server Scripts are `Server Script` documents
-//! imported through the document service (identity-matched so re-imports
-//! update in place) and reloaded into the QuickJS sandbox afterwards.
+//!   "doctypes": [...], "scripts": [...], "fixtures": [...]}`)
+//! or, on disk, a directory with `manifest.json`, `doctypes/*.json`,
+//! `scripts/*.json` and `fixtures/*.json`. DocTypes are data, so installing
+//! a bundle is DDL at import time — no recompile. Server Scripts are
+//! `Server Script` documents imported through the document service
+//! (identity-matched so re-imports update in place) and reloaded into the
+//! QuickJS sandbox afterwards. Fixtures are declared record sets
+//! (`{"doctype": ..., "filters": ..., "max?": ...}` specs, Frappe's
+//! `hooks.fixtures` shape) and are written through the document service
+//! with `ignore_permissions` + `ignore_mandatory`, matched by document
+//! `name` — mirroring Frappe's `sync_fixtures` / `export_fixtures`.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -87,7 +92,45 @@ pub fn validate_bundle(bundle: &Json) -> Result<(), String> {
             return Err("bundle.scripts must be an array".to_string());
         }
     }
+    if let Some(fixtures) = bundle.get("fixtures") {
+        if !fixtures.is_array() {
+            return Err("bundle.fixtures must be an array".to_string());
+        }
+    }
     Ok(())
+}
+
+/// Frappe refuses to export these as fixtures (they sync via developer
+/// mode instead); `sync_fixtures` skips files for missing DocTypes.
+fn fixture_allowed(doctype: &str) -> Result<(), String> {
+    if doctype.eq_ignore_ascii_case("DocType") || doctype.eq_ignore_ascii_case("Page") {
+        return Err(format!(
+            "fixture doctype '{doctype}' is disallowed (Frappe DISALLOWED_FIXTURE_DOCTYPES)"
+        ));
+    }
+    Ok(())
+}
+
+const MAX_FIXTURE_ROWS: i64 = 5000;
+
+/// Parse one fixture spec (`{"doctype"|"dt": ..., "filters"?: ..., "max"?: n}`).
+fn parse_fixture_spec(raw: &Json) -> Result<(String, Json, i64), String> {
+    let doctype = raw
+        .get("doctype")
+        .or_else(|| raw.get("dt"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("fixture spec needs a doctype")?
+        .to_string();
+    fixture_allowed(&doctype)?;
+    let filters = raw.get("filters").cloned().unwrap_or(Json::Null);
+    let max = raw
+        .get("max")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(MAX_FIXTURE_ROWS)
+        .clamp(1, MAX_FIXTURE_ROWS);
+    Ok((doctype, filters, max))
 }
 
 fn strip_system_fields(doc: &mut Map<String, Json>) {
@@ -133,7 +176,15 @@ async fn list_all_scripts(ctx: &AppContext, user: &UserContext) -> Result<Vec<Js
 }
 
 /// Export every DocType plus all Server Scripts into one bundle document.
-pub async fn export_bundle(ctx: &AppContext, name: &str, version: &str) -> Result<Json, String> {
+/// `fixture_specs` additionally resolves declared fixture record sets
+/// (Frappe `export_fixtures`): each spec's matching documents are exported
+/// with system fields stripped, grouped under `fixtures`.
+pub async fn export_bundle(
+    ctx: &AppContext,
+    name: &str,
+    version: &str,
+    fixture_specs: &[Json],
+) -> Result<Json, String> {
     let registry = crate::initializers::doctype::ensure_registry(ctx)
         .await
         .map_err(|err| err.to_string())?;
@@ -145,18 +196,85 @@ pub async fn export_bundle(ctx: &AppContext, name: &str, version: &str) -> Resul
         );
     }
     let scripts = list_all_scripts(ctx, &user).await?;
+    let fixtures = export_fixtures(ctx, &user, fixture_specs).await?;
+    let fixture_count: usize = fixtures
+        .iter()
+        .map(|f| {
+            f.get("records")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0)
+        })
+        .sum();
     Ok(json!({
         "format": BUNDLE_FORMAT,
         "version": BUNDLE_VERSION,
         "manifest": {
             "name": if name.trim().is_empty() { "app" } else { name.trim() },
             "version": if version.trim().is_empty() { "0.1.0" } else { version.trim() },
-            "description": "Exported from a doktype instance (DocTypes + Server Scripts).",
-            "contains": {"doctypes": doctypes.len(), "scripts": scripts.len()}
+            "description": "Exported from a doktype instance (DocTypes + Server Scripts + Fixtures).",
+            "contains": {
+                "doctypes": doctypes.len(),
+                "scripts": scripts.len(),
+                "fixture_doctypes": fixtures.len(),
+                "fixture_records": fixture_count,
+            }
         },
         "doctypes": doctypes,
-        "scripts": scripts
+        "scripts": scripts,
+        "fixtures": fixtures
     }))
+}
+
+/// Resolve fixture specs into exported document sets (Frappe `export_json`
+/// shape: `{"doctype": ..., "records": [...]}`). Missing DocTypes are
+/// skipped with the Frappe "Skipping fixture syncing" behaviour; disallowed
+/// DocTypes are a hard error, as in Frappe.
+pub async fn export_fixtures(
+    ctx: &AppContext,
+    user: &UserContext,
+    specs: &[Json],
+) -> Result<Vec<Json>, String> {
+    let db = shared::turso_db(ctx).map_err(|err| err.to_string())?;
+    let registry = crate::initializers::doctype::ensure_registry(ctx)
+        .await
+        .map_err(|err| err.to_string())?;
+    let mut out: Vec<Json> = Vec::new();
+    for spec in specs {
+        let (doctype, filters, max) = parse_fixture_spec(spec)?;
+        if !registry.contains(&doctype) {
+            tracing::warn!(doctype, "Skipping fixture syncing: DocType does not exist");
+            continue;
+        }
+        let mut records: Vec<Json> = Vec::new();
+        let mut start: i64 = 0;
+        loop {
+            let options = ListOptions {
+                limit_start: start,
+                limit: 500.min(max - records.len() as i64).max(0),
+                order_by: "idx asc, creation asc".to_string(),
+                fields: vec!["*".to_string()],
+                filters: filters.clone(),
+            };
+            let (docs, total) =
+                document_service::list(db.connection(), &registry, &doctype, user, &options)
+                    .await
+                    .map_err(|err| err.to_string())?;
+            let count = docs.len() as i64;
+            for mut doc in docs {
+                if let Json::Object(ref mut map) = doc {
+                    strip_system_fields(map);
+                }
+                records.push(doc);
+            }
+            start += count;
+            if count == 0 || start >= total || records.len() as i64 >= max {
+                break;
+            }
+        }
+        out.push(json!({ "doctype": doctype, "records": records }));
+    }
+    Ok(out)
 }
 
 fn script_identity(doc: &Map<String, Json>) -> (String, String, String, String) {
@@ -384,6 +502,143 @@ pub async fn import_bundle(
         }
     }
 
+    // Fixtures: declared record sets, matched by document name. Written with
+    // ignore_permissions + ignore_mandatory (Frappe sync_fixtures behaviour),
+    // so seed data lands even when required fields are absent.
+    let mut fixtures_report = json!({
+        "doctypes": 0, "imported": [], "overwritten": [], "skipped": []
+    });
+    let raw_fixtures = bundle
+        .get("fixtures")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&empty);
+    if !raw_fixtures.is_empty() {
+        let registry = crate::initializers::doctype::ensure_registry(ctx)
+            .await
+            .map_err(|err| err.to_string())?;
+        let options = document_service::SaveOptions {
+            ignore_permissions: true,
+            ignore_mandatory: true,
+            ignore_links: true,
+        };
+        let mut f_imported: Vec<String> = Vec::new();
+        let mut f_overwritten: Vec<String> = Vec::new();
+        let mut f_skipped: Vec<String> = Vec::new();
+        let mut f_doctypes = 0usize;
+        for entry in raw_fixtures {
+            let Some(doctype) = entry.get("doctype").and_then(|v| v.as_str()) else {
+                failed.push(json!({"item": "<fixture>", "kind": "fixture", "error": "fixture entry needs a doctype"}));
+                continue;
+            };
+            if let Err(err) = fixture_allowed(doctype) {
+                failed.push(json!({"item": doctype, "kind": "fixture", "error": err}));
+                continue;
+            }
+            if !registry.contains(doctype) {
+                tracing::warn!(doctype, "Skipping fixture syncing: DocType does not exist");
+                continue;
+            }
+            let Some(records) = entry.get("records").and_then(|v| v.as_array()) else {
+                failed.push(json!({"item": doctype, "kind": "fixture", "error": "fixture entry needs a records array"}));
+                continue;
+            };
+            f_doctypes += 1;
+            for raw in records {
+                let Some(mut map) = raw.as_object().cloned() else {
+                    failed.push(json!({"item": doctype, "kind": "fixture", "error": "fixture record is not an object"}));
+                    continue;
+                };
+                strip_system_fields(&mut map);
+                let label = map
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("<unnamed>")
+                    .to_string();
+                let exists = match map.get("name").and_then(|v| v.as_str()) {
+                    Some(existing_name) => document_service::get(
+                        db.connection(),
+                        &registry,
+                        doctype,
+                        existing_name,
+                        &user,
+                    )
+                    .await
+                    .is_ok(),
+                    None => false,
+                };
+                match plan_conflict(exists, conflict) {
+                    "skip" => {
+                        f_skipped.push(format!("{doctype}/{label}"));
+                        continue;
+                    }
+                    "fail" => {
+                        failed.push(json!({
+                            "item": format!("{doctype}/{label}"),
+                            "kind": "fixture",
+                            "error": "already exists"
+                        }));
+                        continue;
+                    }
+                    action => {
+                        let document = Document::from_value(Json::Object(map.clone()));
+                        let result = if action == "update" {
+                            let existing_name = map
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            document_service::update_with_options(
+                                ctx,
+                                db.connection(),
+                                &registry,
+                                doctype,
+                                &existing_name,
+                                document,
+                                &user,
+                                options,
+                            )
+                            .await
+                        } else {
+                            document_service::create_with_options(
+                                ctx,
+                                db.connection(),
+                                &registry,
+                                doctype,
+                                document,
+                                &user,
+                                options,
+                            )
+                            .await
+                        };
+                        match result {
+                            Ok(saved) => {
+                                let saved_name = saved.name().unwrap_or(&label).to_string();
+                                if action == "update" {
+                                    f_overwritten.push(format!("{doctype}/{saved_name}"));
+                                } else {
+                                    f_imported.push(format!("{doctype}/{saved_name}"));
+                                }
+                            }
+                            Err(err) => {
+                                failed.push(json!({
+                                    "item": format!("{doctype}/{label}"),
+                                    "kind": "fixture",
+                                    "error": err.to_string()
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fixtures_report = json!({
+            "doctypes": f_doctypes,
+            "imported": f_imported,
+            "overwritten": f_overwritten,
+            "skipped": f_skipped
+        });
+    }
+
     Ok(json!({
         "doctypes": {
             "imported": imported,
@@ -395,6 +650,7 @@ pub async fn import_bundle(
             "overwritten": scripts_overwritten,
             "skipped": scripts_skipped
         },
+        "fixtures": fixtures_report,
         "failed": failed,
         "warnings": warnings
     }))
@@ -412,10 +668,13 @@ pub fn write_bundle_dir(dir: &Path, bundle: &Json) -> Result<(), String> {
     validate_bundle(bundle)?;
     let doctypes_dir = dir.join("doctypes");
     let scripts_dir = dir.join("scripts");
+    let fixtures_dir = dir.join("fixtures");
     std::fs::create_dir_all(&doctypes_dir)
         .map_err(|err| format!("create {}: {err}", doctypes_dir.display()))?;
     std::fs::create_dir_all(&scripts_dir)
         .map_err(|err| format!("create {}: {err}", scripts_dir.display()))?;
+    std::fs::create_dir_all(&fixtures_dir)
+        .map_err(|err| format!("create {}: {err}", fixtures_dir.display()))?;
 
     let manifest = json!({
         "format": BUNDLE_FORMAT,
@@ -458,6 +717,23 @@ pub fn write_bundle_dir(dir: &Path, bundle: &Json) -> Result<(), String> {
         };
         write_json(&scripts_dir.join(file), script)?;
     }
+    // Fixtures: one file per DocType holding its record array (Frappe's
+    // [app]/fixtures/<doctype>.json layout).
+    for fixture in bundle
+        .get("fixtures")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&empty)
+    {
+        let doctype = fixture
+            .get("doctype")
+            .and_then(|v| v.as_str())
+            .unwrap_or("fixture");
+        let records = fixture.get("records").cloned().unwrap_or(json!([]));
+        write_json(
+            &fixtures_dir.join(format!("{}.json", sanitize_file_name(doctype))),
+            &json!({ "doctype": doctype, "records": records }),
+        )?;
+    }
     Ok(())
 }
 
@@ -488,12 +764,35 @@ pub fn read_bundle_dir(dir: &Path) -> Result<Json, String> {
 
     let doctypes = read_json_dir(&dir.join("doctypes"))?;
     let scripts = read_json_dir(&dir.join("scripts"))?;
+    // Fixtures: each fixtures/*.json is {"doctype": ..., "records": [...]}
+    // (bare arrays are also accepted, doctype from the filename stem).
+    let mut fixtures: Vec<Json> = Vec::new();
+    for path in walk_json_files(&dir.join("fixtures")) {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|err| format!("read {}: {err}", path.display()))?;
+        let value: Json = serde_json::from_str(&text)
+            .map_err(|err| format!("parse {}: {err}", path.display()))?;
+        match &value {
+            Json::Object(_) => fixtures.push(value),
+            Json::Array(records) => {
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("fixture")
+                    .to_string();
+                fixtures.push(json!({ "doctype": stem, "records": records }));
+            }
+            _ => {}
+        }
+    }
+
     let bundle = json!({
         "format": format,
         "version": version,
         "manifest": manifest,
         "doctypes": doctypes,
-        "scripts": scripts
+        "scripts": scripts,
+        "fixtures": fixtures
     });
     validate_bundle(&bundle)?;
     Ok(bundle)
