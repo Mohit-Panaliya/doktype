@@ -108,6 +108,7 @@ const isFilesActive = computed(() => route.path.startsWith('/files'))
 const isUsersActive = computed(() => route.path.startsWith('/doctypes/User'))
 const isInboxActive = computed(() => route.path.startsWith('/inbox'))
 const isConsoleActive = computed(() => route.path.startsWith('/console'))
+const isCustomizeActive = computed(() => route.path.startsWith('/customize'))
 const canConsoleNav = computed(
   () =>
     !!auth.user &&
@@ -240,6 +241,7 @@ onMounted(async () => {
             <SidebarItem :label="__('DocTypes')" icon="lucide-layout-grid" :route="{ name: 'doctype-list' }" :active="isDoctypesActive" />
             <SidebarItem :label="__('Users')" icon="lucide-users" :route="{ path: '/doctypes/User/list' }" :active="isUsersActive" />
             <SidebarItem :label="__('Reports')" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
+            <SidebarItem :label="__('Customize')" icon="lucide-sliders-horizontal" :route="{ name: 'customize' }" :active="isCustomizeActive" />
             <SidebarItem :label="__('Files')" icon="lucide-folder" :route="{ name: 'files' }" :active="isFilesActive" />
             <SidebarItem :label="__('Inbox')" icon="lucide-inbox" :route="{ name: 'inbox' }" :active="isInboxActive" />
             <SidebarItem

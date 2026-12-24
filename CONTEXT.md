@@ -1023,6 +1023,20 @@ Master matrix gains a Tier-4 portal row (🟡, v1 subset) -
 wait (raised to 60 s, then green; the runner now includes main).
 Next Tier 4 candidates: multi-site, OAuth2/connected apps, portal
 website themes/public pages.
+
+**Customize Form UI shipped (2026-12-23, Tier 4, RA-scoped):** RA
+analyze: property_setter ready 94 (prio 78), custom_field caution 48
+(the risky engine was already shipped in Tier 1.5, so this is a thin UI
+over it). New `/customize` page (sidebar) edits an existing DocType
+purely through Custom Field / Property Setter documents: curated
+DocType properties, custom-field add/edit/delete/move via the shared
+DocFieldEditor, standard-field label/reqd/read-only/hidden/in-list
+overrides, and an active-overrides list with per-setter removal.
+Standard DocType JSON is never rewritten here. Browser-verified by
+`scripts/ui/customize-smoke.mjs` (also fixed: label/input association
+and a stray position dialog sharing editorOpen). Master matrix
+110/7/17 of 134 (row 🟡).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

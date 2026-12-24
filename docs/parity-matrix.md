@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **110 ✅ done · 6 🟡 partial · 18 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **110 ✅ done · 7 🟡 partial · 17 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -170,7 +170,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 
 | Feature | Status | Evidence / gap |
 | --- | --- | --- |
-| Customize Form UI (visual meta editor) | ❌ | overlay engine shipped (Tier 1.5); builder UI pending |
+| Customize Form UI (visual meta editor) | 🟡 | `/customize` page: DocType property setters, custom-field add/edit/delete/move, standard-field label/visibility overrides — all written as Custom Field/Property Setter overlays (standard JSON untouched); browser-verified. Drag-drop field reordering and DocType-property coverage beyond the curated list pending |
 | Client Scripts (browser form scripts) | ❌ | server scripts only |
 | Fixtures sync (app-declared records, both ways) | ❌ | bundles carry doctypes+scripts, no records |
 | Patches (`patches.txt` runner + Patch Log) | ❌ | bundle lifecycle scripts are the closest equivalent |

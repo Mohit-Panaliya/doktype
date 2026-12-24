@@ -47,6 +47,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('./pages/ConsolePage.vue'),
       },
       {
+        path: 'customize',
+        name: 'customize',
+        component: () => import('./pages/CustomizePage.vue'),
+      },
+      {
         path: 'inbox',
         name: 'inbox',
         component: () => import('./pages/InboxPage.vue'),
@@ -100,6 +105,7 @@ export const paths = {
   docForm: (doctype: string, name: string) =>
     `/doctypes/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`,
   reports: '/reports',
+  customize: '/customize',
   files: '/files',
   inbox: '/inbox',
   console: '/console',

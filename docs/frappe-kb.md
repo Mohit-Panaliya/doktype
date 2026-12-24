@@ -101,6 +101,9 @@ Found by comparing the KB/JS inventory against the native Desk:
   on save (round robin / load balancing / based on field), close or reopen
   them from the close condition, and cancel them from the unassign
   condition; conditions run in the JS sandbox.
+- **Customize Form UI** — `/customize` overlays a DocType with custom fields
+  and property setters (DocType props + field overrides) without touching
+  standard definitions.
 - **Website portal v1** — server-rendered `/me` plus per-DocType list and
   detail pages from Portal Settings menu entries (counts, search, pager,
   timeline); anonymous visitors go to the Desk login.
