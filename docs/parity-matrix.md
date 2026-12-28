@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **114 ✅ done · 9 🟡 partial · 11 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **115 ✅ done · 10 🟡 partial · 9 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -188,8 +188,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Frappe MCP module (`frappe/mcp`) parity depth | 🟡 | doktype MCP ships generic tools; tool-surface parity not audited |
 | Integrations (Google, Razorpay, WhatsApp, …) | ❌ | scope-out until ecosystem phase |
 | Contacts/geo data doctypes (Contact, Address, Country, Currency) | ✅ | `Contact` (+ Contact Email/Phone child tables), `Address` (Country required), `Dynamic Link`, `Salutation`/`Gender`, `Country` and `Currency` seeded with an India/USA + INR/USD starter set; `scripts/contacts.sh` 8/8 |
-| OAuth2 provider (`frappe/oauth.py`) | ❌ | JWT + API keys only |
-| Sentry wiring (`FRAPPE_SENTRY_DSN` etc.) | ❌ | logs/metrics exist; no Sentry reporter |
+| OAuth2 provider (`frappe/oauth.py`) | 🟡 | `OAuth Client` seeded; `/oauth2/authorize` (code flow, registered-redirect validation), `/oauth2/token` (authorization_code single-use + client_credentials + refresh rotation), `/oauth2/revoke`, `/oauth2/userinfo`; access tokens are site session JWTs (work everywhere), refresh tokens hashed at rest; `scripts/oauth.sh` 13/13. Implicit flow, PKCE, full OIDC claims and role gating pending |
+| Sentry wiring (`FRAPPE_SENTRY_DSN` etc.) | ✅ | with `DOKTYPE_SENTRY_DSN`/`FRAPPE_SENTRY_DSN`, engine DB errors (the 500 paths) POST Sentry store envelopes fire-and-forget (no SDK, rustls); unit-tested against a local sink |
 | Backup encryption (`FRAPPE_BACKUP_ENCRYPTION_KEY`) | ✅ | with `DOKTYPE_BACKUP_ENCRYPTION_KEY` (or the Frappe env name) `db:backup` seals the snapshot (AES-256-GCM, header-marked) and `db:restore` decrypts it; wrong/missing key fails loudly; `scripts/backupenc.sh` |
 | `restrict_to_domain` / Domains | ✅ | `Domain` seeded; `Module Def.restrict_to_domain` is a Link to it; with `DOKTYPE_DOMAIN` set, foreign-domain modules' DocTypes are hidden from `/api/doctype` and refused on save (unset = unrestricted, Frappe's single-site default); `scripts/backupenc.sh` |
 ## Cross-check: Rust Anything inventory vs this matrix

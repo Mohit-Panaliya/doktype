@@ -40,6 +40,7 @@ pub(crate) fn engine_error(error: EngineError) -> Error {
         ),
         EngineError::Db(err) => {
             tracing::error!("doctype engine database error: {err}");
+            crate::sentry::capture_db_error(&err.to_string());
             Error::InternalServerError
         }
     }

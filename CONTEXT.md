@@ -1094,6 +1094,22 @@ The scaffold `cargo test` suite (~9 min, serial) now runs as its own CI
 job. `scripts/backupenc.sh` 10/10 (seeds, gate, enc round-trip,
 wrong-key refusal). Master matrix 114/9/11 of 134.
 
+**OAuth2 provider + Sentry wiring shipped (2026-12-24, Tier 4):**
+`OAuth Client` seeded (app, client_id/secret, user, redirect URIs,
+scopes, grant type, skip_authorization). `/oauth2/authorize` issues
+single-use 10-minute codes after exact redirect validation (loopback
+dev exception); `/oauth2/token` supports authorization_code,
+client_credentials (against the client's user) and refresh_token
+rotation, all behind Basic/form client auth with OAuth error codes;
+access tokens are the site's session JWTs so they work with every API,
+refresh tokens are stored hashed (30-day TTL) and revoked on rotation.
+`/oauth2/revoke` + `/oauth2/userinfo` included. `scripts/oauth.sh`
+13/13. Sentry: `DOKTYPE_SENTRY_DSN`/`FRAPPE_SENTRY_DSN` enables
+fire-and-forget envelope reporting of engine DB errors (the 500 paths)
+over rustls, unit-tested against a local sink (also fixed a hang: the
+test blocked the runtime thread joining the sink before the send ran).
+Master matrix 115/10/9 of 134.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

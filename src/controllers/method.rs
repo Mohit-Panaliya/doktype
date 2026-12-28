@@ -39,6 +39,7 @@ fn engine_error(error: EngineError) -> Error {
         ),
         EngineError::Db(err) => {
             tracing::error!("method database error: {err}");
+            crate::sentry::capture_db_error(&err.to_string());
             Error::InternalServerError
         }
     }

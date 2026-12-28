@@ -2508,6 +2508,32 @@ pub fn seed_doctypes() -> Vec<DocType> {
     property_setter.fields[4].reqd = true;
     property_setter.permissions = vec![full_perm("System Manager")];
 
+    // OAuth2 clients (Frappe integrations OAuth Client subset): registered
+    // apps that may obtain tokens against this site.
+    let mut oauth_client = DocType::new("OAuth Client", "Integrations");
+    oauth_client.autoname = "format:OC-{#####}".into();
+    oauth_client.allow_rename = false;
+    oauth_client.fields = vec![
+        field("app_name", "Data", "App Name"),
+        field("client_id", "Data", "Client ID"),
+        field("client_secret", "Password", "Client Secret"),
+        field("user", "Link", "User"),
+        field("redirect_uris", "Text", "Redirect URIs"),
+        field("default_redirect_uri", "Data", "Default Redirect URI"),
+        field("scopes", "Text", "Scopes"),
+        field("grant_type", "Select", "Grant Type"),
+        field("skip_authorization", "Check", "Skip Authorization"),
+    ];
+    oauth_client.fields[0].reqd = true;
+    oauth_client.fields[0].in_list_view = true;
+    oauth_client.fields[1].unique = true;
+    oauth_client.fields[1].in_list_view = true;
+    oauth_client.fields[3].options = "User".into();
+    oauth_client.fields[6].default = Some(json!("all"));
+    oauth_client.fields[7].options = "Authorization Code\nImplicit".into();
+    oauth_client.fields[7].default = Some(json!("Authorization Code"));
+    oauth_client.permissions = vec![full_perm("System Manager")];
+
     let mut domain = DocType::new("Domain", "Core");
     domain.autoname = "field:domain".into();
     domain.fields = vec![field("domain", "Data", "Domain")];
@@ -3051,6 +3077,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         print_settings,
         custom_field,
         property_setter,
+        oauth_client,
         domain,
         module_def,
         doctype_action,

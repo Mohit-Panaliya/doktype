@@ -7,6 +7,7 @@ pub mod files;
 pub mod health;
 pub mod mcp;
 pub mod method;
+pub mod oauth;
 pub mod openapi;
 pub mod resource;
 pub mod webform;

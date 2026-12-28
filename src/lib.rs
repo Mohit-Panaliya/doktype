@@ -37,6 +37,7 @@ pub mod scheduler;
 pub mod schema_migrations;
 pub mod scripts;
 pub mod search;
+pub mod sentry;
 pub mod sessions;
 pub mod shared;
 pub mod shares;
