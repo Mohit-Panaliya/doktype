@@ -12,11 +12,67 @@ fn is_meta_admin(user: &crate::permissions::UserContext) -> bool {
     user.is_admin() || user.has_role("System Manager")
 }
 
+/// Frappe Domain gating: a Module Def whose `restrict_to_domain` is set
+/// hides its DocTypes unless the site runs that domain
+/// (`DOKTYPE_DOMAIN`; unset = no restriction, Frappe's single-site default).
+async fn domain_restricted_modules(ctx: &AppContext) -> std::collections::HashSet<String> {
+    let domain = std::env::var("DOKTYPE_DOMAIN")
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default();
+    if domain.is_empty() {
+        return std::collections::HashSet::new();
+    }
+    let Ok(db) = shared::turso_db(ctx) else {
+        return std::collections::HashSet::new();
+    };
+    let registry = match shared::registry(ctx) {
+        Ok(r) => r,
+        Err(_) => return std::collections::HashSet::new(),
+    };
+    if !registry.contains("Module Def") {
+        return std::collections::HashSet::new();
+    }
+    let user = crate::permissions::UserContext::new(
+        "Administrator",
+        vec!["Administrator".to_string(), "System Manager".to_string()],
+    );
+    let options = crate::document_service::ListOptions {
+        limit: 500,
+        fields: vec!["module_name".to_string(), "restrict_to_domain".to_string()],
+        ..Default::default()
+    };
+    let Ok((rows, _)) =
+        crate::document_service::list(db.connection(), &registry, "Module Def", &user, &options)
+            .await
+    else {
+        return std::collections::HashSet::new();
+    };
+    rows.into_iter()
+        .filter_map(|row| {
+            let restrict = row
+                .get("restrict_to_domain")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            let module = row
+                .get("module_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            (!restrict.is_empty() && restrict != domain && !module.is_empty())
+                .then(|| module.to_string())
+        })
+        .collect()
+}
+
 async fn list(auth: authz::Authenticated, State(ctx): State<AppContext>) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
     let registry = shared::registry(&ctx)?;
+    let hidden = domain_restricted_modules(&ctx).await;
     let mut out = Vec::new();
     for dt in registry.list() {
+        if hidden.contains(&dt.module) {
+            continue;
+        }
         if is_meta_admin(&user) || permissions::can_read(&dt, &user) {
             out.push(dt.as_json());
         }
@@ -59,6 +115,12 @@ async fn save(
     let registry = shared::registry(&ctx)?;
     if let Err(message) = dt.validate_refs(&registry) {
         return bad_request(message);
+    }
+    if domain_restricted_modules(&ctx).await.contains(&dt.module) {
+        return bad_request(format!(
+            "Module {} is restricted to a domain other than this site's",
+            dt.module
+        ));
     }
     if registry.contains("Module Def")
         && !crate::initializers::doctype::module_def_exists(db.connection(), &dt.module).await

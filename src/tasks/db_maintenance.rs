@@ -62,9 +62,22 @@ impl Task for DbBackup {
         db.cacheflush()
             .await
             .map_err(|err| Error::string(&format!("cacheflush failed: {err}")))?;
-        std::fs::copy(src_path, &dest)?;
+        let encrypted = crate::password_crypto::backup_encryption_enabled();
+        if encrypted {
+            let plain = std::fs::read(src_path)?;
+            let sealed = crate::password_crypto::encrypt_backup(&plain)
+                .ok_or_else(|| Error::string("backup encryption key vanished"))?;
+            std::fs::write(&dest, &sealed)?;
+            println!("backup: {} (encrypted)", dest.display());
+        } else {
+            std::fs::copy(src_path, &dest)?;
+            println!(
+                "backup: {} ({})",
+                dest.display(),
+                human(std::fs::metadata(&dest)?.len())
+            );
+        }
         let mut total = std::fs::metadata(&dest)?.len();
-        println!("backup: {} ({})", dest.display(), human(total));
 
         let src_str = src_path.to_string_lossy();
         let dest_str = dest.to_string_lossy();
@@ -343,7 +356,15 @@ impl Task for DbRestore {
             }
         }
 
-        std::fs::copy(&from_path, &to_path)?;
+        let snapshot = std::fs::read(&from_path)?;
+        if crate::password_crypto::is_encrypted_backup(&snapshot) {
+            let plain = crate::password_crypto::decrypt_backup(&snapshot)
+                .map_err(|err| Error::string(&format!("restore: {err}")))?;
+            std::fs::write(&to_path, &plain)?;
+            println!("restore: decrypted encrypted backup");
+        } else {
+            std::fs::write(&to_path, &snapshot)?;
+        }
         let mut total = std::fs::metadata(&to_path)?.len();
         println!("restore: {} ({})", to_path.display(), human(total));
         let from_str = from_path.to_string_lossy();

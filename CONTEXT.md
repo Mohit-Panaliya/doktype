@@ -1080,6 +1080,20 @@ user-editable data. `scripts/contacts.sh` 8/8 (seeds, required-country
 validation, child round-trip, dynamic-link validation). Master matrix
 112/8/14 of 134.
 
+**Backup encryption + Domains shipped (2026-12-24, Tier 4):** with
+`DOKTYPE_BACKUP_ENCRYPTION_KEY` (or `FRAPPE_BACKUP_ENCRYPTION_KEY`),
+`db:backup` seals the snapshot file (AES-256-GCM under a SHA-256-derived
+key, `doktype-backup-enc:v1:` header - deliberately not GPG-compatible,
+single binary) and `db:restore` decrypts on the way in; wrong/missing
+key fails loudly, plaintext snapshots restore unchanged. `Domain` is
+seeded (Education/Healthcare/Manufacturing) and
+`Module Def.restrict_to_domain` is now a Link to it: with
+`DOKTYPE_DOMAIN` set, foreign-domain modules' DocTypes are hidden from
+`/api/doctype` (list + get) and refused on save; unset = unrestricted.
+The scaffold `cargo test` suite (~9 min, serial) now runs as its own CI
+job. `scripts/backupenc.sh` 10/10 (seeds, gate, enc round-trip,
+wrong-key refusal). Master matrix 114/9/11 of 134.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

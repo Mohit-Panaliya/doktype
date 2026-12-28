@@ -69,6 +69,17 @@ jobs:
       - name: Desk UI e2e
         run: bash scripts/ui/run-all.sh
 
+  scaffold:
+    name: scaffold suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Slow (~9 min): serial integration tests over the shared test DB.
+      # Kept as its own job so iteration jobs stay fast.
+      - run: cargo test --test mod -- --test-threads=1
+
   variants:
     runs-on: ubuntu-latest
     steps:

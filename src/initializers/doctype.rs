@@ -474,6 +474,24 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ensure_module_def(conn, &m).await;
         }
     }
+    // Seed the default domains (Frappe ships one per site flavour).
+    if merged.iter().any(|d| d.name == "Domain") {
+        let now_dom = crate::naming::now_str();
+        for name in ["Education", "Healthcare", "Manufacturing"] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabDomain\" (\"name\", \"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\", \"domain\") VALUES (?, ?, ?, 'Administrator', 'Administrator', 0, 0, ?)",
+                    [
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(now_dom.clone())),
+                        SqlValue::String(Some(now_dom.clone())),
+                        SqlValue::String(Some(name.to_string())),
+                    ],
+                ))
+                .await;
+        }
+    }
     // Seed the default English language (User.language defaults to "en",
     // and Language is a Link target).
     if merged.iter().any(|d| d.name == "Language") {

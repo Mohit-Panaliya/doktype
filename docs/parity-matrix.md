@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **112 ✅ done · 8 🟡 partial · 14 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **114 ✅ done · 9 🟡 partial · 11 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -179,7 +179,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot (fixed: it was skipped when the login page had already set the user) and the sidebar, list view switcher and form actions use it (browser-verified). `.po` import/export, plural/context forms and the remaining UI strings pending |
 | Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
 | Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |
-| Release engineering (Docker image, signed binaries, checksums) | ❌ | docs site deploys via GitHub Actions; no release artifacts |
+| Release engineering (Docker image, checksums, scaffold CI) | 🟡 | musl-static + glibc release tarballs with sha256 sidecars ship from the release workflow (unsigned — signing needs maintainer certificates); scaffold `cargo test` suite runs as its own CI job; Docker image pending |
 | Crate split (`doktype-core/engine/api`) | ❌ | monolith by current design |
 | FDroid-style app ecosystem (marketplace, app installs) | ❌ | bundles are the v1 vehicle |
 | Flow agent harness (`frappe/flow`, incl. `FLOW_*` env, session/provider services) | ❌ | new in v16; scope-out for now (doktype MCP is our agent surface) |
@@ -190,8 +190,8 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Contacts/geo data doctypes (Contact, Address, Country, Currency) | ✅ | `Contact` (+ Contact Email/Phone child tables), `Address` (Country required), `Dynamic Link`, `Salutation`/`Gender`, `Country` and `Currency` seeded with an India/USA + INR/USD starter set; `scripts/contacts.sh` 8/8 |
 | OAuth2 provider (`frappe/oauth.py`) | ❌ | JWT + API keys only |
 | Sentry wiring (`FRAPPE_SENTRY_DSN` etc.) | ❌ | logs/metrics exist; no Sentry reporter |
-| Backup encryption (`FRAPPE_BACKUP_ENCRYPTION_KEY`) | ❌ | `db:backup` writes plaintext Turso files |
-| `restrict_to_domain` / Domains | ❌ | no Domain doctype |
+| Backup encryption (`FRAPPE_BACKUP_ENCRYPTION_KEY`) | ✅ | with `DOKTYPE_BACKUP_ENCRYPTION_KEY` (or the Frappe env name) `db:backup` seals the snapshot (AES-256-GCM, header-marked) and `db:restore` decrypts it; wrong/missing key fails loudly; `scripts/backupenc.sh` |
+| `restrict_to_domain` / Domains | ✅ | `Domain` seeded; `Module Def.restrict_to_domain` is a Link to it; with `DOKTYPE_DOMAIN` set, foreign-domain modules' DocTypes are hidden from `/api/doctype` and refused on save (unset = unrestricted, Frappe's single-site default); `scripts/backupenc.sh` |
 ## Cross-check: Rust Anything inventory vs this matrix
 
 Method (2026-12-16): [Rust Anything](https://github.com/erkamyaman/rust-anything)
