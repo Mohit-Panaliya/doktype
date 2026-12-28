@@ -45,6 +45,7 @@ stop_server() {
 }
 
 cleanup() {
+  rm -rf patches.d
   [ -n "${pid:-}" ] && kill "$pid" 2>/dev/null || true
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) [ -n "${pid:-}" ] && taskkill //PID "$pid" //T //F >/dev/null 2>&1 || true ;; esac
 }
@@ -236,6 +237,40 @@ sys.exit(1 if failures else 0)
 '
 [ $? -eq 0 ] || fail=$((fail+1))
 stop_server
+
+# --- aggregation: ./patches.d/*.txt picked up at boot, in filename order -
+mkdir -p patches.d
+printf 'execute:frappe.insert({doctype: "ToDo", description: "agg one"})\n' > patches.d/agg-a.txt
+printf '[post_model_sync]\nexecute:frappe.insert({doctype: "ToDo", description: "agg two"})\n' > patches.d/agg-b.txt
+start_server "" boot4.log || exit 1
+write_token
+api_check '
+def call(method, path, body=None):
+    req = urllib.request.Request(base + path, method=method,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+        data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  <- {detail}"))
+    global failures
+    if not cond: failures.append(name)
+failures = []
+st, body = call("GET", "/api/resource/ToDo?limit_page_length=100&fields=" + urllib.parse.quote(json.dumps(["description"])))
+descs = [d.get("description") for d in (body.get("data") or [])]
+check("patches.d first file ran at boot", descs.count("agg one") == 1, descs)
+check("patches.d second file ran at boot", descs.count("agg two") == 1, descs)
+st, body = call("GET", "/api/resource/Patch%20Log?limit_page_length=100&fields=" + urllib.parse.quote(json.dumps(["patch", "skipped"])))
+patches_seen = {r.get("patch") for r in (body.get("data") or []) if not r.get("skipped")}
+check("aggregated patches logged", "execute:frappe.insert({doctype: \"ToDo\", description: \"agg one\"})" in patches_seen and "execute:frappe.insert({doctype: \"ToDo\", description: \"agg two\"})" in patches_seen, patches_seen)
+sys.exit(1 if failures else 0)
+'
+[ $? -eq 0 ] || fail=$((fail+1))
+stop_server
+rm -rf patches.d
 
 echo "patches: $fail failure(s)"
 [ "$fail" -eq 0 ]

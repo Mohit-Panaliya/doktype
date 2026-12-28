@@ -28,10 +28,12 @@ impl Task for PatchesRun {
         crate::initializers::doctype::ensure_registry(app_context).await?;
         crate::scripts::reload(app_context).await?;
 
-        let file =
-            patches::resolve_patches_file(arg(vars, "file").as_deref()).ok_or_else(|| {
-                err("no patches.txt found (pass file:<path> or set DOKTYPE_PATCHES_FILE)")
-            })?;
+        let files = patches::resolve_patches_files(arg(vars, "file").as_deref());
+        if files.is_empty() {
+            return Err(err(
+                "no patches.txt found (pass file:<path>, a directory of *.txt, or set DOKTYPE_PATCHES_FILE)",
+            ));
+        }
         let skip_failing = matches!(arg(vars, "skip_failing").as_deref(), Some("1" | "true"));
         let phase = match arg(vars, "type").as_deref() {
             None | Some("all") => None,
@@ -39,7 +41,7 @@ impl Task for PatchesRun {
                 Phase::parse(text).ok_or_else(|| err(format!("unknown patch type '{text}'")))?,
             ),
         };
-        let report = patches::run_from_file(app_context, &file, skip_failing, phase)
+        let report = patches::run_files(app_context, &files, skip_failing, phase)
             .await
             .map_err(err)?;
         println!(

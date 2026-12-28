@@ -21,7 +21,10 @@
 //! skip-failing) are retried on the next run.
 //!
 //! Sources, in order: the `file:` task argument, `DOKTYPE_PATCHES_FILE`,
-//! then `./patches.txt` if present. Boot runs the file when one is
+//! then `./patches.txt` if present. A directory source (or `./patches.d/`)
+//! aggregates every `*.txt` inside in filename order — doktype's analogue
+//! of Frappe's per-app patches.txt aggregation for a single binary. Boot
+//! runs the files when any are
 //! configured (opt out with `DOKTYPE_SKIP_PATCHES=1`); a failing patch
 //! aborts boot unless `DOKTYPE_PATCHES_SKIP_FAILING=1`. Patches listed
 //! in `DOKTYPE_NEVER_SKIP_PATCHES` (comma-separated dotted paths) always
@@ -154,19 +157,58 @@ pub struct RunReport {
     pub skipped_failed: Vec<String>,
 }
 
-/// The patches.txt to run: explicit path, then `DOKTYPE_PATCHES_FILE`,
-/// then `./patches.txt` when it exists.
-pub fn resolve_patches_file(explicit: Option<&str>) -> Option<PathBuf> {
-    if let Some(path) = explicit.filter(|s| !s.trim().is_empty()) {
-        return Some(PathBuf::from(path));
+fn txt_files_in_dir(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.is_file()
+                        && path
+                            .extension()
+                            .map(|ext| ext.eq_ignore_ascii_case("txt"))
+                            .unwrap_or(false)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    files
+}
+
+/// The patches files to run: explicit path (file or directory of *.txt),
+/// then `DOKTYPE_PATCHES_FILE` (same forms), then `./patches.d/*.txt`
+/// when that directory exists, then `./patches.txt` when present.
+pub fn resolve_patches_files(explicit: Option<&str>) -> Vec<PathBuf> {
+    let chosen = explicit
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var("DOKTYPE_PATCHES_FILE")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().to_string())
+        });
+    if let Some(path) = chosen {
+        let path = PathBuf::from(path);
+        if path.is_dir() {
+            return txt_files_in_dir(&path);
+        }
+        return vec![path];
     }
-    if let Ok(path) = std::env::var("DOKTYPE_PATCHES_FILE") {
-        if !path.trim().is_empty() {
-            return Some(PathBuf::from(path.trim()));
+    let patches_d = Path::new("patches.d");
+    if patches_d.is_dir() {
+        let files = txt_files_in_dir(patches_d);
+        if !files.is_empty() {
+            return files;
         }
     }
     let local = Path::new("patches.txt");
-    local.is_file().then(|| local.to_path_buf())
+    if local.is_file() {
+        return vec![local.to_path_buf()];
+    }
+    Vec::new()
 }
 
 fn col_text(row: &sea_orm::QueryResult, column: &str) -> String {
@@ -266,20 +308,28 @@ pub async fn run_entries(
     Ok(report)
 }
 
-/// Load and run a patches.txt. `phase` restricts to one section when set.
-pub async fn run_from_file(
+/// Load and run patches files in order, merging their reports.
+/// `phase` restricts to one section when set.
+pub async fn run_files(
     ctx: &AppContext,
-    file: &Path,
+    files: &[PathBuf],
     skip_failing: bool,
     phase: Option<Phase>,
 ) -> std::result::Result<RunReport, String> {
-    let content = std::fs::read_to_string(file)
-        .map_err(|err| format!("read patches file {}: {err}", file.display()))?;
-    let mut entries = parse_patches_txt(&content);
-    if let Some(phase) = phase {
-        entries.retain(|e| e.phase == phase);
+    let mut merged = RunReport::default();
+    for file in files {
+        let content = std::fs::read_to_string(file)
+            .map_err(|err| format!("read patches file {}: {err}", file.display()))?;
+        let mut entries = parse_patches_txt(&content);
+        if let Some(phase) = phase {
+            entries.retain(|e| e.phase == phase);
+        }
+        let report = run_entries(ctx, &entries, skip_failing).await?;
+        merged.executed.extend(report.executed);
+        merged.already_executed += report.already_executed;
+        merged.skipped_failed.extend(report.skipped_failed);
     }
-    run_entries(ctx, &entries, skip_failing).await
+    Ok(merged)
 }
 
 fn env_flag(name: &str) -> bool {
@@ -297,14 +347,15 @@ pub async fn run_at_boot(ctx: &AppContext) -> Result<()> {
     if env_flag("DOKTYPE_SKIP_PATCHES") {
         return Ok(());
     }
-    let Some(file) = resolve_patches_file(None) else {
+    let files = resolve_patches_files(None);
+    if files.is_empty() {
         return Ok(());
-    };
+    }
     let skip_failing = env_flag("DOKTYPE_PATCHES_SKIP_FAILING");
-    match run_from_file(ctx, &file, skip_failing, None).await {
+    match run_files(ctx, &files, skip_failing, None).await {
         Ok(report) => {
             tracing::info!(
-                file = %file.display(),
+                files = files.len(),
                 executed = report.executed.len(),
                 already = report.already_executed,
                 skipped_failed = report.skipped_failed.len(),
@@ -314,7 +365,10 @@ pub async fn run_at_boot(ctx: &AppContext) -> Result<()> {
         }
         Err(message) => Err(Error::Message(format!(
             "patches from {} failed: {message}",
-            file.display()
+            files
+                .first()
+                .map(|f| f.display().to_string())
+                .unwrap_or_default()
         ))),
     }
 }
