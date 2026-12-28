@@ -276,6 +276,43 @@ async function moveCustom(cf: Doc, dir: -1 | 1) {
   }
 }
 
+/* Drag-and-drop field reordering: persists the full merged order as a
+ * JSON `field_order` Property Setter (Frappe Customize Form semantics);
+ * Meta.process applies it over standard + custom fields alike. */
+const dragFieldname = ref<string | null>(null)
+const dragOverFieldname = ref<string | null>(null)
+
+function onFieldDragStart(fieldname: string, event: DragEvent) {
+  dragFieldname.value = fieldname
+  event.dataTransfer?.setData('text/plain', fieldname)
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+}
+
+function onFieldDragOver(fieldname: string, event: DragEvent) {
+  event.preventDefault()
+  dragOverFieldname.value = fieldname
+}
+
+function onFieldDragEnd() {
+  dragFieldname.value = null
+  dragOverFieldname.value = null
+}
+
+async function onFieldDrop(targetFieldname: string) {
+  const dragged = dragFieldname.value
+  dragOverFieldname.value = null
+  if (!dragged || dragged === targetFieldname || !meta.value) return
+  const order = (meta.value.fields ?? []).map((f) => f.fieldname)
+  const from = order.indexOf(dragged)
+  const to = order.indexOf(targetFieldname)
+  if (from < 0 || to < 0) return
+  order.splice(from, 1)
+  order.splice(to, 0, dragged)
+  dragFieldname.value = null
+  await upsertSetter('DocType', '', 'field_order', 'JSON', JSON.stringify(order))
+  toast.success('Field order saved')
+}
+
 async function refreshMeta() {
   try {
     const fresh = await getDocType(selectedName.value)
@@ -317,6 +354,20 @@ const DOC_PROPERTIES: { name: string; label: string; type: 'Check' | 'Data' | 'I
   { name: 'sort_field', label: 'Sort Field', type: 'Data' },
   { name: 'sort_order', label: 'Sort Order', type: 'Data' },
   { name: 'email_append_to', label: 'Email Append To', type: 'Check' },
+  { name: 'module', label: 'Module', type: 'Data' },
+  { name: 'autoname', label: 'Autoname', type: 'Data' },
+  { name: 'naming_series', label: 'Naming Series', type: 'Data' },
+  { name: 'image_field', label: 'Image Field', type: 'Data' },
+  { name: 'route', label: 'Website Route', type: 'Data' },
+  { name: 'is_submittable', label: 'Is Submittable', type: 'Check' },
+  { name: 'is_tree', label: 'Is Tree', type: 'Check' },
+  { name: 'allow_guest_to_view', label: 'Allow Guest To View', type: 'Check' },
+  { name: 'has_web_view', label: 'Has Web View', type: 'Check' },
+  { name: 'in_create', label: 'In Create', type: 'Check' },
+  { name: 'read_only_onload', label: 'Read Only Onload', type: 'Check' },
+  { name: 'show_title_field_in_link', label: 'Show Title Field In Link', type: 'Check' },
+  { name: 'show_name_in_global_search', label: 'Show Name In Global Search', type: 'Check' },
+  { name: 'allow_events_in_timeline', label: 'Allow Events In Timeline', type: 'Check' },
 ]
 
 async function upsertSetter(
@@ -473,13 +524,14 @@ const breadcrumbs = computed(() => [
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-outline-gray-1 px-4 py-2.5">
             <div>
               <h2 class="text-[13px] font-semibold text-ink-gray-9">Fields</h2>
-              <p class="text-[11.5px] text-ink-gray-5">{{ meta.fields.length }} fields · {{ customFields.length }} custom · {{ fieldSetters.length }} field overrides</p>
+              <p class="text-[11.5px] text-ink-gray-5">{{ meta.fields.length }} fields · {{ customFields.length }} custom · {{ fieldSetters.length }} field overrides · drag rows to reorder</p>
             </div>
             <input v-model="filter" :class="[INPUT_CLASS, 'w-56']" placeholder="Filter fields…" />
           </div>
           <table class="w-full border-collapse text-[12.5px]">
             <thead>
               <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-[11px] font-semibold uppercase tracking-[0.3px] text-ink-gray-5">
+                <th class="w-8 px-3 py-2" aria-label="Reorder"></th>
                 <th class="px-3 py-2 text-left font-semibold">Fieldname</th>
                 <th class="px-3 py-2 text-left font-semibold">Label</th>
                 <th class="px-3 py-2 text-left font-semibold">Type</th>
@@ -490,9 +542,22 @@ const breadcrumbs = computed(() => [
             </thead>
             <tbody>
               <tr v-if="!visibleFields.length">
-                <td colspan="6" class="px-3 py-8 text-center text-ink-gray-5">No fields match.</td>
+                <td colspan="7" class="px-3 py-8 text-center text-ink-gray-5">No fields match.</td>
               </tr>
-              <tr v-for="f in visibleFields" :key="f.fieldname" class="border-b border-outline-gray-1 last:border-0 align-top hover:bg-surface-gray-1">
+              <tr
+                v-for="f in visibleFields"
+                :key="f.fieldname"
+                draggable="true"
+                class="border-b border-outline-gray-1 last:border-0 align-top hover:bg-surface-gray-1"
+                :class="dragOverFieldname === f.fieldname && dragFieldname !== f.fieldname ? 'bg-surface-blue-1' : ''"
+                @dragstart="onFieldDragStart(f.fieldname, $event)"
+                @dragover="onFieldDragOver(f.fieldname, $event)"
+                @dragend="onFieldDragEnd"
+                @drop.prevent="onFieldDrop(f.fieldname)"
+              >
+                <td class="px-3 py-2 text-ink-gray-4">
+                  <span class="lucide-grip-vertical size-3.5 cursor-grab" title="Drag to reorder" />
+                </td>
                 <td class="px-3 py-2">
                   <span class="font-mono text-[11.5px] text-ink-gray-9">{{ f.fieldname }}</span>
                   <span v-if="isCustomField(f)" class="ml-1 rounded bg-surface-blue-1 px-1 text-[9.5px] font-semibold uppercase text-ink-blue-7">custom</span>

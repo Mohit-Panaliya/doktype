@@ -922,6 +922,10 @@ fn cast_ps_value(property_type: &str, value: &str) -> Json {
         "Float" => serde_json::Number::from_f64(value.trim().parse::<f64>().unwrap_or(0.0))
             .map(Json::Number)
             .unwrap_or_else(|| Json::Number(0.into())),
+        // JSON-typed setters (e.g. Customize Form field_order): the stored
+        // text is parsed so array/object values land structured.
+        "JSON" => serde_json::from_str(value.trim())
+            .unwrap_or_else(|_| Json::String(value.to_string())),
         _ => Json::String(value.to_string()),
     }
 }
@@ -993,6 +997,9 @@ fn apply_customizations(
                     _ => {}
                 }
             }
+            // A field_order setter (Customize Form drag order) reorders the
+            // merged fields last, exactly like Frappe Meta.process.
+            dt.apply_field_order();
             dt
         })
         .collect()

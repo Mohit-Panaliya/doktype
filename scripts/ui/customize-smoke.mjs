@@ -104,6 +104,27 @@ try {
   }
   console.log('PASS customizations persist after reload')
 
+  // Drag-and-drop reorder: drag status above description; the JSON
+  // field_order Property Setter must reorder the merged meta.
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('tbody tr')].filter((r) => r.getAttribute('draggable') === 'true')
+    const byName = (n) => rows.find((r) => r.querySelector('.font-mono')?.textContent?.trim() === n)
+    const src = byName('status')
+    const dst = byName('description')
+    if (!src || !dst) throw new Error('drag rows not found')
+    const dt = new DataTransfer()
+    src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+    dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    src.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }))
+  })
+  await page.waitForFunction(() => {
+    const rows = [...document.querySelectorAll('tbody tr')].filter((r) => r.getAttribute('draggable') === 'true')
+    const names = rows.map((r) => r.querySelector('.font-mono')?.textContent?.trim())
+    return names[0] === 'status' && names[1] === 'description'
+  }, null, { timeout: 20000 })
+  console.log('PASS drag-and-drop reordered fields (status before description)')
+
   await page.screenshot({ path: '/tmp/opencode/ui-shots/customize.png', fullPage: true })
   if (errors.length) fail(`console/page errors: ${errors.slice(0, 5).join(' | ')}`)
   console.log('customize-smoke: all checks passed')
