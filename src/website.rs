@@ -18,7 +18,7 @@
 //! `Website Slideshow`. Theme SCSS compilation is not implemented.
 
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use chrono::NaiveDateTime;
@@ -255,10 +255,7 @@ fn is_placeholder(segment: &str) -> bool {
     segment.starts_with('<') && segment.ends_with('>') && segment.len() > 2
 }
 
-fn match_template(
-    template: &[String],
-    segments: &[&str],
-) -> Option<Vec<(String, String)>> {
+fn match_template(template: &[String], segments: &[&str]) -> Option<Vec<(String, String)>> {
     if template.len() != segments.len() {
         return None;
     }
@@ -350,18 +347,6 @@ fn parse_date(value: Option<&str>) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(text, DATETIME)
         .ok()
         .or_else(|| NaiveDateTime::parse_from_str(&format!("{text} 00:00:00"), DATETIME).ok())
-}
-
-async fn webview_list(
-    State(ctx): State<AppContext>,
-    headers: HeaderMap,
-    Path(route): Path<String>,
-    Query(params): Query<std::collections::HashMap<String, String>>,
-) -> Result<Response> {
-    let Some(meta) = find_meta(&ctx, &route).await? else {
-        return Err(Error::NotFound);
-    };
-    webview_list_inner(ctx, headers, meta, Vec::new(), route, params).await
 }
 
 async fn webview_list_inner(
@@ -487,17 +472,6 @@ async fn webview_list_inner(
     );
     let css = theme_css(&ctx, user.as_ref()).await;
     html_response(layout(&meta.name, &body, user.as_ref(), &css))
-}
-
-async fn webview_detail(
-    State(ctx): State<AppContext>,
-    headers: HeaderMap,
-    Path((route, name)): Path<(String, String)>,
-) -> Result<Response> {
-    let Some(meta) = find_meta(&ctx, &route).await? else {
-        return Err(Error::NotFound);
-    };
-    webview_detail_inner(ctx, headers, meta, Vec::new(), route, name).await
 }
 
 async fn webview_detail_inner(

@@ -1405,7 +1405,7 @@ async fn call(
                 .to_string();
             let po_text = args.str("po").ok_or_else(|| missing("po"))?.to_string();
             let entries = crate::translate_po::parse_po(&po_text)
-                .map_err(|err| Error::BadRequest(err))?;
+                .map_err(Error::BadRequest)?;
             let opts = ListOptions {
                 limit: 5000,
                 fields: vec![

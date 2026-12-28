@@ -2568,7 +2568,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("skip_authorization", "Check", "Skip Authorization"),
         field("response_type", "Select", "Response Type"),
         field("allowed_roles", "Table MultiSelect", "Allowed Roles"),
-        field("token_endpoint_auth_method", "Select", "Token Endpoint Auth Method"),
+        field(
+            "token_endpoint_auth_method",
+            "Select",
+            "Token Endpoint Auth Method",
+        ),
     ];
     oauth_client.fields[0].reqd = true;
     oauth_client.fields[0].in_list_view = true;
@@ -2581,8 +2585,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     oauth_client.fields[9].options = "Code\nToken".into();
     oauth_client.fields[9].default = Some(json!("Code"));
     oauth_client.fields[10].options = "OAuth Client Role".into();
-    oauth_client.fields[11].options =
-        "Client Secret Basic\nClient Secret Post\nNone".into();
+    oauth_client.fields[11].options = "Client Secret Basic\nClient Secret Post\nNone".into();
     oauth_client.fields[11].default = Some(json!("Client Secret Basic"));
     oauth_client.permissions = vec![full_perm("System Manager")];
 
@@ -2992,7 +2995,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("translated_text", "Data", "Translated Text"),
         field("context", "Data", "Context"),
         field("source_text_plural", "Data", "Source Text (Plural)"),
-        field("translated_text_plural", "Long Text", "Translated Texts (Plural)"),
+        field(
+            "translated_text_plural",
+            "Long Text",
+            "Translated Texts (Plural)",
+        ),
     ];
     translation.fields[0].options = "Language".into();
     translation.fields[0].reqd = true;

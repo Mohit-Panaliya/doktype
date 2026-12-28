@@ -30,7 +30,10 @@ pub struct BackupOutcome {
 /// seal with the backup-encryption key when one is configured. Shared by
 /// the `db:backup` task and the scheduled `doktype.db.backup` job.
 /// Refuses to overwrite an existing destination.
-pub async fn backup_to(ctx: &AppContext, dest: &Path) -> std::result::Result<BackupOutcome, String> {
+pub async fn backup_to(
+    ctx: &AppContext,
+    dest: &Path,
+) -> std::result::Result<BackupOutcome, String> {
     let db = db(ctx).map_err(|err| err.to_string())?;
     let src = db.path();
     if src == ":memory:" {
@@ -41,7 +44,10 @@ pub async fn backup_to(ctx: &AppContext, dest: &Path) -> std::result::Result<Bac
         return Err(format!("database file '{src}' not found"));
     }
     if dest.exists() {
-        return Err(format!("refusing to overwrite existing '{}'", dest.display()));
+        return Err(format!(
+            "refusing to overwrite existing '{}'",
+            dest.display()
+        ));
     }
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
@@ -60,7 +66,9 @@ pub async fn backup_to(ctx: &AppContext, dest: &Path) -> std::result::Result<Bac
     } else {
         std::fs::copy(src_path, dest).map_err(|err| err.to_string())?;
     }
-    let mut total = std::fs::metadata(dest).map_err(|err| err.to_string())?.len();
+    let mut total = std::fs::metadata(dest)
+        .map_err(|err| err.to_string())?
+        .len();
     let src_str = src_path.to_string_lossy();
     let dest_str = dest.to_string_lossy();
     for suffix in SIDECARS {
@@ -70,7 +78,9 @@ pub async fn backup_to(ctx: &AppContext, dest: &Path) -> std::result::Result<Bac
         }
         let too = PathBuf::from(format!("{dest_str}{suffix}"));
         std::fs::copy(&from, &too).map_err(|err| err.to_string())?;
-        total += std::fs::metadata(&too).map_err(|err| err.to_string())?.len();
+        total += std::fs::metadata(&too)
+            .map_err(|err| err.to_string())?
+            .len();
     }
     Ok(BackupOutcome {
         path: dest.to_path_buf(),

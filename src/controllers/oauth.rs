@@ -197,29 +197,19 @@ fn client_allowed_roles(client: &Json) -> Vec<String> {
 /// hold one of the client's allowed roles (empty defaults to System
 /// Manager via Frappe's validate-time default); the `mcp` scope
 /// additionally requires MCP access.
-fn check_client_role(
-    client: &Json,
-    user: &crate::permissions::UserContext,
-) -> Result<(), Error> {
+fn check_client_role(client: &Json, user: &crate::permissions::UserContext) -> Result<(), Error> {
     let scopes = client
         .get("scopes")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .trim();
     let allowed = client_allowed_roles(client);
-    let denied = || {
-        bad_request(
-            "invalid_client",
-            "user is not allowed to use this client",
-        )
-    };
+    let denied = || bad_request("invalid_client", "user is not allowed to use this client");
     if scopes == "mcp" {
         if !crate::controllers::mcp::allows_mcp(user) {
             return Err(denied());
         }
-        if !allowed.is_empty()
-            && !allowed.iter().any(|role| user.has_role(role))
-        {
+        if !allowed.is_empty() && !allowed.iter().any(|role| user.has_role(role)) {
             return Err(denied());
         }
         return Ok(());
@@ -454,10 +444,7 @@ async fn authorize(
     }
     // PKCE (RFC 7636): challenge stored with the code, verifier checked at
     // the token endpoint.
-    let pkce_challenge = form
-        .get("code_challenge")
-        .cloned()
-        .unwrap_or_default();
+    let pkce_challenge = form.get("code_challenge").cloned().unwrap_or_default();
     let pkce_method = form
         .get("code_challenge_method")
         .map(|s| s.trim().to_lowercase())

@@ -134,11 +134,9 @@ pub fn parse_po(content: &str) -> Result<Vec<PoEntry>, String> {
             cur.target = Some(Target::Msgid);
         } else if let Some(rest) = line.strip_prefix("msgstr[") {
             let close = rest.find(']').ok_or_else(|| err("bad msgstr index"))?;
-            let idx: usize = rest[..close]
-                .parse()
-                .map_err(|_| err("bad msgstr index"))?;
-            let value = parse_string_token(rest[close + 1..].trim())
-                .ok_or_else(|| err("bad msgstr"))?;
+            let idx: usize = rest[..close].parse().map_err(|_| err("bad msgstr index"))?;
+            let value =
+                parse_string_token(rest[close + 1..].trim()).ok_or_else(|| err("bad msgstr"))?;
             while cur.msgstrs.len() <= idx {
                 cur.msgstrs.push(String::new());
             }
@@ -155,9 +153,7 @@ pub fn parse_po(content: &str) -> Result<Vec<PoEntry>, String> {
         } else if line.starts_with('"') {
             let value = parse_string_token(line).ok_or_else(|| err("bad string continuation"))?;
             match cur.target {
-                Some(Target::Context) => {
-                    cur.context.get_or_insert_default().push_str(&value)
-                }
+                Some(Target::Context) => cur.context.get_or_insert_default().push_str(&value),
                 Some(Target::Msgid) => cur.msgid.get_or_insert_default().push_str(&value),
                 Some(Target::MsgidPlural) => {
                     cur.msgid_plural.get_or_insert_default().push_str(&value)
@@ -230,10 +226,7 @@ pub fn render_po(entries: &[PoEntry], language: &str) -> String {
         }
         out.push_str(&format!("msgid \"{}\"\n", escape_po_string(&entry.msgid)));
         if let Some(plural) = &entry.msgid_plural {
-            out.push_str(&format!(
-                "msgid_plural \"{}\"\n",
-                escape_po_string(plural)
-            ));
+            out.push_str(&format!("msgid_plural \"{}\"\n", escape_po_string(plural)));
             let forms: Vec<String> = if entry.msgstrs.is_empty() {
                 vec![String::new(), String::new()]
             } else {

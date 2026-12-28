@@ -991,8 +991,9 @@ fn cast_ps_value(property_type: &str, value: &str) -> Json {
             .unwrap_or_else(|| Json::Number(0.into())),
         // JSON-typed setters (e.g. Customize Form field_order): the stored
         // text is parsed so array/object values land structured.
-        "JSON" => serde_json::from_str(value.trim())
-            .unwrap_or_else(|_| Json::String(value.to_string())),
+        "JSON" => {
+            serde_json::from_str(value.trim()).unwrap_or_else(|_| Json::String(value.to_string()))
+        }
         _ => Json::String(value.to_string()),
     }
 }
