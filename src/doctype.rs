@@ -2151,6 +2151,187 @@ pub fn seed_doctypes() -> Vec<DocType> {
     print_settings.fields[1].default = Some(json!(0));
     print_settings.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
+    // Contacts + geo reference data (Frappe contacts/geo modules subset):
+    // Contact, Address, Dynamic Link and their child tables, plus the
+    // Country/Currency masters and Salutation/Gender lookups.
+    let mut dynamic_link = DocType::new("Dynamic Link", "Core");
+    dynamic_link.istable = true;
+    dynamic_link.fields = vec![
+        field("link_doctype", "Link", "Link DocType"),
+        field("link_name", "Dynamic Link", "Link Name"),
+        field("link_title", "Read Only", "Link Title"),
+    ];
+    dynamic_link.fields[0].options = "DocType".into();
+    dynamic_link.fields[0].reqd = true;
+    dynamic_link.fields[0].in_list_view = true;
+    dynamic_link.fields[1].options = "link_doctype".into();
+    dynamic_link.fields[1].reqd = true;
+    dynamic_link.permissions = vec![full_perm("System Manager")];
+
+    let mut contact_email = DocType::new("Contact Email", "Contacts");
+    contact_email.istable = true;
+    contact_email.fields = vec![
+        field("email_id", "Data", "Email ID"),
+        field("is_primary", "Check", "Is Primary"),
+    ];
+    contact_email.fields[0]
+        .extra
+        .insert("options".to_string(), json!("Email"));
+    contact_email.fields[0].reqd = true;
+    contact_email.fields[0].in_list_view = true;
+    contact_email.fields[1].in_list_view = true;
+    contact_email.permissions = vec![full_perm("System Manager")];
+
+    let mut contact_phone = DocType::new("Contact Phone", "Contacts");
+    contact_phone.istable = true;
+    contact_phone.fields = vec![
+        field("phone", "Data", "Phone"),
+        field("is_primary_phone", "Check", "Is Primary Phone"),
+        field("is_primary_mobile_no", "Check", "Is Primary Mobile No"),
+    ];
+    contact_phone.fields[0]
+        .extra
+        .insert("options".to_string(), json!("Phone"));
+    contact_phone.fields[0].reqd = true;
+    contact_phone.fields[0].in_list_view = true;
+    contact_phone.permissions = vec![full_perm("System Manager")];
+
+    let mut salutation = DocType::new("Salutation", "Contacts");
+    salutation.autoname = "field:salutation".into();
+    salutation.fields = vec![field("salutation", "Data", "Salutation")];
+    salutation.fields[0].reqd = true;
+    salutation.fields[0].unique = true;
+    salutation.fields[0].in_list_view = true;
+    salutation.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut gender = DocType::new("Gender", "Contacts");
+    gender.autoname = "field:gender".into();
+    gender.fields = vec![field("gender", "Data", "Gender")];
+    gender.fields[0].reqd = true;
+    gender.fields[0].unique = true;
+    gender.fields[0].in_list_view = true;
+    gender.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut country = DocType::new("Country", "Geo");
+    country.autoname = "field:country_name".into();
+    country.fields = vec![
+        field("country_name", "Data", "Country Name"),
+        field("code", "Data", "Code"),
+        field("date_format", "Data", "Date Format"),
+        field("time_format", "Data", "Time Format"),
+        field("time_zones", "Text", "Time Zones"),
+    ];
+    country.fields[0].reqd = true;
+    country.fields[0].unique = true;
+    country.fields[0].in_list_view = true;
+    country.fields[1].reqd = true;
+    country.fields[1].in_list_view = true;
+    country.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut currency = DocType::new("Currency", "Geo");
+    currency.autoname = "field:currency_name".into();
+    currency.fields = vec![
+        field("currency_name", "Data", "Currency Name"),
+        field("enabled", "Check", "Enabled"),
+        field("fraction", "Data", "Fraction"),
+        field("fraction_units", "Int", "Fraction Units"),
+        field(
+            "smallest_currency_fraction_value",
+            "Currency",
+            "Smallest Currency Fraction Value",
+        ),
+        field("symbol", "Data", "Symbol"),
+        field("number_format", "Select", "Number Format"),
+        field("symbol_on_right", "Check", "Symbol On Right"),
+    ];
+    currency.fields[0].reqd = true;
+    currency.fields[0].unique = true;
+    currency.fields[0].in_list_view = true;
+    currency.fields[1].default = Some(json!(1));
+    currency.fields[1].in_list_view = true;
+    currency.fields[6].options =
+        "#,###.##\n#.###,##\n# ###.##\n# ###,##\n#'###.##\n#, ###.##\n#,###.##".into();
+    currency.fields[6].default = Some(json!("#,###.##"));
+    currency.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut address = DocType::new("Address", "Contacts");
+    address.autoname = "format:ADDR-{#####}".into();
+    address.allow_rename = false;
+    address.fields = vec![
+        field("address_title", "Data", "Address Title"),
+        field("address_type", "Select", "Address Type"),
+        field("address_line1", "Data", "Address Line 1"),
+        field("address_line2", "Data", "Address Line 2"),
+        field("city", "Data", "City"),
+        field("county", "Data", "County"),
+        field("state", "Data", "State"),
+        field("country", "Link", "Country"),
+        field("pincode", "Data", "Pincode"),
+        field("email_id", "Data", "Email ID"),
+        field("phone", "Data", "Phone"),
+        field("fax", "Data", "Fax"),
+        field("is_primary_address", "Check", "Is Primary Address"),
+        field("is_shipping_address", "Check", "Is Shipping Address"),
+        field("disabled", "Check", "Disabled"),
+        field("links", "Table", "Links"),
+    ];
+    address.fields[1].options =
+        "Billing\nShipping\nOffice\nPersonal\nPlant\nPostal\nShop\nSubsidiary".into();
+    address.fields[1].reqd = true;
+    address.fields[1].in_list_view = true;
+    address.fields[2].reqd = true;
+    address.fields[4].reqd = true;
+    address.fields[7].options = "Country".into();
+    address.fields[7].reqd = true;
+    address.fields[7].in_list_view = true;
+    address.fields[15].options = "Dynamic Link".into();
+    let mut addr_perm = read_perm("All");
+    addr_perm.write = true;
+    address.permissions = vec![addr_perm, full_perm("System Manager")];
+
+    let mut contact = DocType::new("Contact", "Contacts");
+    contact.autoname = "hash".into();
+    contact.title_field = "full_name".into();
+    contact.search_fields = "first_name,last_name,full_name,email_id,mobile_no".into();
+    contact.fields = vec![
+        field("first_name", "Data", "First Name"),
+        field("middle_name", "Data", "Middle Name"),
+        field("last_name", "Data", "Last Name"),
+        field("full_name", "Data", "Full Name"),
+        field("email_id", "Data", "Email ID"),
+        field("email_ids", "Table", "Email IDs"),
+        field("user", "Link", "User"),
+        field("status", "Select", "Status"),
+        field("salutation", "Link", "Salutation"),
+        field("gender", "Link", "Gender"),
+        field("phone", "Data", "Phone"),
+        field("phone_nos", "Table", "Phone Nos"),
+        field("mobile_no", "Data", "Mobile No"),
+        field("image", "Attach Image", "Image"),
+        field("is_primary_contact", "Check", "Is Primary Contact"),
+        field("address", "Link", "Address"),
+        field("links", "Table", "Links"),
+        field("department", "Data", "Department"),
+        field("designation", "Data", "Designation"),
+        field("company_name", "Data", "Company Name"),
+        field("unsubscribed", "Check", "Unsubscribed"),
+    ];
+    contact.fields[0].in_list_view = true;
+    contact.fields[3].in_list_view = true;
+    contact.fields[4].in_list_view = true;
+    contact.fields[5].options = "Contact Email".into();
+    contact.fields[6].options = "User".into();
+    contact.fields[7].options = "Passive\nOpen\nReplied".into();
+    contact.fields[7].default = Some(json!("Open"));
+    contact.fields[8].options = "Salutation".into();
+    contact.fields[9].options = "Gender".into();
+    contact.fields[11].options = "Contact Phone".into();
+    contact.fields[15].options = "Address".into();
+    contact.fields[16].options = "Dynamic Link".into();
+    let mut contact_perm = read_perm("All");
+    contact_perm.write = true;
+    contact.permissions = vec![contact_perm, full_perm("System Manager")];
+
     // Website portal (Frappe Portal Settings + Portal Menu Item): the
     // server-rendered /me page lists these menu entries for signed-in users.
     let mut portal_settings = DocType::new("Portal Settings", "Website");
@@ -2837,6 +3018,15 @@ pub fn seed_doctypes() -> Vec<DocType> {
         user_settings_doc,
         form_tour,
         form_tour_step,
+        dynamic_link,
+        contact_email,
+        contact_phone,
+        salutation,
+        gender,
+        country,
+        currency,
+        address,
+        contact,
         portal_settings,
         portal_menu_item,
         web_page,

@@ -489,6 +489,79 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ))
             .await;
     }
+    // Seed minimal geo/contact reference data (Frappe ships the full
+    // country/currency lists; a starter subset keeps Links valid out of
+    // the box and is fully editable from the Desk).
+    if merged.iter().any(|d| d.name == "Country") {
+        let now_geo = crate::naming::now_str();
+        for (name, code) in [("India", "IN"), ("United States", "US")] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabCountry\" (\"name\", \"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\", \"country_name\", \"code\") VALUES (?, ?, ?, 'Administrator', 'Administrator', 0, 0, ?, ?)",
+                    [
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(code.to_string())),
+                    ],
+                ))
+                .await;
+        }
+    }
+    if merged.iter().any(|d| d.name == "Currency") {
+        let now_geo = crate::naming::now_str();
+        for (name, symbol) in [("INR", "₹"), ("USD", "$")] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabCurrency\" (\"name\", \"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\", \"currency_name\", \"enabled\", \"symbol\", \"fraction_units\", \"number_format\") VALUES (?, ?, ?, 'Administrator', 'Administrator', 0, 0, ?, 1, ?, 100, '#,###.##')",
+                    [
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(symbol.to_string())),
+                    ],
+                ))
+                .await;
+        }
+    }
+    if merged.iter().any(|d| d.name == "Salutation") {
+        let now_geo = crate::naming::now_str();
+        for name in ["Mr", "Ms"] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabSalutation\" (\"name\", \"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\", \"salutation\") VALUES (?, ?, ?, 'Administrator', 'Administrator', 0, 0, ?)",
+                    [
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(name.to_string())),
+                    ],
+                ))
+                .await;
+        }
+    }
+    if merged.iter().any(|d| d.name == "Gender") {
+        let now_geo = crate::naming::now_str();
+        for name in ["Male", "Female"] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabGender\" (\"name\", \"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\", \"gender\") VALUES (?, ?, ?, 'Administrator', 'Administrator', 0, 0, ?)",
+                    [
+                        SqlValue::String(Some(name.to_string())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(now_geo.clone())),
+                        SqlValue::String(Some(name.to_string())),
+                    ],
+                ))
+                .await;
+        }
+    }
     // Seed the default Home workspace (Frappe ships one per site).
     if merged.iter().any(|d| d.name == "Workspace") {
         let now = crate::naming::now_str();

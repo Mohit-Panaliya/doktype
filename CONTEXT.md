@@ -1068,6 +1068,18 @@ Unknown one-segment paths now 404 instead of serving the SPA shell.
 `scripts/website.sh` 16/16. Master matrix 111/8/15 of 134 (website
 engine row ❌→🟡).
 
+
+**Contacts/geo data DocTypes shipped (2026-12-24, Tier 4):** seeded
+`Contact` (title_field full_name; Contact Email/Phone child tables,
+Dynamic Link rows validated against live documents), `Address`
+(address_type required, Country link required, Dynamic Link rows),
+`Dynamic Link`, `Salutation`, `Gender`, `Country` and `Currency`, with a
+boot-seeded starter set (India/USA, INR/USD, Mr/Ms, Male/Female) so the
+links validate out of the box; full Frappe country/currency lists remain
+user-editable data. `scripts/contacts.sh` 8/8 (seeds, required-country
+validation, child round-trip, dynamic-link validation). Master matrix
+112/8/14 of 134.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

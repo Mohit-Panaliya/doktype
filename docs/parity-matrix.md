@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **111 ✅ done · 8 🟡 partial · 15 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **112 ✅ done · 8 🟡 partial · 14 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -187,7 +187,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Automation Engine (`frappe/automation_engine`) | ❌ | new v16 declarative automation; watch item vs Tier-3 Notification/Webhook work |
 | Frappe MCP module (`frappe/mcp`) parity depth | 🟡 | doktype MCP ships generic tools; tool-surface parity not audited |
 | Integrations (Google, Razorpay, WhatsApp, …) | ❌ | scope-out until ecosystem phase |
-| Contacts/geo data doctypes (Contact, Address, Country, Currency) | ❌ | not seeded (demo data uses ERPNext-shaped names as samples only) |
+| Contacts/geo data doctypes (Contact, Address, Country, Currency) | ✅ | `Contact` (+ Contact Email/Phone child tables), `Address` (Country required), `Dynamic Link`, `Salutation`/`Gender`, `Country` and `Currency` seeded with an India/USA + INR/USD starter set; `scripts/contacts.sh` 8/8 |
 | OAuth2 provider (`frappe/oauth.py`) | ❌ | JWT + API keys only |
 | Sentry wiring (`FRAPPE_SENTRY_DSN` etc.) | ❌ | logs/metrics exist; no Sentry reporter |
 | Backup encryption (`FRAPPE_BACKUP_ENCRYPTION_KEY`) | ❌ | `db:backup` writes plaintext Turso files |
