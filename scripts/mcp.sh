@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# MCP parity (Frappe frappe/mcp): Frappe's 13 tools + doktype legacy aliases,
+# strict argument validation, System-Manager gating of method tools,
+# server/discover + resources/list, call_method/call_document_method.
+#
+#   bash scripts/mcp.sh
+set -uo pipefail
+cd "$(dirname "$0")/.."
+PORT=${PORT:-8489}
+PY=${PYTHON:-$(command -v python3 || command -v python)}
+BIN=${DOKTYPE_BIN:-}
+if [ -z "$BIN" ]; then
+  for candidate in target/debug/doktype-cli.exe target/debug/doktype-cli; do
+    [ -x "$candidate" ] && BIN=$candidate && break
+  done
+fi
+[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL mcp | binary missing"; exit 1; }
+
+WORK=target/mcp-test
+rm -rf "$WORK"; mkdir -p "$WORK"
+DOKTYPE_DB="$WORK/doktype.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
+  PORT="$PORT" BINDING=127.0.0.1 LOG_LEVEL=warn \
+  "./$BIN" start > "$WORK/server.log" 2>&1 &
+pid=$!
+cleanup() {
+  kill "$pid" 2>/dev/null || true
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //PID "$pid" //T //F >/dev/null 2>&1 || true ;; esac
+}
+trap cleanup EXIT
+
+for _ in $(seq 1 120); do
+  curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break
+  sleep 0.5
+done
+
+"$PY" - "$PORT" <<'PY'
+import json, sys, urllib.error, urllib.request
+
+port = sys.argv[1]
+base = f"http://127.0.0.1:{port}"
+failures = []
+_rpc_id = 0
+
+def request(method, path, body=None, token=None):
+    headers = {}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            return resp.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", "replace")
+        try:
+            return err.code, json.loads(raw) if raw else {}
+        except Exception:
+            return err.code, {"raw": raw[:300]}
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  <- {detail}"))
+    if not cond:
+        failures.append(name)
+
+def login(email, password):
+    st, body = request("POST", "/api/auth/login", body={"email": email, "password": password})
+    return body.get("token") if st == 200 else None
+
+def rpc(token, method, params=None):
+    global _rpc_id
+    _rpc_id += 1
+    st, body = request("POST", "/mcp", token=token, body={
+        "jsonrpc": "2.0", "id": _rpc_id, "method": method, "params": params or {},
+    })
+    return body.get("result") or {}, body.get("error")
+
+def rpc_error(token, method, params=None):
+    result, error = rpc(token, method, params)
+    return error
+
+def call(token, name, arguments=None):
+    result, _ = rpc(token, "tools/call", {"name": name, "arguments": arguments or {}})
+    content = (result.get("content") or [{}])[0]
+    return result.get("structuredContent"), bool(result.get("isError")), content.get("text", "")
+
+admin = login("admin@example.com", "admin")
+check("login admin", bool(admin))
+if not admin:
+    sys.exit(1)
+
+# A plain (non-System-Manager) user for the registry-gating checks.
+request("POST", "/api/auth/register", body={
+    "email": "plain@example.com", "password": "plainpass123", "name": "Plain User",
+})
+plain = login("plain@example.com", "plainpass123")
+check("login plain user", bool(plain))
+if not plain:
+    sys.exit(1)
+
+# --- protocol surface -----------------------------------------------------
+result, _ = rpc(admin, "initialize", {"protocolVersion": "2025-11-25",
+    "capabilities": {}, "clientInfo": {"name": "mcp-test", "version": "1.0"}})
+check("initialize advertises resources capability",
+      (result.get("capabilities") or {}).get("resources") == {}, result)
+
+result, _ = rpc(admin, "server/discover")
+check("server/discover lists supported versions + ttl",
+      "2026-07-28" in (result.get("supportedVersions") or []) and result.get("ttlMs") == 3600000
+      and result.get("cacheScope") == "private", result)
+
+result, _ = rpc(admin, "resources/list")
+check("resources/list is empty", result.get("resources") == [], result)
+
+result, _ = rpc(admin, "tools/list")
+admin_tools = {t.get("name") for t in result.get("tools") or []}
+check("tools/list carries ttl/cacheScope", result.get("ttlMs") == 3600000 and result.get("cacheScope") == "private", result)
+check("admin sees all 15 tools", len(admin_tools) == 15, sorted(admin_tools))
+check("admin sees method tools", {"call_method", "call_document_method", "search_methods"} <= admin_tools, sorted(admin_tools))
+
+result, _ = rpc(plain, "tools/list")
+plain_tools = {t.get("name") for t in result.get("tools") or []}
+check("plain user does not see method tools",
+      not (plain_tools & {"call_method", "call_document_method", "search_methods",
+                           "get_method_schema", "list_document_methods"}), sorted(plain_tools))
+check("plain user still sees document tools", {"list_documents", "get_document"} <= plain_tools, sorted(plain_tools))
+
+structured, is_error, text = call(plain, "call_method", {"method": "frappe.ping"})
+check("plain user call_method refused as unknown tool", is_error and "Unknown MCP tool" in text, text)
+
+# --- discovery tools ------------------------------------------------------
+structured, is_error, text = call(admin, "search_doctypes", {"query": "To"})
+names = (structured or {}).get("result") or []
+check("search_doctypes finds ToDo", "ToDo" in names and not is_error, f"{names} {text}")
+
+structured, _, _ = call(admin, "search_doctypes", {"query": ["Coun", "Curren"]})
+names = (structured or {}).get("result") or []
+check("search_doctypes accepts a query list", "Country" in names and "Currency" in names, names)
+
+structured, _, _ = call(admin, "search_doctypes", {"query": "Email Queue"})
+names = (structured or {}).get("result") or []
+check("search_doctypes excludes child tables", "Email Queue" in names and "Email Queue Recipient" not in names, names)
+
+structured, is_error, _ = call(admin, "get_doctype_schema", {"doctype": "ToDo"})
+fields = {f.get("fieldname"): f for f in (structured or {}).get("fields") or []}
+check("get_doctype_schema returns compact fields",
+      fields.get("description", {}).get("reqd") is True and "fieldtype" in fields.get("description", {}), structured)
+check("get_doctype_schema permissions for admin",
+      ((structured or {}).get("permissions") or {}).get("read") is True, structured)
+check("get_doctype_schema flags", (structured or {}).get("is_submittable") is False
+      and (structured or {}).get("is_child_table") is False, structured)
+
+structured, _, _ = call(admin, "get_doctype_schema", {"doctype": "User"})
+layout = [f for f in (structured or {}).get("fields") or [] if f.get("fieldtype") == "Section Break"]
+check("get_doctype_schema excludes layout fields", layout == [], layout)
+
+# --- document tools -------------------------------------------------------
+structured, is_error, text = call(admin, "create_document", {
+    "doctype": "ToDo", "data": {"description": "mcp parity todo one"}})
+todo1 = (structured or {}).get("name")
+check("create_document (data spelling)", bool(todo1) and not is_error, f"{structured} {text}")
+
+structured, is_error, text = call(admin, "create_document", {
+    "doctype": "ToDo", "doc": {"description": "mcp parity todo two"}})
+todo2 = (structured or {}).get("name")
+check("create_document (legacy doc spelling)", bool(todo2) and not is_error, f"{structured} {text}")
+
+structured, _, _ = call(admin, "count_documents", {"doctype": "ToDo", "filters": {"status": "Open"}})
+check("count_documents counts with filters", ((structured or {}).get("result") or 0) >= 2, structured)
+
+structured, _, _ = call(admin, "list_documents", {
+    "doctype": "ToDo", "fields": ["description"], "limit": 1,
+    "filters": {"status": "Open"}})
+docs = (structured or {}).get("documents") or []
+check("list_documents Frappe shape + has_next_page",
+      len(docs) == 1 and (structured or {}).get("has_next_page") is True, structured)
+check("list_documents fields projection", docs and set(docs[0].keys()) <= {"description", "name", "doctype"} and "status" not in docs[0], docs[:1])
+
+structured, _, _ = call(admin, "update_document", {
+    "doctype": "ToDo", "name": todo1, "data": {"description": "mcp parity todo edited"}})
+check("update_document (data spelling)", (structured or {}).get("description") == "mcp parity todo edited", structured)
+
+structured, is_error, text = call(admin, "get_document", {"doctype": "ToDo", "name": todo1})
+check("get_document reads back", (structured or {}).get("description") == "mcp parity todo edited", text)
+
+# --- strict validation ------------------------------------------------------
+structured, is_error, text = call(admin, "get_document", {"doctype": "ToDo"})
+check("missing required arg rejected", is_error and "Invalid tool arguments" in text, text)
+structured, is_error, text = call(admin, "get_document", {"doctype": "ToDo", "name": todo1, "bogus": 1})
+check("extra arg rejected", is_error and "bogus" in text, text)
+
+# --- method tools -----------------------------------------------------------
+st, body = request("POST", "/api/resource/Server%20Script", token=admin, body={
+    "script_type": "API", "method_name": "mcp_test_echo",
+    "script": "function run(args) { return args; }", "disabled": 0})
+check("API Server Script created for MCP", st in (200, 201), f"{st} {str(body)[:200]}")
+# The script store reloads on Server Script save through the document
+# service; give the index a nudge via a harmless ping call first.
+call(admin, "call_method", {"method": "frappe.ping"})
+
+structured, _, _ = call(admin, "search_methods", {"query": "mcp_test_echo"})
+entries = (structured or {}).get("result") or []
+check("search_methods finds script.* methods",
+      any(e.get("method") == "script.mcp_test_echo" for e in entries), entries)
+
+structured, _, _ = call(admin, "search_methods", {"query": "frappe.ping"})
+entries = (structured or {}).get("result") or []
+check("search_methods finds builtins", any(e.get("method") == "frappe.ping" for e in entries), entries)
+
+structured, is_error, text = call(admin, "get_method_schema", {"method": "script.mcp_test_echo"})
+check("get_method_schema for script method", (structured or {}).get("script") == "mcp_test_echo", f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {
+    "method": "script.mcp_test_echo", "args": {"hello": "mcp"}})
+check("call_method runs API Server Script", (structured or {}).get("result") == {"hello": "mcp"} and not is_error,
+      f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.ping"})
+check("call_method frappe.ping", (structured or {}).get("result") == "pong", f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.get_list", "args": {}})
+check("call_method refuses non-v1 builtins clearly", is_error and "not callable over MCP" in text, text)
+
+structured, _, _ = call(admin, "list_document_methods", {"doctype": "Sales Invoice"})
+methods = [e.get("method") for e in (structured or {}).get("result") or []]
+check("list_document_methods on submittable doctype",
+      methods == ["submit", "cancel", "amend"], methods)
+
+structured, _, _ = call(admin, "list_document_methods", {"doctype": "ToDo"})
+check("list_document_methods on non-submittable doctype is empty",
+      (structured or {}).get("result") == [], structured)
+
+structured, is_error, text = call(admin, "create_document", {
+    "doctype": "Sales Invoice", "data": {"customer": "Acme MCP", "posting_date": "2026-01-01"}})
+invoice = (structured or {}).get("name")
+check("Sales Invoice created for doc-method test", bool(invoice) and not is_error, f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_document_method", {
+    "doctype": "Sales Invoice", "name": invoice, "method": "submit"})
+check("call_document_method submit flips docstatus",
+      ((structured or {}).get("document") or {}).get("docstatus") in (1, "1") and not is_error,
+      f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_document_method", {
+    "doctype": "ToDo", "name": todo1, "method": "explode"})
+check("unknown document method rejected", is_error and "not found" in text, text)
+
+# --- delete -------------------------------------------------------------------
+structured, is_error, text = call(admin, "delete_document", {"doctype": "ToDo", "name": todo2})
+check("delete_document works", not is_error, text)
+structured, is_error, text = call(admin, "get_document", {"doctype": "ToDo", "name": todo2})
+check("deleted document is gone", is_error, text)
+
+error = rpc_error(admin, "skills/list", {})
+check("unknown RPC method still -32601", (error or {}).get("code") == -32601, error)
+
+print(f"mcp: {len(failures)} failure(s)")
+sys.exit(1 if failures else 0)
+PY

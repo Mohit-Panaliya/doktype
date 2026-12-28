@@ -1162,6 +1162,53 @@ transaction rollback (`_patch_mode`), no `reload_doc`/`run_single`
 force API. Client Scripts Tier 4 row corrected ❌→✅ (Tier 2 engine +
 `web/src/clientscripts.ts` already shipped it).
 
+
+**MCP parity depth shipped (2026-12-28, Tier 4):** audited Frappe's
+`frappe/mcp` (v16: protocol 2026-07-28/2025-11-25, Streamable-HTTP
+transport, 13 tools in tools/discover|documents|methods) against
+doktype's 7 generic tools and closed the surface. `src/controllers/mcp.rs`
+now serves all 13 Frappe tools with Frappe shapes: `search_doctypes`
+(query string|list, default limit 50, child tables excluded, sorted),
+`get_doctype_schema` (module/is_submittable/is_single/is_child_table/
+title_field, compact fields excluding `NO_VALUE_FIELDS` layout types
+except Table*, permissions read/write/create/delete/submit/cancel/amend
+via `permissions::access`, child tables all-false),
+`list_documents` (`documents`+`has_next_page` Frappe shape plus doktype
+`data`/`total` superset, `start` paging, `fields` projection),
+`count_documents` (`{"result": n}` like Frappe's non-dict wrapping),
+create/update/delete with Frappe `data` (legacy `doc` accepted),
+`name` coerced from integers (Frappe `DocumentName`). Strict validation
+mirrors Frappe's pydantic boundary: required present, unknown keys
+rejected as `Invalid tool arguments: ...` tool errors. Method tools
+(`search_methods`, `get_method_schema`, `list_document_methods`,
+`call_method`, `call_document_method`) are System-Manager-only — hidden
+from `tools/list` and refused as unknown tools for other roles, exactly
+Frappe `registry()` gating. Method inventory = the 75 builtins dispatched
+by `/api/method` (`BUILTIN_METHODS`, extracted from method.rs arms) +
+`script.*` API scripts (`scripts::api_method_names`) + lifecycle doc
+methods. `call_method` v1 reaches `frappe.ping` and `script.*` (the
+`/api/method` handler is HTTP-bound; other builtins refuse with a clear
+message); `call_document_method` runs submit/cancel/amend through
+`document_service`. Protocol: `server/discover` (supportedVersions,
+capabilities, ttlMs 3600000, cacheScope private), `resources/list` = [],
+`tools/list` carries ttl/cacheScope, capabilities gain `resources: {}`,
+legacy aliases `list_doctypes`/`describe_doctype` retained. 4 new unit
+tests (catalog, gating, validation, name coercion; lib now 34).
+**Rust Anything identical check:** `analyze ~/frappe/frappe-framework/
+frappe/mcp` → 8 units (tools/ loc 464, 43 exports; skills/skill_files,
+transport, protocol, server, access). Mapping: tools registry/call →
+`tools_catalog_for`+`validate_arguments`+`call_tool`; discover/documents
+handlers → same-named tools 1:1; server dispatch → handle() methods;
+protocol versions advertised in discover (initialize stays lenient-echo,
+no 2026-07-28 header/_meta checks). Deliberate divergences:
+Skills extension (`skills/*`, `resources/read`) scope-out (no app skill
+files in doktype), `call_method` subset, no builtin argument schemas,
+doc-methods = lifecycle trio only, endpoint-level
+`additional_mcp_roles` gate not implemented (per-tool SM gating +
+per-document REST permissions instead). `scripts/mcp.sh` 40/40 (protocol,
+gating both roles, discovery, CRUD both spellings, validation, script
+methods, Sales Invoice submit via call_document_method, delete).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

@@ -42,7 +42,7 @@ for the capability matrix per edition.
 | Realtime | SSE `doc_update` + `list_update` on every mutation, targeted `notification` events, progress/custom broadcasts, permission-filtered per subscriber | ✅ Full | In-sandbox `frappe.publish_realtime` via the db bridge |
 | Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
 | Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, scheduled backups, no bench site management |
-| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner | 🟡 Partial | Bench app/patch ecosystem (per-app aggregation) |
+| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner, MCP (all 13 Frappe tools, method tools System-Manager-gated) | 🟡 Partial | Bench app/patch ecosystem (per-app aggregation); MCP Skills extension + call_method depth |
 | Translations | — | ❌ Missing | Planned later (Custom Field / Property Setter overlays ✅ — see engine table) |
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |

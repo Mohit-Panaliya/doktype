@@ -885,6 +885,14 @@ pub fn has_method(ctx: &AppContext, method: &str) -> bool {
     store(ctx).apis.contains_key(method)
 }
 
+/// Names of registered API Server Scripts (`script.<name>` methods), sorted.
+/// Used by MCP method discovery (`search_methods`).
+pub fn api_method_names(ctx: &AppContext) -> Vec<String> {
+    let mut names: Vec<String> = store(ctx).apis.keys().cloned().collect();
+    names.sort();
+    names
+}
+
 /// Run a patch body (`patches.txt` dotted path): a `script_type = "Patch"`
 /// Server Script (falling back to an API script of the same method_name)
 /// that defines `execute()` — Frappe patch modules define `execute()` —

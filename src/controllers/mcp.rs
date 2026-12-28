@@ -1,108 +1,373 @@
-//! Minimal MCP (Model Context Protocol) server over Streamable HTTP.
+//! MCP (Model Context Protocol) server over Streamable HTTP.
 //!
 //! Stateless POST-only transport: `POST /mcp` accepts JSON-RPC 2.0 requests
-//! (`initialize`, `ping`, `tools/list`, `tools/call`); notifications get an
-//! empty 200. Authentication is the normal doktype one (Bearer token or API
-//! key via the `authz` extractor), and every tool call runs through the same
-//! document service + permission checks as the REST API — there is no
-//! separate, weaker code path for agents.
+//! (`initialize`, `ping`, `server/discover`, `resources/list`, `tools/list`,
+//! `tools/call`); notifications get an empty 200. Authentication is the normal
+//! doktype one (Bearer token or API key via the `authz` extractor), and every
+//! tool call runs through the same document service + permission checks as
+//! the REST API — there is no separate, weaker code path for agents.
+//!
+//! Tool surface parity with Frappe's `frappe.mcp` (v16): the 13 Frappe tools
+//! (`search_doctypes`, `get_doctype_schema`, `search_methods`,
+//! `get_method_schema`, `list_document_methods`, `list_documents`,
+//! `get_document`, `count_documents`, `create_document`, `update_document`,
+//! `delete_document`, `call_method`, `call_document_method`) with Frappe
+//! argument shapes, result envelopes and annotations. Method tools are
+//! System-Manager-only, exactly as in Frappe's registry (hidden from
+//! `tools/list` and refused when called by other roles). Two doktype legacy
+//! tools (`list_doctypes`, `describe_doctype`) remain as aliases, and the
+//! handlers accept their argument spellings (`doc` for `data`, `offset` for
+//! `start`) so existing doktype MCP clients keep working.
+//!
+//! Documented divergences from `frappe.mcp`: no Skills extension
+//! (`skills/list`, `skills/get`, `resources/read` — doktype has no app skill
+//! files); `call_method` reaches only `frappe.ping` and `script.*` API Server
+//! Scripts (the full `/api/method` dispatch is HTTP-handler-bound);
+//! `get_method_schema` has no per-method argument lists/docstrings for
+//! built-in methods (Rust match arms carry none to introspect);
+//! document methods are the lifecycle trio (submit/cancel/amend) rather than
+//! arbitrary controller methods; the endpoint-level role gate
+//! (`additional_mcp_roles`) is not implemented — document tools rely on the
+//! same per-document permissions as REST.
 
 use loco_rs::prelude::*;
 use serde_json::{json, Value};
 
 use crate::document_service::{self, ListOptions};
-use crate::permissions::UserContext;
+use crate::permissions::{self, Access, Action, UserContext};
 use crate::{authz, doctype::Document, shared};
 
-/// The tool catalog: generic document operations parameterized by DocType,
-/// so the list stays small no matter how many DocTypes exist.
+/// Tools only System Managers may see or call (Frappe `registry()` hides the
+/// method tools from every other role).
+const METHOD_TOOLS: &[&str] = &[
+    "search_methods",
+    "get_method_schema",
+    "list_document_methods",
+    "call_method",
+    "call_document_method",
+];
+
+/// Built-in whitelisted methods dispatched by `/api/method` (mirrors the
+/// match arms in `controllers/method.rs`; keep in sync when adding arms).
+const BUILTIN_METHODS: &[&str] = &[
+    "frappe.add_user_permission",
+    "frappe.auth.get_logged_user",
+    "frappe.automation.doctype.auto_repeat.auto_repeat.make_auto_repeat",
+    "frappe.cache.clear",
+    "frappe.cache.delete_value",
+    "frappe.cache.get_value",
+    "frappe.cache.invalidate",
+    "frappe.cache.set_value",
+    "frappe.cache.stats",
+    "frappe.client.add_tag",
+    "frappe.client.bulk_update",
+    "frappe.client.cancel",
+    "frappe.client.delete",
+    "frappe.client.get",
+    "frappe.client.get_count",
+    "frappe.client.get_list",
+    "frappe.client.insert",
+    "frappe.client.remove_tag",
+    "frappe.client.rename_doc",
+    "frappe.client.save",
+    "frappe.client.set_value",
+    "frappe.client.submit",
+    "frappe.client.update",
+    "frappe.client.validate_link_and_fetch",
+    "frappe.core.doctype.background_task.background_task.get_recent_tasks",
+    "frappe.core.doctype.data_import.data_import.import_file",
+    "frappe.core.doctype.session_default_settings.session_default_settings.get_session_default_values",
+    "frappe.core.doctype.user.user.change_password",
+    "frappe.core.doctype.user.user.update_password",
+    "frappe.core.doctype.user_permission.user_permission.get_current_user_permissions",
+    "frappe.delete_file",
+    "frappe.desk.desktop.get_desktop_page",
+    "frappe.desk.doctype.tag.tag.add_tag",
+    "frappe.desk.doctype.tag.tag.remove_tag",
+    "frappe.desk.form.assign_to.add",
+    "frappe.desk.form.assign_to.remove",
+    "frappe.desk.form.load.get_docinfo",
+    "frappe.desk.form.load.getdoc",
+    "frappe.desk.form.load.getdoctype",
+    "frappe.desk.form.save.cancel",
+    "frappe.desk.form.save.savedocs",
+    "frappe.desk.form.save.submit",
+    "frappe.desk.listview.delete_filter",
+    "frappe.desk.listview.get_saved_filters",
+    "frappe.desk.listview.save_filter",
+    "frappe.desk.query_report.run",
+    "frappe.desk.query_report.save_report",
+    "frappe.desk.reportview.bulk_update",
+    "frappe.desk.reportview.export_query",
+    "frappe.desk.reportview.get",
+    "frappe.desk.search.search_link",
+    "frappe.email.queue.flush",
+    "frappe.get_roles",
+    "frappe.get_user_permissions",
+    "frappe.model.utils.user_settings.get",
+    "frappe.model.utils.user_settings.save",
+    "frappe.model.workflow.apply_workflow",
+    "frappe.model.workflow.get_transitions",
+    "frappe.permissions.add_user_permission",
+    "frappe.permissions.remove_user_permission",
+    "frappe.ping",
+    "frappe.remove_user_permission",
+    "frappe.schema.migration_status",
+    "frappe.scripts.reload",
+    "frappe.share.add",
+    "frappe.share.get_users",
+    "frappe.share.remove",
+    "frappe.translate.get_boot_translations",
+    "frappe.translate.get_translation_dict",
+    "frappe.translate.translate",
+    "frappe.typst.download_pdf",
+    "frappe.utils.global_search.search",
+    "frappe.utils.log_error",
+    "frappe.utils.now",
+    "frappe.utils.print_format.download_pdf",
+];
+
+/// Layout-only fieldtypes excluded from `get_doctype_schema` (Frappe
+/// `NO_VALUE_FIELDS` minus Table/Table MultiSelect, which carry data).
+const LAYOUT_FIELDTYPES: &[&str] = &[
+    "Section Break",
+    "Column Break",
+    "Tab Break",
+    "Attachment Gallery",
+    "HTML",
+    "Button",
+    "Image",
+    "Fold",
+    "Heading",
+    "Vue Component",
+];
+
+const DOC_METHOD_DESCRIPTIONS: &[(&str, &str)] = &[
+    (
+        "submit",
+        "Submit a submittable document (docstatus 0 to 1).",
+    ),
+    ("cancel", "Cancel a submitted document (docstatus 1 to 2)."),
+    ("amend", "Create an amended copy of a cancelled document."),
+];
+
+/// The full tool catalog: the 13 Frappe tools plus the two doktype legacy
+/// aliases. Generic over DocType, so the list stays small no matter how many
+/// DocTypes exist.
 pub fn tools_catalog() -> Value {
     json!([
         {
-            "name": "list_doctypes",
-            "description": "List every DocType available on this doktype instance, with module and kind (standard / child table / single).",
-            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}
+            "name": "search_doctypes",
+            "description": "Search DocType names that contain the query string, or any of a list of them. Returns up to limit names (default 50), without child tables.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"description": "Substring, or list of substrings (matches any)."},
+                    "limit": {"type": "integer", "default": 50}
+                },
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
         },
         {
-            "name": "describe_doctype",
-            "description": "Get one DocType's full metadata (fields, types, required flags, permissions). Call this before creating or updating documents.",
+            "name": "get_doctype_schema",
+            "description": "Get fields and permissions of a DocType.",
             "inputSchema": {
                 "type": "object",
                 "required": ["doctype"],
-                "properties": {"doctype": {"type": "string", "description": "DocType name, e.g. ToDo"}},
+                "properties": {"doctype": {"type": "string"}},
                 "additionalProperties": false
-            }
+            },
+            "annotations": {"readOnlyHint": true}
+        },
+        {
+            "name": "search_methods",
+            "description": "Search whitelisted methods and document methods.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {"query": {"type": "string"}},
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
+        },
+        {
+            "name": "get_method_schema",
+            "description": "Get arguments and docstring of a whitelisted method by dotted path, or by method name with doctype.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["method"],
+                "properties": {
+                    "method": {"type": "string"},
+                    "doctype": {"type": "string"}
+                },
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
+        },
+        {
+            "name": "list_document_methods",
+            "description": "List whitelisted document methods of a DocType.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["doctype"],
+                "properties": {"doctype": {"type": "string"}},
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
         },
         {
             "name": "list_documents",
-            "description": "List documents of a DocType with optional filters (Frappe-style: object or [[field, op, value], ...]), paging and ordering.",
+            "description": "List documents like frappe.get_list.",
             "inputSchema": {
                 "type": "object",
                 "required": ["doctype"],
                 "properties": {
                     "doctype": {"type": "string"},
-                    "limit": {"type": "integer", "default": 20},
-                    "offset": {"type": "integer", "default": 0},
+                    "filters": {"description": "Object map or [field, operator, value] triples."},
+                    "fields": {"type": "array", "items": {"type": "string"}},
                     "order_by": {"type": "string"},
-                    "filters": {"description": "Object map or [field, operator, value] triples."}
+                    "start": {"type": "integer", "default": 0},
+                    "limit": {"type": "integer", "default": 20}
                 },
                 "additionalProperties": false
-            }
+            },
+            "annotations": {"readOnlyHint": true}
         },
         {
             "name": "get_document",
-            "description": "Read one document by DocType and name.",
+            "description": "Get one document with its child tables.",
             "inputSchema": {
                 "type": "object",
                 "required": ["doctype", "name"],
                 "properties": {
                     "doctype": {"type": "string"},
-                    "name": {"type": "string"}
+                    "name": {"description": "Document name (string; integers are coerced)."}
                 },
                 "additionalProperties": false
-            }
+            },
+            "annotations": {"readOnlyHint": true}
+        },
+        {
+            "name": "count_documents",
+            "inputSchema": {
+                "type": "object",
+                "required": ["doctype"],
+                "properties": {
+                    "doctype": {"type": "string"},
+                    "filters": {"description": "Object map or [field, operator, value] triples."}
+                },
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
         },
         {
             "name": "create_document",
-            "description": "Create a document of a DocType. Field values are validated/coerced server-side; naming/autoname applies as in the REST API.",
             "inputSchema": {
                 "type": "object",
-                "required": ["doctype", "doc"],
+                "required": ["doctype", "data"],
                 "properties": {
                     "doctype": {"type": "string"},
-                    "doc": {"type": "object", "description": "Field values keyed by fieldname."}
+                    "data": {"type": "object", "description": "Field values keyed by fieldname."}
                 },
                 "additionalProperties": false
-            }
+            },
+            "annotations": {"destructiveHint": false}
         },
         {
             "name": "update_document",
-            "description": "Patch fields of an existing document.",
             "inputSchema": {
                 "type": "object",
-                "required": ["doctype", "name", "doc"],
+                "required": ["doctype", "name", "data"],
                 "properties": {
                     "doctype": {"type": "string"},
-                    "name": {"type": "string"},
-                    "doc": {"type": "object", "description": "Field values to merge."}
+                    "name": {"description": "Document name (string; integers are coerced)."},
+                    "data": {"type": "object", "description": "Field values to merge."}
                 },
                 "additionalProperties": false
-            }
+            },
+            "annotations": {"destructiveHint": true}
         },
         {
             "name": "delete_document",
-            "description": "Delete one document by DocType and name.",
             "inputSchema": {
                 "type": "object",
                 "required": ["doctype", "name"],
                 "properties": {
                     "doctype": {"type": "string"},
-                    "name": {"type": "string"}
+                    "name": {"description": "Document name (string; integers are coerced)."}
                 },
                 "additionalProperties": false
-            }
+            },
+            "annotations": {"destructiveHint": true}
+        },
+        {
+            "name": "call_method",
+            "description": "Call a whitelisted method by dotted path, or an API Server Script by name.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["method"],
+                "properties": {
+                    "method": {"type": "string"},
+                    "args": {"type": "object", "default": {}}
+                },
+                "additionalProperties": false
+            },
+            "annotations": {"destructiveHint": true}
+        },
+        {
+            "name": "call_document_method",
+            "description": "Call a whitelisted method of one document, such as submit or cancel.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["doctype", "name", "method"],
+                "properties": {
+                    "doctype": {"type": "string"},
+                    "name": {"description": "Document name (string; integers are coerced)."},
+                    "method": {"type": "string"},
+                    "args": {"type": "object", "default": {}}
+                },
+                "additionalProperties": false
+            },
+            "annotations": {"destructiveHint": true}
+        },
+        {
+            "name": "list_doctypes",
+            "description": "List every DocType available on this doktype instance, with module and kind (standard / child table / single). Doktype legacy alias of search_doctypes without query support.",
+            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
+            "annotations": {"readOnlyHint": true}
+        },
+        {
+            "name": "describe_doctype",
+            "description": "Get one DocType's full metadata (fields, types, required flags, permissions). Doktype legacy alias of get_doctype_schema with the raw definition. Call this before creating or updating documents.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["doctype"],
+                "properties": {"doctype": {"type": "string"}},
+                "additionalProperties": false
+            },
+            "annotations": {"readOnlyHint": true}
         }
     ])
+}
+
+/// Catalog as visible to one caller: method tools are hidden unless the
+/// caller is a System Manager (Frappe `registry()` gating).
+pub fn tools_catalog_for(user: &UserContext) -> Value {
+    let all = tools_catalog();
+    if user.has_role("System Manager") {
+        return all;
+    }
+    let filtered: Vec<Value> = all
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter(|tool| !METHOD_TOOLS.contains(&tool["name"].as_str().unwrap_or_default()))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    Value::Array(filtered)
 }
 
 fn rpc_result(id: &Value, result: Value) -> Value {
@@ -113,16 +378,42 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
-fn initialize_result(params: &Value) -> Value {
+fn server_info() -> Value {
+    json!({"name": "doktype", "version": env!("CARGO_PKG_VERSION")})
+}
+
+fn capabilities() -> Value {
+    json!({"tools": {"listChanged": false}, "resources": {}})
+}
+
+fn server_instructions(user: &UserContext) -> String {
+    format!(
+        "Doktype MCP: call search_doctypes, then get_doctype_schema for a DocType's fields, then list/get/create/update/delete documents. Tool arguments take the same values as the matching REST endpoints. You are connected as {}. All calls run with the caller's doktype permissions.",
+        user.email
+    )
+}
+
+fn initialize_result(params: &Value, user: &UserContext) -> Value {
     let protocol_version = params
         .get("protocolVersion")
         .and_then(|v| v.as_str())
         .unwrap_or("2025-03-26");
     json!({
         "protocolVersion": protocol_version,
-        "capabilities": {"tools": {"listChanged": false}},
-        "serverInfo": {"name": "doktype", "version": env!("CARGO_PKG_VERSION")},
-        "instructions": "Doktype MCP: call list_doctypes, then describe_doctype for a DocType's fields, then list/get/create/update/delete documents. All calls run with the caller's doktype permissions."
+        "capabilities": capabilities(),
+        "serverInfo": server_info(),
+        "instructions": server_instructions(user)
+    })
+}
+
+fn discover_result(user: &UserContext) -> Value {
+    json!({
+        "supportedVersions": ["2026-07-28", "2025-11-25"],
+        "capabilities": capabilities(),
+        "serverInfo": server_info(),
+        "instructions": server_instructions(user),
+        "ttlMs": 3600000,
+        "cacheScope": "private"
     })
 }
 
@@ -133,8 +424,95 @@ fn arg_str(args: &Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("'{key}' is required and must be a string"))
 }
 
+/// Frappe `DocumentName`: autoincrement names arrive as integers and are
+/// coerced to strings, as REST URLs give them.
+fn arg_name(args: &Value, key: &str) -> Result<String, String> {
+    match args.get(key) {
+        Some(Value::String(s)) if !s.is_empty() => Ok(s.clone()),
+        Some(Value::Number(n)) => Ok(n.to_string()),
+        _ => Err(format!(
+            "'{key}' is required and must be a string or integer"
+        )),
+    }
+}
+
 fn arg_i64(args: &Value, key: &str, default: i64) -> i64 {
     args.get(key).and_then(|v| v.as_i64()).unwrap_or(default)
+}
+
+/// Create/update payload: Frappe calls it `data`; doktype's legacy MCP
+/// spelling was `doc`. Both are accepted.
+fn arg_doc(args: &Value) -> Result<Value, String> {
+    args.get("data")
+        .or_else(|| args.get("doc"))
+        .filter(|v| v.is_object())
+        .cloned()
+        .ok_or_else(|| "'data' is required and must be an object".to_string())
+}
+
+/// Per-tool argument contract (Frappe validates strictly with
+/// `extra="forbid"`): required keys present, unknown keys rejected.
+fn validate_arguments(name: &str, args: &Value) -> Result<(), String> {
+    let (required, allowed): (&[&str], &[&str]) = match name {
+        "search_doctypes" => (&[], &["query", "limit"]),
+        "get_doctype_schema" | "describe_doctype" | "list_document_methods" => {
+            (&["doctype"], &["doctype"])
+        }
+        "search_methods" => (&["query"], &["query"]),
+        "get_method_schema" => (&["method"], &["method", "doctype"]),
+        "list_documents" => (
+            &["doctype"],
+            &[
+                "doctype", "filters", "fields", "order_by", "start", "limit", "offset",
+            ],
+        ),
+        "get_document" | "delete_document" => (&["doctype", "name"], &["doctype", "name", "force"]),
+        "count_documents" => (&["doctype"], &["doctype", "filters"]),
+        "create_document" => (&["doctype"], &["doctype", "data", "doc"]),
+        "update_document" => (&["doctype", "name"], &["doctype", "name", "data", "doc"]),
+        "call_method" => (&["method"], &["method", "args"]),
+        "call_document_method" => (
+            &["doctype", "name", "method"],
+            &["doctype", "name", "method", "args"],
+        ),
+        "list_doctypes" => (&[], &[]),
+        _ => return Ok(()),
+    };
+    let obj = args
+        .as_object()
+        .ok_or_else(|| "Invalid tool arguments: arguments must be an object".to_string())?;
+    let mut issues: Vec<String> = Vec::new();
+    for key in required {
+        if !obj.contains_key(*key) {
+            issues.push(format!("{key}: field required"));
+        }
+    }
+    if name == "create_document" && !obj.contains_key("data") && !obj.contains_key("doc") {
+        issues.push("data: field required".to_string());
+    }
+    if name == "update_document" && !obj.contains_key("data") && !obj.contains_key("doc") {
+        issues.push("data: field required".to_string());
+    }
+    for key in obj.keys() {
+        if !allowed.contains(&key.as_str()) {
+            issues.push(format!("{key}: Extra inputs are not permitted"));
+        }
+    }
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("Invalid tool arguments: {}", issues.join("; ")))
+    }
+}
+
+fn document_method_descriptions(dt: &crate::doctype::DocType) -> Vec<Value> {
+    if !dt.is_submittable {
+        return Vec::new();
+    }
+    DOC_METHOD_DESCRIPTIONS
+        .iter()
+        .map(|(method, description)| json!({"method": method, "description": description}))
+        .collect()
 }
 
 async fn call_tool(
@@ -143,11 +521,47 @@ async fn call_tool(
     name: &str,
     args: &Value,
 ) -> Result<Value, String> {
+    if METHOD_TOOLS.contains(&name) && !user.has_role("System Manager") {
+        return Err(format!("Unknown MCP tool: {name}"));
+    }
+    validate_arguments(name, args)?;
     let db = shared::turso_db(ctx).map_err(|err| err.to_string())?;
     let registry = crate::initializers::doctype::ensure_registry(ctx)
         .await
         .map_err(|err| err.to_string())?;
     match name {
+        "search_doctypes" => {
+            let queries: Vec<String> = match args.get("query") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::String(s)) => vec![s.clone()],
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect(),
+                Some(_) => {
+                    return Err(
+                        "Invalid tool arguments: query must be a string or list of strings"
+                            .to_string(),
+                    )
+                }
+            };
+            let limit = arg_i64(args, "limit", 50).max(1) as usize;
+            let mut names: Vec<String> = registry
+                .list()
+                .iter()
+                .filter(|dt| !dt.istable)
+                .map(|dt| dt.name.clone())
+                .filter(|n| {
+                    queries.is_empty()
+                        || queries
+                            .iter()
+                            .any(|q| n.to_lowercase().contains(&q.to_lowercase()))
+                })
+                .collect();
+            names.sort();
+            names.truncate(limit);
+            Ok(json!({"result": names}))
+        }
         "list_doctypes" => {
             let out: Vec<Value> = registry
                 .list()
@@ -171,17 +585,73 @@ async fn call_tool(
                 .ok_or_else(|| format!("DocType '{doctype}' not found"))?;
             serde_json::to_value(&dt).map_err(|err| err.to_string())
         }
+        "get_doctype_schema" => {
+            let doctype = arg_str(args, "doctype")?;
+            let dt = registry
+                .get(&doctype)
+                .ok_or_else(|| format!("DocType '{doctype}' not found"))?;
+            let allowed = |action: Action| {
+                !dt.istable && permissions::access(&dt, user, action, 0) != Access::Deny
+            };
+            let fields: Vec<Value> = dt
+                .fields
+                .iter()
+                .filter(|f| !LAYOUT_FIELDTYPES.contains(&f.fieldtype.as_str()))
+                .map(|f| {
+                    let mut entry = json!({
+                        "fieldname": f.fieldname,
+                        "fieldtype": f.fieldtype,
+                        "label": f.label,
+                        "reqd": f.reqd,
+                        "read_only": f.read_only,
+                        "permlevel": f.permlevel,
+                    });
+                    if !f.options.is_empty() {
+                        entry["options"] = json!(f.options);
+                    }
+                    entry
+                })
+                .collect();
+            Ok(json!({
+                "module": dt.module,
+                "is_submittable": dt.is_submittable,
+                "is_single": dt.issingle,
+                "is_child_table": dt.istable,
+                "title_field": dt.title_field(),
+                "fields": fields,
+                "permissions": {
+                    "read": allowed(Action::Read),
+                    "write": allowed(Action::Write),
+                    "create": allowed(Action::Create),
+                    "delete": allowed(Action::Delete),
+                    "submit": allowed(Action::Submit),
+                    "cancel": allowed(Action::Cancel),
+                    "amend": allowed(Action::Amend),
+                }
+            }))
+        }
         "list_documents" => {
             let doctype = arg_str(args, "doctype")?;
+            let start = arg_i64(args, "start", arg_i64(args, "offset", 0)).max(0);
+            let fields: Vec<String> = args
+                .get("fields")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
+                .filter(|v: &Vec<String>| !v.is_empty())
+                .unwrap_or_else(|| vec!["*".to_string()]);
             let options = ListOptions {
-                limit_start: arg_i64(args, "offset", 0).max(0),
+                limit_start: start,
                 limit: arg_i64(args, "limit", 20).max(1),
                 order_by: args
                     .get("order_by")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string(),
-                fields: vec!["*".to_string()],
+                fields,
                 filters: args.get("filters").cloned().unwrap_or(Value::Null),
             };
             let (docs, total) = document_service::list_with_ctx(
@@ -194,11 +664,37 @@ async fn call_tool(
             )
             .await
             .map_err(|err| err.to_string())?;
-            Ok(json!({"data": docs, "total": total}))
+            let has_next = start + (docs.len() as i64) < total;
+            Ok(json!({
+                "documents": docs,
+                "has_next_page": has_next,
+                "data": docs,
+                "total": total
+            }))
+        }
+        "count_documents" => {
+            let doctype = arg_str(args, "doctype")?;
+            let options = ListOptions {
+                limit: 1,
+                fields: vec!["name".to_string()],
+                filters: args.get("filters").cloned().unwrap_or(Value::Null),
+                ..Default::default()
+            };
+            let (_, total) = document_service::list_with_ctx(
+                db.connection(),
+                &registry,
+                &doctype,
+                user,
+                &options,
+                Some(ctx),
+            )
+            .await
+            .map_err(|err| err.to_string())?;
+            Ok(json!({"result": total}))
         }
         "get_document" => {
             let doctype = arg_str(args, "doctype")?;
-            let doc_name = arg_str(args, "name")?;
+            let doc_name = arg_name(args, "name")?;
             let doc = document_service::get_with_ctx(
                 db.connection(),
                 &registry,
@@ -213,16 +709,12 @@ async fn call_tool(
         }
         "create_document" => {
             let doctype = arg_str(args, "doctype")?;
-            let doc_value = args
-                .get("doc")
-                .cloned()
-                .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
             let created = document_service::create(
                 ctx,
                 db.connection(),
                 &registry,
                 &doctype,
-                Document::from_value(doc_value),
+                Document::from_value(arg_doc(args)?),
                 user,
             )
             .await
@@ -231,18 +723,14 @@ async fn call_tool(
         }
         "update_document" => {
             let doctype = arg_str(args, "doctype")?;
-            let doc_name = arg_str(args, "name")?;
-            let doc_value = args
-                .get("doc")
-                .cloned()
-                .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
+            let doc_name = arg_name(args, "name")?;
             let updated = document_service::update(
                 ctx,
                 db.connection(),
                 &registry,
                 &doctype,
                 &doc_name,
-                Document::from_value(doc_value),
+                Document::from_value(arg_doc(args)?),
                 user,
             )
             .await
@@ -251,7 +739,7 @@ async fn call_tool(
         }
         "delete_document" => {
             let doctype = arg_str(args, "doctype")?;
-            let doc_name = arg_str(args, "name")?;
+            let doc_name = arg_name(args, "name")?;
             document_service::delete(
                 ctx,
                 db.connection(),
@@ -264,6 +752,119 @@ async fn call_tool(
             .await
             .map_err(|err| err.to_string())?;
             Ok(json!({"deleted": doc_name, "doctype": doctype}))
+        }
+        "search_methods" => {
+            let query = arg_str(args, "query")?;
+            if query.is_empty() {
+                return Err(
+                    "Invalid tool arguments: query: String should have at least 1 character"
+                        .to_string(),
+                );
+            }
+            let needle = query.to_lowercase();
+            let mut entries: Vec<Value> = Vec::new();
+            for method in BUILTIN_METHODS {
+                if method.to_lowercase().contains(&needle) {
+                    entries.push(json!({"method": method, "kind": "whitelisted"}));
+                }
+            }
+            for name in crate::scripts::api_method_names(ctx) {
+                let full = format!("script.{name}");
+                if full.to_lowercase().contains(&needle) {
+                    entries.push(json!({"method": full, "kind": "api_script"}));
+                }
+            }
+            for dt in registry.list() {
+                if !dt.is_submittable {
+                    continue;
+                }
+                for (method, _) in DOC_METHOD_DESCRIPTIONS {
+                    if method.to_lowercase().contains(&needle) {
+                        entries.push(json!({
+                            "method": method,
+                            "kind": "document",
+                            "doctype": dt.name,
+                        }));
+                    }
+                }
+            }
+            entries.truncate(100);
+            Ok(json!({"result": entries}))
+        }
+        "get_method_schema" => {
+            let method = arg_str(args, "method")?;
+            if let Some(doctype) = args.get("doctype").and_then(|v| v.as_str()) {
+                let dt = registry
+                    .get(doctype)
+                    .ok_or_else(|| format!("DocType '{doctype}' not found"))?;
+                return document_method_descriptions(&dt)
+                    .iter()
+                    .find(|entry| entry["method"] == method)
+                    .cloned()
+                    .ok_or_else(|| format!("document method '{method}' not found on '{doctype}'"));
+            }
+            if let Some(name) = method.strip_prefix("script.") {
+                if crate::scripts::has_method(ctx, name) {
+                    return Ok(json!({
+                        "description": "API Server Script method",
+                        "script": name,
+                    }));
+                }
+            }
+            if BUILTIN_METHODS.contains(&method.as_str()) {
+                return Ok(json!({
+                    "description": "Whitelisted method dispatched by /api/method; arguments follow the REST method contract.",
+                }));
+            }
+            Err(format!("method '{method}' not found"))
+        }
+        "list_document_methods" => {
+            let doctype = arg_str(args, "doctype")?;
+            let dt = registry
+                .get(&doctype)
+                .ok_or_else(|| format!("DocType '{doctype}' not found"))?;
+            Ok(json!({"result": document_method_descriptions(&dt)}))
+        }
+        "call_method" => {
+            let method = arg_str(args, "method")?;
+            let call_args = args.get("args").cloned().unwrap_or_else(|| json!({}));
+            if method == "frappe.ping" {
+                return Ok(json!({"result": "pong"}));
+            }
+            if let Some(name) = method.strip_prefix("script.") {
+                let result = crate::scripts::run_method(ctx, name, call_args)
+                    .map_err(|err| err.to_string())?;
+                return Ok(json!({"result": result}));
+            }
+            Err(format!(
+                "method '{method}' is not callable over MCP (v1: frappe.ping and script.* API methods only; use the REST /api/method endpoint for others)"
+            ))
+        }
+        "call_document_method" => {
+            let doctype = arg_str(args, "doctype")?;
+            let doc_name = arg_name(args, "name")?;
+            let method = arg_str(args, "method")?;
+            let doc = match method.as_str() {
+                "submit" => {
+                    document_service::submit(ctx, db.connection(), &registry, &doctype, &doc_name, user)
+                        .await
+                }
+                "cancel" => {
+                    document_service::cancel(ctx, db.connection(), &registry, &doctype, &doc_name, user)
+                        .await
+                }
+                "amend" => {
+                    document_service::amend(ctx, db.connection(), &registry, &doctype, &doc_name, user)
+                        .await
+                }
+                other => {
+                    return Err(format!(
+                        "document method '{other}' not found on '{doctype}' (v1: submit, cancel, amend)"
+                    ))
+                }
+            }
+            .map_err(|err| err.to_string())?;
+            Ok(json!({"result": doc.as_json(), "document": doc.as_json()}))
         }
         other => Err(format!("unknown tool '{other}'")),
     }
@@ -282,9 +883,18 @@ async fn handle(
         return format::empty_json();
     };
     let response = match method {
-        "initialize" => rpc_result(&id, initialize_result(&params)),
+        "initialize" => rpc_result(&id, initialize_result(&params, &user)),
         "ping" => rpc_result(&id, json!({})),
-        "tools/list" => rpc_result(&id, json!({"tools": tools_catalog()})),
+        "server/discover" => rpc_result(&id, discover_result(&user)),
+        "resources/list" => rpc_result(&id, json!({"resources": []})),
+        "tools/list" => rpc_result(
+            &id,
+            json!({
+                "tools": tools_catalog_for(&user),
+                "ttlMs": 3600000,
+                "cacheScope": "private"
+            }),
+        ),
         "tools/call" => {
             let tool_name = params
                 .get("name")
@@ -352,29 +962,47 @@ pub fn admin_routes() -> Routes {
 mod tests {
     use super::*;
 
+    fn manager() -> UserContext {
+        UserContext::new("manager@example.com", vec!["System Manager".to_string()])
+    }
+
+    fn plain_user() -> UserContext {
+        UserContext::new("user@example.com", vec!["All".to_string()])
+    }
+
     #[test]
     fn initialize_result_shape() {
-        let result = initialize_result(&json!({"protocolVersion": "2025-06-18"}));
+        let user = manager();
+        let result = initialize_result(&json!({"protocolVersion": "2025-06-18"}), &user);
         assert_eq!(result["protocolVersion"], "2025-06-18");
         assert_eq!(result["serverInfo"]["name"], "doktype");
         assert_eq!(result["capabilities"]["tools"]["listChanged"], false);
-        let fallback = initialize_result(&json!({}));
+        assert_eq!(result["capabilities"]["resources"], json!({}));
+        let fallback = initialize_result(&json!({}), &user);
         assert_eq!(fallback["protocolVersion"], "2025-03-26");
     }
 
     #[test]
-    fn catalog_has_core_tools_with_required_params() {
+    fn catalog_has_frappe_tools_with_required_params() {
         let catalog = tools_catalog();
         let arr = catalog.as_array().expect("catalog array");
         let names: Vec<&str> = arr.iter().filter_map(|t| t["name"].as_str()).collect();
         for expected in [
-            "list_doctypes",
-            "describe_doctype",
+            "search_doctypes",
+            "get_doctype_schema",
+            "search_methods",
+            "get_method_schema",
+            "list_document_methods",
             "list_documents",
             "get_document",
+            "count_documents",
             "create_document",
             "update_document",
             "delete_document",
+            "call_method",
+            "call_document_method",
+            "list_doctypes",
+            "describe_doctype",
         ] {
             assert!(names.contains(&expected), "missing tool {expected}");
         }
@@ -383,11 +1011,77 @@ mod tests {
             .find(|t| t["name"] == "list_documents")
             .expect("list_documents tool");
         assert_eq!(list_docs["inputSchema"]["required"], json!(["doctype"]));
+        assert_eq!(list_docs["annotations"]["readOnlyHint"], json!(true));
         let create = arr
             .iter()
             .find(|t| t["name"] == "create_document")
             .expect("create_document tool");
-        assert_eq!(create["inputSchema"]["required"], json!(["doctype", "doc"]));
+        assert_eq!(
+            create["inputSchema"]["required"],
+            json!(["doctype", "data"])
+        );
+        let delete = arr
+            .iter()
+            .find(|t| t["name"] == "delete_document")
+            .expect("delete_document tool");
+        assert_eq!(delete["annotations"]["destructiveHint"], json!(true));
+    }
+
+    #[test]
+    fn method_tools_hidden_from_non_managers() {
+        let visible: Vec<String> = tools_catalog_for(&plain_user())
+            .as_array()
+            .expect("array")
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(str::to_string))
+            .collect();
+        for tool in METHOD_TOOLS {
+            assert!(
+                !visible.iter().any(|n| n == tool),
+                "{tool} leaked to plain user"
+            );
+        }
+        assert!(visible.contains(&"list_documents".to_string()));
+        let manager_visible = tools_catalog_for(&manager());
+        assert_eq!(
+            manager_visible.as_array().expect("array").len(),
+            tools_catalog().as_array().expect("array").len()
+        );
+    }
+
+    #[test]
+    fn validate_arguments_rejects_missing_and_extra() {
+        assert!(validate_arguments("get_document", &json!({"doctype": "ToDo"})).is_err());
+        let extra = validate_arguments(
+            "get_document",
+            &json!({"doctype": "ToDo", "name": "x", "bogus": 1}),
+        )
+        .unwrap_err();
+        assert!(extra.contains("Invalid tool arguments"), "{extra}");
+        assert!(extra.contains("bogus"), "{extra}");
+        assert!(
+            validate_arguments("create_document", &json!({"doctype": "ToDo", "data": {}})).is_ok()
+        );
+        // Legacy doktype spelling still validates.
+        assert!(
+            validate_arguments("create_document", &json!({"doctype": "ToDo", "doc": {}})).is_ok()
+        );
+        assert!(validate_arguments("create_document", &json!({"doctype": "ToDo"})).is_err());
+    }
+
+    #[test]
+    fn arg_name_coerces_integers() {
+        assert_eq!(arg_name(&json!({"name": 42}), "name").unwrap(), "42");
+        assert_eq!(arg_name(&json!({"name": "abc"}), "name").unwrap(), "abc");
+        assert!(arg_name(&json!({}), "name").is_err());
+    }
+
+    #[test]
+    fn discover_shape() {
+        let result = discover_result(&manager());
+        assert!(result["supportedVersions"].as_array().is_some());
+        assert_eq!(result["ttlMs"], json!(3600000));
+        assert_eq!(result["cacheScope"], json!("private"));
     }
 
     #[test]
