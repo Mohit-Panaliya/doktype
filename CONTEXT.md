@@ -1120,6 +1120,48 @@ a bare directory booted, served health + the embedded Desk, logged in
 and created a ToDo. Release workflow gains a GHCR build/push job on
 tags. Release row stays 🟡 (signing needs maintainer certificates).
 
+
+**Patches runner + Patch Log shipped (2026-12-28, Tier 4):** `Patch Log`
+seeded (hash autoname, patch/skipped/traceback, System Manager read).
+`src/patches.rs` mirrors Frappe `patch_handler.py`: INI
+`[pre_model_sync]`/`[post_model_sync]` (run pre-then-post regardless of
+file order) or legacy flat list (= pre), full-line `#` comments skipped,
+trailing comments kept in the logged identity (the `#2` rerun-marker
+trick), `finally:` deferred to the end, executed set = Patch Log rows
+with `skipped = 0`. Bodies resolve in the sandbox: dotted lines run the
+`Server Script` with `script_type = Patch` and that method_name
+(defines `execute()`, fallback `run(args)` / same-named API script);
+`execute:` lines run JS on the `frappe.db` bridge (`run_patch`/
+`run_patch_snippet` in `scripts.rs`; a `JSON.stringify(undefined)`
+conversion trap was found by the smoke and fixed by normalising to
+null). Runs at boot from `DOKTYPE_PATCHES_FILE` or `./patches.txt`
+(`DOKTYPE_SKIP_PATCHES=1` opts out, `DOKTYPE_PATCHES_SKIP_FAILING=1`
+mirrors `bench migrate --skip-failing`) and via the `patches:run` CLI
+task (`file:`, `skip_failing:1`, `type:`). Skip-failing logs
+`skipped=1`+traceback and the patch retries next run; without it the
+first failure aborts (boot fails loudly). `execute:` lines are never
+never-skipped; dotted paths in `DOKTYPE_NEVER_SKIP_PATCHES` always abort
+(Frappe's `never_skip_patches` hook analogue).
+**Rust Anything identical check:** `rust-anything analyze
+~/frappe/frappe-framework/frappe/modules` inventories `patch_handler.py`
+as one unit, 12 exports (`run_all`, `get_all_patches`,
+`get_patches_from_app`, `parse_as_configfile`, `reload_doc`, `run_single`,
+`execute_patch`, `should_never_skip`, `update_patch_log`, `executed`,
+`PatchError`, `PatchType`), risks incl. dynamic-code at the `exec` line.
+Mapped 1:1: run_all→run_entries/run_from_file, parse_as_configfile→
+parse_patches_txt, execute_patch→run_patch/run_patch_snippet,
+should_never_skip→is_never_skip, update_patch_log→log_patch,
+executed→executed_set — semantics identical (file format, identity,
+order, finally:, skip logic), each covered by 5 parser unit tests +
+`scripts/patches.sh` 24/24 (fail-fast unlogged, skip-failing rows,
+rerun-marker identity, exactly-once side effects across task reruns and
+boot runs). Deliberate divergences: single patches.txt vs per-app
+aggregation (`get_patches_from_app`), JS patch bodies vs Python modules
+(the platform divergence, same as Server Scripts), no per-patch
+transaction rollback (`_patch_mode`), no `reload_doc`/`run_single`
+force API. Client Scripts Tier 4 row corrected ❌→✅ (Tier 2 engine +
+`web/src/clientscripts.ts` already shipped it).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

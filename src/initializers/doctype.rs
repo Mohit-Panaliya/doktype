@@ -52,6 +52,10 @@ impl Initializer for DocTypeInitializer {
         // Load user JavaScript hooks/methods into the sandbox index.
         crate::scripts::reload(ctx).await?;
 
+        // Run pending patches.txt migrations (Frappe runs them during
+        // `bench migrate`; here at boot when a file is configured).
+        crate::patches::run_at_boot(ctx).await?;
+
         // Scaffold seed fixtures own users.id 1..2 in tests; a boot-seeded
         // admin would collide (UNIQUE constraint). Prod/dev keep the
         // first-boot administrator.

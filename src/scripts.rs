@@ -39,6 +39,8 @@ pub struct ScriptStore {
     hooks: HashMap<(String, String), Vec<Hook>>,
     /// method_name -> script
     apis: HashMap<String, Hook>,
+    /// method_name (dotted patch path) -> patch script (`script_type = "Patch"`)
+    patches: HashMap<String, Hook>,
 }
 
 fn store(ctx: &AppContext) -> Arc<ScriptStore> {
@@ -93,6 +95,12 @@ pub async fn reload(ctx: &AppContext) -> Result<()> {
                 let method = text(row, "method_name");
                 if !method.trim().is_empty() {
                     next.apis.insert(method.trim().to_string(), hook);
+                }
+            }
+            "Patch" => {
+                let method = text(row, "method_name");
+                if !method.trim().is_empty() {
+                    next.patches.insert(method.trim().to_string(), hook);
                 }
             }
             _ => {
@@ -875,6 +883,38 @@ pub fn eval_snippet(ctx: &AppContext, source: &str) -> Result<Json, EngineError>
 
 pub fn has_method(ctx: &AppContext, method: &str) -> bool {
     store(ctx).apis.contains_key(method)
+}
+
+/// Run a patch body (`patches.txt` dotted path): a `script_type = "Patch"`
+/// Server Script (falling back to an API script of the same method_name)
+/// that defines `execute()` — Frappe patch modules define `execute()` —
+/// or, failing that, `run(args)`.
+pub fn run_patch(ctx: &AppContext, dotted_path: &str) -> Result<Json, EngineError> {
+    let store = store(ctx);
+    let Some(hook) = store
+        .patches
+        .get(dotted_path)
+        .or_else(|| store.apis.get(dotted_path))
+    else {
+        return Err(EngineError::NotFound(format!(
+            "no Patch Server Script registered for '{dotted_path}' (create one with Script Type = Patch and Method Name = {dotted_path})"
+        )));
+    };
+    let hook = hook.clone();
+    let program = format!(
+        "{source}\nJSON.stringify((function () {{ var r = typeof execute === \"function\" ? execute() : (typeof run === \"function\" ? run(args) : null); return r === undefined ? null : r; }})())",
+        source = hook.source
+    );
+    execute_with_bridge(&program, &[("args", json!({}))], Some(&DbBridge::new(ctx)))
+        .map_err(|err| EngineError::Validation(format!("Patch '{}': {}", hook.name, err)))
+}
+
+/// Run an `execute:` patches.txt snippet (Frappe execs the line's code;
+/// doktype runs it as JS in the same sandbox + `frappe.db` bridge).
+pub fn run_patch_snippet(ctx: &AppContext, source: &str) -> Result<Json, EngineError> {
+    let program = format!("{source}\nJSON.stringify(null)");
+    execute_with_bridge(&program, &[("args", json!({}))], Some(&DbBridge::new(ctx)))
+        .map_err(|err| EngineError::Validation(format!("Patch execute snippet: {err}")))
 }
 
 /// Collects request arguments (query string + JSON body) as a plain object.

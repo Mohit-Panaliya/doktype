@@ -28,6 +28,7 @@ pub mod naming;
 pub mod notifications;
 pub mod openapi;
 pub mod password_crypto;
+pub mod patches;
 pub mod pdf;
 pub mod permissions;
 pub mod portal;

@@ -42,7 +42,7 @@ for the capability matrix per edition.
 | Realtime | SSE `doc_update` + `list_update` on every mutation, targeted `notification` events, progress/custom broadcasts, permission-filtered per subscriber | ✅ Full | In-sandbox `frappe.publish_realtime` via the db bridge |
 | Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
 | Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, scheduled backups, no bench site management |
-| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch) | 🟡 Partial | Bench app/patch ecosystem, client scripts |
+| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner | 🟡 Partial | Bench app/patch ecosystem (per-app aggregation) |
 | Translations | — | ❌ Missing | Planned later (Custom Field / Property Setter overlays ✅ — see engine table) |
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
 | Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
@@ -114,7 +114,7 @@ feature-level roll-up.
 | Visual report builder | ❌ Missing | — |
 | Script Reports / Custom Reports / graph reports | ✅ Full | Script Reports ✅ (Server Script API methods returning {columns,result} or [columns,rows] + trailing chart/message tuple elements, filters passthrough, report-perm gated); Custom Reports ✅ (reference chain, column selection, lookup columns, `save_report`, `scripts/customreport.sh`, Desk builder dialog); graph/chart reports ✅ (script chart passthrough + Add Chart dialog with per-user persisted {type,X,Y}, Bar/Line/Percentage/Pie/Donut rendering) |
 | Letter Head | ✅ Full | `Letter Head` doctype seeded; applied in `download_pdf` (format-pinned or `is_default`), HTML content converted to text, Typst markup supported, disabled skipped; header/footer images pending |
-| Patches & bench app ecosystem (apps, marketplace) | ❌ Missing | App bundles (export/import/watch) + online migration are the shipped equivalents |
+| Patches & bench app ecosystem (apps, marketplace) | 🟡 Partial | `patches.txt` runner + `Patch Log` shipped (INI/legacy formats, `execute:` snippets, `Patch` Server Scripts, boot + `patches:run` task, skip-failing/never-skip; `scripts/patches.sh` 24/24); per-app aggregation still pending. App bundles (export/import/watch) + online migration are the shipped equivalents for the rest |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
 | Kanban board view | 🟡 Partial | Native Desk list page gains a Kanban view grouped by a Select field (or docstatus), drag cards to move (update via API), click to open; group field is auto-picked (status-like Select first), no per-DocType board config yet |
 | Calendar & Gantt views | 🟡 Partial | Native Desk gains Calendar (month grid over a Date/Datetime field or Creation, server-side range filters) and Gantt (month-window bars over start/end date fields, clipped, click-through) views; vendored boot payload `calendars: []` unchanged |

@@ -1608,7 +1608,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("script", "Code", "Script"),
         field("disabled", "Check", "Disabled"),
     ];
-    server_script.fields[0].options = "DocType Event\nAPI".into();
+    server_script.fields[0].options = "DocType Event\nAPI\nPatch".into();
     server_script.fields[0].default = Some(json!("DocType Event"));
     server_script.fields[0].reqd = true;
     server_script.fields[0].in_list_view = true;
@@ -1620,6 +1620,22 @@ pub fn seed_doctypes() -> Vec<DocType> {
     server_script.fields[5].default = Some(json!(0));
     server_script.fields[5].in_list_view = true;
     server_script.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    // Patch Log (Frappe core/doctype/patch_log): one row per executed patch;
+    // `skipped` rows record failures tolerated by a skip-failing run.
+    let mut patch_log = DocType::new("Patch Log", "Core");
+    patch_log.autoname = "hash".into();
+    patch_log.fields = vec![
+        field("patch", "Code", "Patch"),
+        field("skipped", "Check", "Skipped"),
+        field("traceback", "Code", "Traceback"),
+    ];
+    patch_log.fields[0].read_only = true;
+    patch_log.fields[0].in_list_view = true;
+    patch_log.fields[1].in_list_view = true;
+    patch_log.fields[2].read_only = true;
+    patch_log.fields[2].depends_on = "eval:doc.skipped == 1".into();
+    patch_log.permissions = vec![read_perm("System Manager")];
 
     let mut comment = DocType::new("Comment", "Core");
     comment.autoname = "format:CMT-{#####}".into();
@@ -3030,6 +3046,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         user,
         file,
         server_script,
+        patch_log,
         comment,
         tag_link,
         workflow_state,

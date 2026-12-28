@@ -142,7 +142,7 @@ Link widget: `search_link` + images + create-from-link (`can_fill_form`).
 - [ ] **P1 Fixtures export** — Frappe apps declare `fixtures` in `hooks.py` (records synced both ways). Doktype: boot import only (`users.yaml`); bundles carry no records. *Action: bundle `fixtures` section (records by DocType) export+import.*
 - [ ] **P1 Data Import wizard parity** — Frappe template download (from DocFields, `in_import_template`), mapping, Insert/Update/Upsert modes, per-row error log DocType. Doktype `import_file` is a leaner single-shot path.
 - [ ] **P2 Column rename/drop migrations** — rename ✅ shipped (`oldfieldname` executes at table sync, data preserved); column drop still not executed (orphan columns retained).
-- [ ] **P2 Patches** — Frappe `patches.txt` one-shot data patches tracked in `tabPatch Log`. Doktype: no patch runner (bundle scripts are the closest equivalent). *Action only if app ecosystem needs it.*
+- [x] **P2 Patches** — Frappe `patches.txt` one-shot data patches tracked in `tabPatch Log`. Doktype: runner shipped (`Patch Log` seeded; INI/legacy parse identical incl. rerun-marker identity + `finally:`; `Patch` Server Scripts / `execute:` JS snippets; boot + `patches:run` task; skip-failing + never-skip; `scripts/patches.sh` 24/24). Remaining: per-app aggregation, per-patch rollback. *Action only if app ecosystem needs it.*
 
 ## L. Customization & app hooks (ecosystem interface)
 
