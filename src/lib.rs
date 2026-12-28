@@ -42,6 +42,7 @@ pub mod sentry;
 pub mod sessions;
 pub mod shared;
 pub mod shares;
+pub mod skills;
 pub mod tasks;
 pub mod translate_po;
 pub mod turso_db;

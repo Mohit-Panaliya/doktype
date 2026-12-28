@@ -19,9 +19,9 @@
 //! handlers accept their argument spellings (`doc` for `data`, `offset` for
 //! `start`) so existing doktype MCP clients keep working.
 //!
-//! Documented divergences from `frappe.mcp`: no Skills extension
-//! (`skills/list`, `skills/get`, `resources/read` — doktype has no app skill
-//! files); `call_method` reaches only `frappe.ping` and `script.*` API Server
+//! Documented divergences from `frappe.mcp`: the Skills extension reads
+//! from `$DOKTYPE_SKILLS_DIR` (default `./skills`) instead of installed
+//! app packages; `call_method` reaches only `frappe.ping` and `script.*` API Server
 //! Scripts (the full `/api/method` dispatch is HTTP-handler-bound);
 //! `get_method_schema` has no per-method argument lists/docstrings for
 //! built-in methods (Rust match arms carry none to introspect);
@@ -399,7 +399,18 @@ fn server_info() -> Value {
 }
 
 fn capabilities() -> Value {
-    json!({"tools": {"listChanged": false}, "resources": {}})
+    json!({
+        "tools": {"listChanged": false},
+        "resources": {},
+        "extensions": {crate::skills::SKILLS_EXTENSION: {"directoryRead": true}}
+    })
+}
+
+fn skill_rpc(id: &Value, result: Result<Value, String>) -> Value {
+    match result {
+        Ok(value) => rpc_result(id, value),
+        Err(message) => rpc_error(id, -32602, &message),
+    }
 }
 
 fn server_instructions(user: &UserContext) -> String {
@@ -917,6 +928,35 @@ async fn handle(
         "ping" => rpc_result(&id, json!({})),
         "server/discover" => rpc_result(&id, discover_result(&user)),
         "resources/list" => rpc_result(&id, json!({"resources": []})),
+        "skills/list" => {
+            let catalog = crate::skills::SkillCatalog::discover();
+            let cursor = params.get("cursor").and_then(|v| v.as_str());
+            skill_rpc(&id, catalog.list_skills(cursor))
+        }
+        "skills/get" => {
+            let catalog = crate::skills::SkillCatalog::discover();
+            match params.get("uri").and_then(|v| v.as_str()) {
+                Some(uri) => skill_rpc(&id, catalog.get_skill(uri)),
+                None => rpc_error(&id, -32602, "A skill URI is required"),
+            }
+        }
+        "resources/read" => {
+            let catalog = crate::skills::SkillCatalog::discover();
+            match params.get("uri").and_then(|v| v.as_str()) {
+                Some(uri) => skill_rpc(&id, catalog.read_resource(uri)),
+                None => rpc_error(&id, -32602, "A skill URI is required"),
+            }
+        }
+        "resources/directory/read" => {
+            let catalog = crate::skills::SkillCatalog::discover();
+            match params.get("uri").and_then(|v| v.as_str()) {
+                Some(uri) => {
+                    let cursor = params.get("cursor").and_then(|v| v.as_str());
+                    skill_rpc(&id, catalog.read_directory(uri, cursor))
+                }
+                None => rpc_error(&id, -32602, "A skill URI is required"),
+            }
+        }
         "tools/list" => rpc_result(
             &id,
             json!({

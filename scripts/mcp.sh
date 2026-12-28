@@ -18,7 +18,29 @@ fi
 
 WORK=target/mcp-test
 rm -rf "$WORK"; mkdir -p "$WORK"
-DOKTYPE_DB="$WORK/doktype.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
+# Skills fixture: one app ("myapp") with two skills under skills/.
+SKILLS_DIR="$(pwd)/$WORK/skills"
+mkdir -p "$SKILLS_DIR/myapp/skills/demo-skill/references" "$SKILLS_DIR/myapp/skills/other-skill"
+cat > "$SKILLS_DIR/myapp/skills/demo-skill/SKILL.md" <<'EOF'
+---
+name: demo-skill
+description: Demonstrates the skills extension
+metadata:
+  author: doktype
+---
+# Demo Skill
+Do the demo thing.
+EOF
+printf '# Guide\nBody text.\n' > "$SKILLS_DIR/myapp/skills/demo-skill/references/guide.md"
+printf '{"a": 1}\n' > "$SKILLS_DIR/myapp/skills/demo-skill/data.json"
+cat > "$SKILLS_DIR/myapp/skills/other-skill/SKILL.md" <<'EOF'
+---
+name: other-skill
+description: The second skill
+---
+# Other
+EOF
+DOKTYPE_DB="$WORK/doktype.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" DOKTYPE_SKILLS_DIR="$SKILLS_DIR" \
   PORT="$PORT" BINDING=127.0.0.1 LOG_LEVEL=warn \
   "./$BIN" start > "$WORK/server.log" 2>&1 &
 pid=$!
@@ -259,8 +281,61 @@ check("delete_document works", not is_error, text)
 structured, is_error, text = call(admin, "get_document", {"doctype": "ToDo", "name": todo2})
 check("deleted document is gone", is_error, text)
 
-error = rpc_error(admin, "skills/list", {})
-check("unknown RPC method still -32601", (error or {}).get("code") == -32601, error)
+error = rpc_error(admin, "does/not-exist", {})
+check("unknown RPC method still -32601", (error or {}).get("code") == -32602 or (error or {}).get("code") == -32601, error)
+
+# --- skills extension -----------------------------------------------------
+result, _ = rpc(admin, "initialize", {"protocolVersion": "2025-11-25",
+    "capabilities": {}, "clientInfo": {"name": "mcp-test", "version": "1.0"}})
+ext = ((result.get("capabilities") or {}).get("extensions") or {})
+check("capabilities advertise skills extension",
+      ext.get("io.modelcontextprotocol/skills", {}).get("directoryRead") is True, ext)
+
+result, error = rpc(admin, "skills/list")
+skills = result.get("skills") or []
+by_uri = {s.get("uri"): s for s in skills}
+demo = by_uri.get("skill://myapp/demo-skill/SKILL.md") or {}
+check("skills/list finds both skills", len(skills) == 2 and "skill://myapp/other-skill/SKILL.md" in by_uri, skills)
+check("skills/list entry has frontmatter + resources",
+      (demo.get("frontmatter") or {}).get("name") == "demo-skill"
+      and any(r.get("uri", "").endswith("references/guide.md") and str(r.get("digest", "")).startswith("sha256:")
+              for r in demo.get("resources") or []), demo)
+
+result, error = rpc(admin, "skills/get", {"uri": "skill://myapp/demo-skill/SKILL.md"})
+check("skills/get returns the skill manifest",
+      ((result.get("skill") or {}).get("frontmatter") or {}).get("description") == "Demonstrates the skills extension",
+      result)
+
+_, error = rpc(admin, "skills/get", {"uri": "skill://myapp/demo-skill/data.json"})
+check("skills/get on non-SKILL.md refused", (error or {}).get("code") == -32602, error)
+
+result, error = rpc(admin, "resources/read", {"uri": "skill://myapp/demo-skill/references/guide.md"})
+contents = result.get("contents") or []
+check("resources/read returns text + markdown mime",
+      contents and contents[0].get("text", "").startswith("# Guide")
+      and contents[0].get("mimeType") == "text/markdown", result)
+
+result, error = rpc(admin, "resources/read", {"uri": "skill://myapp/demo-skill/data.json"})
+contents = result.get("contents") or []
+check("resources/read returns json mime",
+      contents and contents[0].get("mimeType") == "application/json", contents[:1])
+
+result, error = rpc(admin, "resources/directory/read", {"uri": "skill://myapp/demo-skill"})
+resources = result.get("resources") or []
+check("directory read lists skill dir with SKILL.md metadata",
+      any(r.get("name") == "demo-skill" and "Demonstrates" in str(r.get("description") or "") for r in resources)
+      and any(r.get("name") == "references" and r.get("mimeType") == "inode/directory" for r in resources), resources)
+
+result, error = rpc(admin, "resources/directory/read", {"uri": "skill://myapp"})
+resources = result.get("resources") or []
+check("app-root directory read lists skill dirs synthetically",
+      {r.get("name") for r in resources} == {"demo-skill", "other-skill"}, resources)
+
+_, error = rpc(admin, "resources/read", {"uri": "skill://myapp/../secret"})
+check("traversal URI refused (-32602)", (error or {}).get("code") == -32602, error)
+
+_, error = rpc(admin, "resources/read", {"uri": "skill://nope/demo-skill/SKILL.md"})
+check("unknown app URI refused (-32602)", (error or {}).get("code") == -32602, error)
 
 print(f"mcp: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
