@@ -152,7 +152,7 @@ where
             // Already on a blocking thread inside an outer block_on:
             // re-entering Handle::block_on panics, so drive the future
             // by polling (IO completes on runtime workers meanwhile).
-            let mut fut = Box::pin(fut);
+            let mut fut = std::pin::pin!(fut);
             let waker = std::task::Waker::noop();
             let mut cx = std::task::Context::from_waker(waker);
             loop {
