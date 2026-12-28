@@ -154,6 +154,22 @@ const DOC_METHOD_DESCRIPTIONS: &[(&str, &str)] = &[
 /// The full tool catalog: the 13 Frappe tools plus the two doktype legacy
 /// aliases. Generic over DocType, so the list stays small no matter how many
 /// DocTypes exist.
+/// Frappe `frappe.mcp.access.allows`: System Managers always may use MCP;
+/// other roles only when listed in the site's additional MCP roles
+/// (doktype: `DOKTYPE_ADDITIONAL_MCP_ROLES`, comma-separated — the
+/// analogue of System Settings `additional_mcp_roles`).
+pub fn allows_mcp(user: &UserContext) -> bool {
+    if user.has_role("System Manager") {
+        return true;
+    }
+    let extra = std::env::var("DOKTYPE_ADDITIONAL_MCP_ROLES").unwrap_or_default();
+    extra
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .any(|role| user.roles.iter().any(|r| r.eq_ignore_ascii_case(role)))
+}
+
 pub fn tools_catalog() -> Value {
     json!([
         {
@@ -878,6 +894,20 @@ async fn handle(
     let user = authz::user_context(&ctx, &auth).await?;
     let method = body.get("method").and_then(|v| v.as_str()).unwrap_or("");
     let params = body.get("params").cloned().unwrap_or(json!({}));
+    // Endpoint gate (Frappe transport): only System Managers (or roles in
+    // DOKTYPE_ADDITIONAL_MCP_ROLES) may use MCP at all.
+    if !allows_mcp(&user) {
+        let id = body.get("id").cloned().unwrap_or(Value::Null);
+        let error_body = rpc_error(&id, -32600, "Your roles do not allow MCP access");
+        let resp = Response::builder()
+            .status(axum::http::StatusCode::FORBIDDEN)
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(
+                serde_json::to_string(&error_body).unwrap_or_default(),
+            ))
+            .map_err(|err| Error::Message(err.to_string()))?;
+        return Ok(resp);
+    }
     let Some(id) = body.get("id").cloned() else {
         // Notification (e.g. notifications/initialized): acknowledge silently.
         return format::empty_json();
@@ -1082,6 +1112,18 @@ mod tests {
         assert!(result["supportedVersions"].as_array().is_some());
         assert_eq!(result["ttlMs"], json!(3600000));
         assert_eq!(result["cacheScope"], json!("private"));
+    }
+
+    #[test]
+    fn allows_mcp_env_roles() {
+        let editor = UserContext::new("e@example.com", vec!["Editor".to_string()]);
+        assert!(!allows_mcp(&editor));
+        std::env::set_var("DOKTYPE_ADDITIONAL_MCP_ROLES", "Editor, Viewer");
+        assert!(allows_mcp(&editor));
+        std::env::remove_var("DOKTYPE_ADDITIONAL_MCP_ROLES");
+        assert!(!allows_mcp(&editor));
+        // System Managers always pass.
+        assert!(allows_mcp(&manager()));
     }
 
     #[test]

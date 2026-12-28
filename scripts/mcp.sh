@@ -121,15 +121,20 @@ check("tools/list carries ttl/cacheScope", result.get("ttlMs") == 3600000 and re
 check("admin sees all 15 tools", len(admin_tools) == 15, sorted(admin_tools))
 check("admin sees method tools", {"call_method", "call_document_method", "search_methods"} <= admin_tools, sorted(admin_tools))
 
-result, _ = rpc(plain, "tools/list")
-plain_tools = {t.get("name") for t in result.get("tools") or []}
-check("plain user does not see method tools",
-      not (plain_tools & {"call_method", "call_document_method", "search_methods",
-                           "get_method_schema", "list_document_methods"}), sorted(plain_tools))
-check("plain user still sees document tools", {"list_documents", "get_document"} <= plain_tools, sorted(plain_tools))
+# Frappe transport gate: non-System-Manager roles get a 403 JSON-RPC error
+# envelope for every method (additional roles via DOKTYPE_ADDITIONAL_MCP_ROLES).
+st, body = request("POST", "/mcp", token=plain, body={
+    "jsonrpc": "2.0", "id": 900, "method": "tools/list", "params": {}})
+check("plain user blocked at MCP endpoint gate (403, -32600)",
+      st == 403 and (body.get("error") or {}).get("code") == -32600
+      and "do not allow MCP access" in str((body.get("error") or {}).get("message") or ""),
+      f"{st} {str(body)[:250]}")
 
-structured, is_error, text = call(plain, "call_method", {"method": "frappe.ping"})
-check("plain user call_method refused as unknown tool", is_error and "Unknown MCP tool" in text, text)
+st, body = request("POST", "/mcp", token=plain, body={
+    "jsonrpc": "2.0", "id": 901, "method": "tools/call",
+    "params": {"name": "call_method", "arguments": {"method": "frappe.ping"}}})
+check("plain user call_method hits the same endpoint gate",
+      st == 403 and (body.get("error") or {}).get("code") == -32600, f"{st} {str(body)[:250]}")
 
 # --- discovery tools ------------------------------------------------------
 structured, is_error, text = call(admin, "search_doctypes", {"query": "To"})
