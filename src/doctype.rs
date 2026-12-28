@@ -2539,6 +2539,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("scopes", "Text", "Scopes"),
         field("grant_type", "Select", "Grant Type"),
         field("skip_authorization", "Check", "Skip Authorization"),
+        field("response_type", "Select", "Response Type"),
+        field("allowed_roles", "Table MultiSelect", "Allowed Roles"),
+        field("token_endpoint_auth_method", "Select", "Token Endpoint Auth Method"),
     ];
     oauth_client.fields[0].reqd = true;
     oauth_client.fields[0].in_list_view = true;
@@ -2548,7 +2551,20 @@ pub fn seed_doctypes() -> Vec<DocType> {
     oauth_client.fields[6].default = Some(json!("all"));
     oauth_client.fields[7].options = "Authorization Code\nImplicit".into();
     oauth_client.fields[7].default = Some(json!("Authorization Code"));
+    oauth_client.fields[9].options = "Code\nToken".into();
+    oauth_client.fields[9].default = Some(json!("Code"));
+    oauth_client.fields[10].options = "OAuth Client Role".into();
+    oauth_client.fields[11].options =
+        "Client Secret Basic\nClient Secret Post\nNone".into();
+    oauth_client.fields[11].default = Some(json!("Client Secret Basic"));
     oauth_client.permissions = vec![full_perm("System Manager")];
+
+    let mut oauth_client_role = DocType::new("OAuth Client Role", "Integrations");
+    oauth_client_role.istable = true;
+    oauth_client_role.fields = vec![field("role", "Link", "Role")];
+    oauth_client_role.fields[0].options = "Role".into();
+    oauth_client_role.fields[0].reqd = true;
+    oauth_client_role.permissions = vec![full_perm("System Manager")];
 
     let mut domain = DocType::new("Domain", "Core");
     domain.autoname = "field:domain".into();
@@ -3097,6 +3113,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         custom_field,
         property_setter,
         oauth_client,
+        oauth_client_role,
         domain,
         module_def,
         doctype_action,

@@ -155,6 +155,108 @@ qs = urllib.parse.urlencode({
 st, _, body = request("GET", f"/oauth2/authorize?{qs}", token=token)
 check("unregistered redirect_uri refused", st == 400, f"{st} {str(body)[:200]}")
 
+# --- PKCE (S256) ------------------------------------------------------------
+import hashlib
+verifier = "test-verifier-0123456789-abcdefghijklmnopqrstuvwxyz"
+challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+qs = urllib.parse.urlencode({
+    "client_id": "test-client", "response_type": "code",
+    "redirect_uri": "http://localhost:9999/callback",
+    "code_challenge": challenge, "code_challenge_method": "S256",
+})
+st, headers, _ = request("GET", f"/oauth2/authorize?{qs}", token=token)
+pkce_code = urllib.parse.parse_qs(urllib.parse.urlparse(headers.get("location", "")).query).get("code", [""])[0]
+check("PKCE authorize issues a code", st == 302 and bool(pkce_code), f"{st} {headers.get('location','')}")
+
+st, _, body = request("POST", "/oauth2/token", basic=basic, form={
+    "grant_type": "authorization_code", "code": pkce_code,
+    "redirect_uri": "http://localhost:9999/callback"})
+check("token without code_verifier refused", st == 400, f"{st} {str(body)[:200]}")
+
+st, _, body = request("POST", "/oauth2/token", basic=basic, form={
+    "grant_type": "authorization_code", "code": pkce_code,
+    "redirect_uri": "http://localhost:9999/callback", "code_verifier": "wrong-verifier"})
+check("token with wrong code_verifier refused", st == 400, f"{st} {str(body)[:200]}")
+
+st, _, body = request("POST", "/oauth2/token", basic=basic, form={
+    "grant_type": "authorization_code", "code": pkce_code,
+    "redirect_uri": "http://localhost:9999/callback", "code_verifier": verifier})
+check("token with correct S256 verifier succeeds", st == 200 and bool(body.get("access_token")), f"{st} {str(body)[:200]}")
+
+# --- implicit grant ---------------------------------------------------------
+st, _, body = request("POST", "/api/resource/OAuth%20Client", token=token, body={
+    "app_name": "Implicit App", "client_id": "implicit-client", "client_secret": "imp-secret",
+    "grant_type": "Implicit", "response_type": "Token",
+    "redirect_uris": "http://localhost:9999/implicit", "scopes": "all"})
+check("implicit OAuth Client created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+qs = urllib.parse.urlencode({
+    "client_id": "implicit-client", "response_type": "token",
+    "redirect_uri": "http://localhost:9999/implicit", "state": "imp1"})
+st, headers, _ = request("GET", f"/oauth2/authorize?{qs}", token=token)
+fragment = urllib.parse.urlparse(headers.get("location", "")).fragment
+frag = urllib.parse.parse_qs(fragment)
+implicit_token = frag.get("access_token", [""])[0]
+check("implicit authorize returns token in fragment",
+      st == 302 and bool(implicit_token) and "state=imp1" in headers.get("location", ""),
+      f"{st} {headers.get('location','')}")
+st, _, body = request("GET", "/oauth2/userinfo", token=implicit_token)
+check("implicit token works at userinfo", st == 200 and body.get("email") == "admin@example.com", f"{st} {str(body)[:200]}")
+
+qs = urllib.parse.urlencode({
+    "client_id": "test-client", "response_type": "token",
+    "redirect_uri": "http://localhost:9999/callback"})
+st, _, body = request("GET", f"/oauth2/authorize?{qs}", token=token)
+check("token response refused for code client", st == 400, f"{st} {str(body)[:200]}")
+
+# --- role gating --------------------------------------------------------------
+request("POST", "/api/auth/register", body={
+    "email": "plain@example.com", "password": "plainpass123", "name": "Plain User"})
+st, _, body = request("POST", "/api/auth/login", body={"email": "plain@example.com", "password": "plainpass123"})
+plain = body.get("token") if st == 200 else None
+check("login plain user", bool(plain), f"{st} {str(body)[:160]}")
+
+qs = urllib.parse.urlencode({
+    "client_id": "test-client", "response_type": "code",
+    "redirect_uri": "http://localhost:9999/callback"})
+st, _, body = request("GET", f"/oauth2/authorize?{qs}", token=plain)
+check("plain user refused by default System Manager role gate",
+      st == 400 and "not allowed" in str(body), f"{st} {str(body)[:250]}")
+
+st, _, body = request("POST", "/api/resource/OAuth%20Client", token=token, body={
+    "app_name": "Role App", "client_id": "role-client", "client_secret": "role-secret",
+    "allowed_roles": [{"role": "System Manager"}],
+    "redirect_uris": "http://localhost:9999/role", "scopes": "all"})
+check("role-gated OAuth Client created", st in (200, 201), f"{st} {str(body)[:250]}")
+qs = urllib.parse.urlencode({
+    "client_id": "role-client", "response_type": "code",
+    "redirect_uri": "http://localhost:9999/role"})
+st, headers, _ = request("GET", f"/oauth2/authorize?{qs}", token=token)
+check("System Manager passes explicit role gate", st == 302, f"{st} {headers.get('location','')}")
+st, _, body = request("GET", f"/oauth2/authorize?{qs}", token=plain)
+check("plain user fails explicit role gate", st == 400, f"{st} {str(body)[:200]}")
+
+# --- public client (no secret, PKCE plain) ------------------------------------
+st, _, body = request("POST", "/api/resource/OAuth%20Client", token=token, body={
+    "app_name": "Public App", "client_id": "public-client", "client_secret": "",
+    "token_endpoint_auth_method": "None", "user": "admin@example.com",
+    "redirect_uris": "http://localhost:9999/public", "scopes": "all"})
+check("public OAuth Client created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+qs = urllib.parse.urlencode({
+    "client_id": "public-client", "response_type": "code",
+    "redirect_uri": "http://localhost:9999/public",
+    "code_challenge": "plain-verifier-123", "code_challenge_method": "plain"})
+st, headers, _ = request("GET", f"/oauth2/authorize?{qs}", token=token)
+pub_code = urllib.parse.parse_qs(urllib.parse.urlparse(headers.get("location", "")).query).get("code", [""])[0]
+check("public client authorize issues code", st == 302 and bool(pub_code), f"{st} {headers.get('location','')}")
+
+st, _, body = request("POST", "/oauth2/token", form={
+    "grant_type": "authorization_code", "code": pub_code, "client_id": "public-client",
+    "redirect_uri": "http://localhost:9999/public", "code_verifier": "plain-verifier-123"})
+check("public client exchanges code without secret (PKCE plain)",
+      st == 200 and bool(body.get("access_token")), f"{st} {str(body)[:250]}")
+
 print(f"oauth: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

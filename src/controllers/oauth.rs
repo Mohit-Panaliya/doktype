@@ -2,11 +2,15 @@
 //! `OAuth Client` apps get authorization codes and bearer tokens.
 //!
 //! v1 scope, documented: `authorization_code` grant (authorize → code →
-//! token, single-use 10-minute codes), `client_credentials`, and
-//! `refresh_token` rotation. Access tokens are the site's session JWTs, so
-//! issued tokens work with every existing API; refresh tokens are opaque
-//! and stored hashed. Implicit flow, PKCE, OpenID userinfo claims beyond
-//! the basics, and per-client role gating are not implemented.
+//! token, single-use 10-minute codes) with PKCE (plain + S256),
+//! `client_credentials`, `refresh_token` rotation, and the implicit
+//! (`response_type=token`) grant for clients registered Implicit/Token.
+//! Clients may restrict use by role (`allowed_roles`; empty defaults to
+//! System Manager, as in Frappe's OAuth Client validate) — the `mcp`
+//! scope additionally requires MCP access. Access tokens are the site's
+//! session JWTs, so issued tokens work with every existing API; refresh
+//! tokens are opaque and stored hashed. OpenID `id_token` issuance is
+//! not implemented; userinfo returns the basic profile claims.
 
 use std::collections::HashMap;
 
@@ -151,6 +155,16 @@ async fn authenticate_client(
             StatusCode::UNAUTHORIZED,
         ));
     };
+    // Public clients (token_endpoint_auth_method = None) authenticate by
+    // client_id alone and rely on PKCE; confidential clients must present
+    // the secret (Basic or form Client Secret Post).
+    let auth_method = client
+        .get("token_endpoint_auth_method")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if auth_method == "None" {
+        return Ok(client);
+    }
     if !client_secret_ok(&client, &supplied) {
         return Err(oauth_error(
             "invalid_client",
@@ -159,6 +173,75 @@ async fn authenticate_client(
         ));
     }
     Ok(client)
+}
+
+fn client_allowed_roles(client: &Json) -> Vec<String> {
+    client
+        .get("allowed_roles")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    row.get("role")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .or_else(|| row.as_str().map(str::to_string))
+                })
+                .filter(|r| !r.trim().is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Frappe `OAuthClient.user_has_allowed_role`: the authorizing user must
+/// hold one of the client's allowed roles (empty defaults to System
+/// Manager via Frappe's validate-time default); the `mcp` scope
+/// additionally requires MCP access.
+fn check_client_role(
+    client: &Json,
+    user: &crate::permissions::UserContext,
+) -> Result<(), Error> {
+    let scopes = client
+        .get("scopes")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let allowed = client_allowed_roles(client);
+    let denied = || {
+        bad_request(
+            "invalid_client",
+            "user is not allowed to use this client",
+        )
+    };
+    if scopes == "mcp" {
+        if !crate::controllers::mcp::allows_mcp(user) {
+            return Err(denied());
+        }
+        if !allowed.is_empty()
+            && !allowed.iter().any(|role| user.has_role(role))
+        {
+            return Err(denied());
+        }
+        return Ok(());
+    }
+    let effective: Vec<String> = if allowed.is_empty() {
+        vec!["System Manager".to_string()]
+    } else {
+        allowed
+    };
+    if !effective.iter().any(|role| user.has_role(role)) {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+fn pkce_s256(verifier: &str) -> String {
+    STANDARD
+        .encode(Sha256::digest(verifier.as_bytes()))
+        .replace('+', "-")
+        .replace('/', "_")
+        .trim_end_matches('=')
+        .to_string()
 }
 
 async fn issue_tokens(
@@ -185,10 +268,20 @@ async fn store_refresh(
     db.connection()
         .execute_unprepared(
             "CREATE TABLE IF NOT EXISTS \"__doktype_oauth_code\" \
-             (hash TEXT PRIMARY KEY, email TEXT, client_id TEXT, redirect_uri TEXT, scope TEXT, created TEXT, expires_at TEXT, used INTEGER DEFAULT 0)",
+             (hash TEXT PRIMARY KEY, email TEXT, client_id TEXT, redirect_uri TEXT, scope TEXT, created TEXT, expires_at TEXT, used INTEGER DEFAULT 0, code_challenge TEXT, code_challenge_method TEXT)",
         )
         .await
         .map_err(|err| Error::Message(format!("oauth store: {err}")))?;
+    // PKCE columns for stores created before PKCE support (duplicate-column
+    // errors on fresh tables are expected and ignored).
+    for column in ["code_challenge", "code_challenge_method"] {
+        let _ = db
+            .connection()
+            .execute_unprepared(&format!(
+                "ALTER TABLE \"__doktype_oauth_code\" ADD COLUMN \"{column}\" TEXT"
+            ))
+            .await;
+    }
     db.connection()
         .execute_unprepared(
             "CREATE TABLE IF NOT EXISTS \"__doktype_oauth_refresh\" \
@@ -302,14 +395,35 @@ async fn authorize(
     let Some(client) = find_client(&ctx, &client_id).await? else {
         return Err(bad_request("invalid_client", "unknown client_id"));
     };
+    check_client_role(&client, &user_ctx)?;
     let response_type = form
         .get("response_type")
         .map(|s| s.as_str())
         .unwrap_or("code");
-    if response_type != "code" {
+    let client_grant = client
+        .get("grant_type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Authorization Code");
+    let client_response = client
+        .get("response_type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Code");
+    if response_type != "code" && response_type != "token" {
         return Err(bad_request(
             "unsupported_response_type",
-            "only response_type=code is supported (v1)",
+            "response_type must be code or token",
+        ));
+    }
+    if response_type == "token" && client_grant != "Implicit" && client_response != "Token" {
+        return Err(bad_request(
+            "unsupported_response_type",
+            "client is not registered for the implicit (token) response_type",
+        ));
+    }
+    if response_type == "code" && client_grant == "Implicit" && client_response == "Token" {
+        return Err(bad_request(
+            "unsupported_response_type",
+            "implicit clients must use response_type=token",
         ));
     }
     let redirect_uri = validate_redirect(&client, form.get("redirect_uri").map(|s| s.as_str()))?;
@@ -317,13 +431,51 @@ async fn authorize(
         .get("scope")
         .cloned()
         .unwrap_or_else(|| "all".to_string());
+    if response_type == "token" {
+        // Implicit grant: the access token rides the redirect fragment.
+        let user = users::Model::find_by_email(&ctx.db, &user_ctx.email)
+            .await
+            .map_err(|_| bad_request("invalid_request", "authorizing user no longer exists"))?;
+        let (access, _sid, _csrf) = sessions::issue_token(&ctx, &user, None)
+            .await
+            .map_err(|err| Error::Message(format!("issue access token: {err}")))?;
+        let expires_in = ctx.config.get_jwt_config()?.expiration;
+        let mut location = format!(
+            "{redirect_uri}#access_token={access}&token_type=Bearer&expires_in={expires_in}&scope={scope}"
+        );
+        if let Some(state) = form.get("state") {
+            location.push_str(&format!("&state={state}"));
+        }
+        return Response::builder()
+            .status(StatusCode::FOUND)
+            .header(header::LOCATION, location)
+            .body(axum::body::Body::empty())
+            .map_err(|err| Error::Message(err.to_string()));
+    }
+    // PKCE (RFC 7636): challenge stored with the code, verifier checked at
+    // the token endpoint.
+    let pkce_challenge = form
+        .get("code_challenge")
+        .cloned()
+        .unwrap_or_default();
+    let pkce_method = form
+        .get("code_challenge_method")
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "plain".to_string());
+    if !pkce_challenge.is_empty() && pkce_method != "plain" && pkce_method != "s256" {
+        return Err(bad_request(
+            "invalid_request",
+            "code_challenge_method must be plain or S256",
+        ));
+    }
     let code = loco_rs::hash::random_string(32);
     let db = shared::turso_db(&ctx)?;
     let _ = store_refresh(&ctx, "", "", "").await; // ensures tables exist
     db.connection()
         .execute_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DbBackend::Sqlite,
-            "INSERT INTO \"__doktype_oauth_code\" (\"hash\", \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"created\", \"expires_at\", \"used\") VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+            "INSERT INTO \"__doktype_oauth_code\" (\"hash\", \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"created\", \"expires_at\", \"used\", \"code_challenge\", \"code_challenge_method\") VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
             [
                 sea_orm::Value::String(Some(sha256_hex(&code))),
                 sea_orm::Value::String(Some(user_ctx.email.clone())),
@@ -335,6 +487,8 @@ async fn authorize(
                     + chrono::Duration::seconds(CODE_TTL_SECS))
                 .format("%Y-%m-%d %H:%M:%S")
                 .to_string())),
+                sea_orm::Value::String(Some(pkce_challenge)),
+                sea_orm::Value::String(Some(pkce_method)),
             ],
         ))
         .await
@@ -379,7 +533,7 @@ async fn token(
                 .connection()
                 .query_one_raw(sea_orm::Statement::from_sql_and_values(
                     sea_orm::DbBackend::Sqlite,
-                    "SELECT \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"expires_at\", \"used\" FROM \"__doktype_oauth_code\" WHERE \"hash\" = ?",
+                    "SELECT \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"expires_at\", \"used\", \"code_challenge\", \"code_challenge_method\" FROM \"__doktype_oauth_code\" WHERE \"hash\" = ?",
                     [sea_orm::Value::String(Some(hash.clone()))],
                 ))
                 .await
@@ -416,6 +570,32 @@ async fn token(
             if let Some(uri) = form.get("redirect_uri") {
                 if uri != &code_redirect {
                     return Err(bad_request("invalid_grant", "redirect_uri mismatch"));
+                }
+            }
+            // PKCE verification (before consuming the code, as in Frappe's
+            // validate_code): a present challenge requires the verifier.
+            let challenge = row
+                .try_get::<Option<String>>("", "code_challenge")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            if !challenge.is_empty() {
+                let verifier = form.get("code_verifier").cloned().ok_or_else(|| {
+                    bad_request("invalid_grant", "code_verifier is required for this code")
+                })?;
+                let method = row
+                    .try_get::<Option<String>>("", "code_challenge_method")
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| "plain".to_string())
+                    .to_lowercase();
+                let pkce_ok = if method == "s256" {
+                    pkce_s256(&verifier) == challenge
+                } else {
+                    verifier == challenge
+                };
+                if !pkce_ok {
+                    return Err(bad_request("invalid_grant", "PKCE verification failed"));
                 }
             }
             db.connection()
@@ -496,12 +676,48 @@ async fn revoke(
 /// `GET /oauth2/userinfo` — basic profile claims for the bearer user.
 async fn userinfo(auth: authz::Authenticated, State(ctx): State<AppContext>) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
-    json_response(json!({
+    // Enrich with the User document's profile fields when readable
+    // (Frappe get_userinfo: name/given_name/family_name/picture/roles).
+    let mut claims = json!({
         "sub": user.email,
         "email": user.email,
         "name": user.email.split('@').next().unwrap_or(""),
         "roles": user.roles,
-    }))
+    });
+    if let Ok(db) = shared::turso_db(&ctx) {
+        if let Ok(registry) = shared::registry(&ctx) {
+            if let Ok(doc) =
+                document_service::get(db.connection(), &registry, "User", &user.email, &user).await
+            {
+                let first = doc.get_str("first_name").unwrap_or("").trim();
+                let last = doc.get_str("last_name").unwrap_or("").trim();
+                let full = doc.get_str("full_name").unwrap_or("").trim();
+                let name = if !full.is_empty() {
+                    full.to_string()
+                } else {
+                    [first, last]
+                        .iter()
+                        .filter(|s| !s.is_empty())
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                if !name.is_empty() {
+                    claims["name"] = json!(name);
+                }
+                if !first.is_empty() {
+                    claims["given_name"] = json!(first);
+                }
+                if !last.is_empty() {
+                    claims["family_name"] = json!(last);
+                }
+                if let Some(picture) = doc.get_str("user_image").filter(|s| !s.trim().is_empty()) {
+                    claims["picture"] = json!(picture);
+                }
+            }
+        }
+    }
+    json_response(claims)
 }
 
 pub fn routes() -> Routes {
