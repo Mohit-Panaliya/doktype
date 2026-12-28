@@ -179,7 +179,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Translations / i18n (`translatable`, per-user locale) | 🟡 | `Language` + `Translation` seeded; `frappe.translate.translate` / `.get_translation_dict` (user language on User); Desk `__()` loads the dict at boot (fixed: it was skipped when the login page had already set the user) and the sidebar, list view switcher and form actions use it (browser-verified). `.po` import/export, plural/context forms and the remaining UI strings pending |
 | Multi-site (per-site DB/config) | ❌ | intentional: one site per binary |
 | Bench parity gaps (REPL/eval, install-app lifecycle, scheduled backups, site management) | 🟡 | tasks cover db/config/logs/user/bundles; gaps listed in roadmap |
-| Release engineering (Docker image, checksums, scaffold CI) | 🟡 | musl-static + glibc release tarballs with sha256 sidecars ship from the release workflow (unsigned — signing needs maintainer certificates); scaffold `cargo test` suite runs as its own CI job; Docker image pending |
+| Release engineering (Docker image, signed binaries, checksums) | 🟡 | musl-static + glibc release tarballs with sha256 sidecars ship from the release workflow (unsigned — signing needs maintainer certificates); scaffold `cargo test` suite runs as its own CI job; multi-stage scratch `Dockerfile` ships (Node → musl Rust → static binary, GHCR on tags; verified by local container simulation) |
 | Crate split (`doktype-core/engine/api`) | ❌ | monolith by current design |
 | FDroid-style app ecosystem (marketplace, app installs) | ❌ | bundles are the v1 vehicle |
 | Flow agent harness (`frappe/flow`, incl. `FLOW_*` env, session/provider services) | ❌ | new in v16; scope-out for now (doktype MCP is our agent surface) |

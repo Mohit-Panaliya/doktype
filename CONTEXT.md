@@ -1110,6 +1110,16 @@ over rustls, unit-tested against a local sink (also fixed a hang: the
 test blocked the runtime thread joining the sink before the send ran).
 Master matrix 115/10/9 of 134.
 
+
+**Docker image shipped (2026-12-28, Tier 4):** multi-stage
+`Dockerfile` (Node 24 builds the Desk, musl Rust builds the stripped
+binary with vendored-desk off, scratch runtime with just the binary +
+`config/`, data on a volume via env). No container runtime on this
+machine, so verification is by simulation: the musl binary copied into
+a bare directory booted, served health + the embedded Desk, logged in
+and created a ToDo. Release workflow gains a GHCR build/push job on
+tags. Release row stays 🟡 (signing needs maintainer certificates).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
