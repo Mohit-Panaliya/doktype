@@ -234,18 +234,71 @@ fn pkce_s256(verifier: &str) -> String {
         .to_string()
 }
 
+fn issuer_from(headers: &HeaderMap) -> String {
+    if let Ok(base) = std::env::var("DOKTYPE_BASE_URL") {
+        let base = base.trim().trim_end_matches('/');
+        if !base.is_empty() {
+            return base.to_string();
+        }
+    }
+    match headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+        Some(host) if !host.is_empty() => format!("http://{host}"),
+        _ => "doktype".to_string(),
+    }
+}
+
+/// OIDC id_token (Frappe `get_userinfo` + iss): minted when the granted
+/// scope contains `openid`, signed with the site JWT secret like access
+/// tokens. Claims: the userinfo profile plus iss/aud/auth_time and the
+/// authorize-time nonce when one was supplied.
+async fn mint_id_token(
+    ctx: &AppContext,
+    user: &users::Model,
+    client_id: &str,
+    scope: &str,
+    nonce: Option<&str>,
+    issuer: &str,
+) -> Result<Option<String>, Error> {
+    if !scope.split_whitespace().any(|s| s == "openid") {
+        return Ok(None);
+    }
+    let mut claims = userinfo_claims(ctx, &user.email, None).await;
+    claims["iss"] = json!(issuer);
+    claims["aud"] = json!(client_id);
+    claims["auth_time"] = json!(chrono::Utc::now().timestamp());
+    if let Some(nonce) = nonce.filter(|n| !n.is_empty()) {
+        claims["nonce"] = json!(nonce);
+    }
+    let config = ctx.config.get_jwt_config()?;
+    let token = loco_rs::auth::jwt::JWT::new(&config.secret)
+        .generate_token(
+            config.expiration,
+            user.email.clone(),
+            claims
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        )
+        .map_err(|err| Error::Message(format!("sign id_token: {err}")))?;
+    Ok(Some(token))
+}
+
 async fn issue_tokens(
     ctx: &AppContext,
     user: &users::Model,
     scope: &str,
-) -> Result<(String, String, i64), Error> {
+    client_id: &str,
+    nonce: Option<&str>,
+    issuer: &str,
+) -> Result<(String, String, i64, Option<String>), Error> {
     let (access, _sid, _csrf) = sessions::issue_token(ctx, user, None)
         .await
         .map_err(|err| Error::Message(format!("issue access token: {err}")))?;
     let refresh = loco_rs::hash::random_string(48);
     let expires = ctx.config.get_jwt_config()?.expiration as i64;
     store_refresh(ctx, &sha256_hex(&refresh), &user.email, scope).await?;
-    Ok((access, refresh, expires))
+    let id_token = mint_id_token(ctx, user, client_id, scope, nonce, issuer).await?;
+    Ok((access, refresh, expires, id_token))
 }
 
 async fn store_refresh(
@@ -264,7 +317,7 @@ async fn store_refresh(
         .map_err(|err| Error::Message(format!("oauth store: {err}")))?;
     // PKCE columns for stores created before PKCE support (duplicate-column
     // errors on fresh tables are expected and ignored).
-    for column in ["code_challenge", "code_challenge_method"] {
+    for column in ["code_challenge", "code_challenge_method", "nonce"] {
         let _ = db
             .connection()
             .execute_unprepared(&format!(
@@ -354,14 +407,24 @@ fn json_response(body: Json) -> Result<Response> {
     format::json(body)
 }
 
-fn token_response(access: &str, refresh: &str, expires_in: i64, scope: &str) -> Result<Response> {
-    let mut resp = format::json(json!({
+fn token_response(
+    access: &str,
+    refresh: &str,
+    expires_in: i64,
+    scope: &str,
+    id_token: Option<&str>,
+) -> Result<Response> {
+    let mut body = json!({
         "access_token": access,
         "token_type": "Bearer",
         "expires_in": expires_in,
         "refresh_token": refresh,
         "scope": scope,
-    }))?;
+    });
+    if let Some(token) = id_token {
+        body["id_token"] = json!(token);
+    }
+    let mut resp = format::json(body)?;
     resp.headers_mut().insert(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static("no-store"),
@@ -462,7 +525,7 @@ async fn authorize(
     db.connection()
         .execute_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DbBackend::Sqlite,
-            "INSERT INTO \"__doktype_oauth_code\" (\"hash\", \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"created\", \"expires_at\", \"used\", \"code_challenge\", \"code_challenge_method\") VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+            "INSERT INTO \"__doktype_oauth_code\" (\"hash\", \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"created\", \"expires_at\", \"used\", \"code_challenge\", \"code_challenge_method\", \"nonce\") VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
             [
                 sea_orm::Value::String(Some(sha256_hex(&code))),
                 sea_orm::Value::String(Some(user_ctx.email.clone())),
@@ -476,6 +539,9 @@ async fn authorize(
                 .to_string())),
                 sea_orm::Value::String(Some(pkce_challenge)),
                 sea_orm::Value::String(Some(pkce_method)),
+                sea_orm::Value::String(Some(
+                    form.get("nonce").cloned().unwrap_or_default(),
+                )),
             ],
         ))
         .await
@@ -520,7 +586,7 @@ async fn token(
                 .connection()
                 .query_one_raw(sea_orm::Statement::from_sql_and_values(
                     sea_orm::DbBackend::Sqlite,
-                    "SELECT \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"expires_at\", \"used\", \"code_challenge\", \"code_challenge_method\" FROM \"__doktype_oauth_code\" WHERE \"hash\" = ?",
+                    "SELECT \"email\", \"client_id\", \"redirect_uri\", \"scope\", \"expires_at\", \"used\", \"code_challenge\", \"code_challenge_method\", \"nonce\" FROM \"__doktype_oauth_code\" WHERE \"hash\" = ?",
                     [sea_orm::Value::String(Some(hash.clone()))],
                 ))
                 .await
@@ -596,8 +662,26 @@ async fn token(
             let user = users::Model::find_by_email(&ctx.db, &email)
                 .await
                 .map_err(|_| bad_request("invalid_grant", "code user no longer exists"))?;
-            let (access, refresh, expires_in) = issue_tokens(&ctx, &user, &code_scope).await?;
-            token_response(&access, &refresh, expires_in, &code_scope)
+            let nonce = row
+                .try_get::<Option<String>>("", "nonce")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            let client_id = client
+                .get("client_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let (access, refresh, expires_in, id_token) = issue_tokens(
+                &ctx,
+                &user,
+                &code_scope,
+                &client_id,
+                Some(&nonce),
+                &issuer_from(&headers),
+            )
+            .await?;
+            token_response(&access, &refresh, expires_in, &code_scope, id_token.as_deref())
         }
         "client_credentials" => {
             let email = client
@@ -614,8 +698,21 @@ async fn token(
             let user = users::Model::find_by_email(&ctx.db, &email)
                 .await
                 .map_err(|_| bad_request("invalid_request", "client user no longer exists"))?;
-            let (access, refresh, expires_in) = issue_tokens(&ctx, &user, &scope).await?;
-            token_response(&access, &refresh, expires_in, &scope)
+            let client_id = client
+                .get("client_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let (access, refresh, expires_in, id_token) = issue_tokens(
+                &ctx,
+                &user,
+                &scope,
+                &client_id,
+                None,
+                &issuer_from(&headers),
+            )
+            .await?;
+            token_response(&access, &refresh, expires_in, &scope, id_token.as_deref())
         }
         "refresh_token" => {
             let refresh = form
@@ -633,9 +730,21 @@ async fn token(
             let user = users::Model::find_by_email(&ctx.db, &email)
                 .await
                 .map_err(|_| bad_request("invalid_grant", "refresh user no longer exists"))?;
-            let (access, new_refresh, expires_in) =
-                issue_tokens(&ctx, &user, &stored_scope).await?;
-            token_response(&access, &new_refresh, expires_in, &stored_scope)
+            let client_id = client
+                .get("client_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let (access, new_refresh, expires_in, id_token) = issue_tokens(
+                &ctx,
+                &user,
+                &stored_scope,
+                &client_id,
+                None,
+                &issuer_from(&headers),
+            )
+            .await?;
+            token_response(&access, &new_refresh, expires_in, &stored_scope, id_token.as_deref())
         }
         _ => Err(bad_request(
             "unsupported_grant_type",
@@ -661,20 +770,21 @@ async fn revoke(
 }
 
 /// `GET /oauth2/userinfo` — basic profile claims for the bearer user.
-async fn userinfo(auth: authz::Authenticated, State(ctx): State<AppContext>) -> Result<Response> {
-    let user = authz::user_context(&ctx, &auth).await?;
-    // Enrich with the User document's profile fields when readable
-    // (Frappe get_userinfo: name/given_name/family_name/picture/roles).
+/// Profile claims for a user (Frappe `get_userinfo`): sub/email/name/
+/// given_name/family_name/picture/roles, loaded from the User document.
+/// `roles_override` lets the session-backed userinfo endpoint keep its
+/// session-derived roles; token minting passes None and loads them.
+async fn userinfo_claims(ctx: &AppContext, email: &str, roles_override: Option<Vec<String>>) -> Json {
     let mut claims = json!({
-        "sub": user.email,
-        "email": user.email,
-        "name": user.email.split('@').next().unwrap_or(""),
-        "roles": user.roles,
+        "sub": email,
+        "email": email,
+        "name": email.split('@').next().unwrap_or(""),
+        "roles": roles_override.unwrap_or_default(),
     });
-    if let Ok(db) = shared::turso_db(&ctx) {
-        if let Ok(registry) = shared::registry(&ctx) {
-            if let Ok(doc) =
-                document_service::get(db.connection(), &registry, "User", &user.email, &user).await
+    if let Ok(db) = shared::turso_db(ctx) {
+        if let Ok(registry) = shared::registry(ctx) {
+            let sys = crate::app_bundle::system_user();
+            if let Ok(doc) = document_service::get(db.connection(), &registry, "User", email, &sys).await
             {
                 let first = doc.get_str("first_name").unwrap_or("").trim();
                 let last = doc.get_str("last_name").unwrap_or("").trim();
@@ -701,10 +811,54 @@ async fn userinfo(auth: authz::Authenticated, State(ctx): State<AppContext>) -> 
                 if let Some(picture) = doc.get_str("user_image").filter(|s| !s.trim().is_empty()) {
                     claims["picture"] = json!(picture);
                 }
+                if claims["roles"].as_array().map(|a| a.is_empty()).unwrap_or(true) {
+                    let roles: Vec<Json> = doc
+                        .get("roles")
+                        .and_then(|v| v.as_array())
+                        .map(|rows| {
+                            rows.iter()
+                                .filter_map(|row| {
+                                    row.get("role")
+                                        .and_then(|v| v.as_str())
+                                        .map(str::to_string)
+                                        .or_else(|| row.as_str().map(str::to_string))
+                                })
+                                .map(|r| json!(r))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    claims["roles"] = Json::Array(roles);
+                }
             }
         }
     }
-    json_response(claims)
+    claims
+}
+
+async fn userinfo(auth: authz::Authenticated, State(ctx): State<AppContext>) -> Result<Response> {
+    let user = authz::user_context(&ctx, &auth).await?;
+    json_response(userinfo_claims(&ctx, &user.email, Some(user.roles.clone())).await)
+}
+
+/// OIDC discovery (`.well-known/openid-configuration`). No `jwks_uri`:
+/// id_tokens are signed with the site's symmetric JWT secret, which is
+/// not publishable; clients verify through the issuing site.
+async fn discovery(headers: HeaderMap) -> Result<Response> {
+    let issuer = issuer_from(&headers);
+    json_response(json!({
+        "issuer": issuer,
+        "authorization_endpoint": format!("{issuer}/oauth2/authorize"),
+        "token_endpoint": format!("{issuer}/oauth2/token"),
+        "revocation_endpoint": format!("{issuer}/oauth2/revoke"),
+        "userinfo_endpoint": format!("{issuer}/oauth2/userinfo"),
+        "response_types_supported": ["code", "token"],
+        "grant_types_supported": ["authorization_code", "implicit", "client_credentials", "refresh_token"],
+        "subject_types_supported": ["public"],
+        "id_token_signing_alg_values_supported": ["HS256"],
+        "code_challenge_methods_supported": ["plain", "S256"],
+        "scopes_supported": ["openid", "all"],
+        "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
+    }))
 }
 
 pub fn routes() -> Routes {
@@ -713,4 +867,5 @@ pub fn routes() -> Routes {
         .add("/oauth2/token", post(token))
         .add("/oauth2/revoke", post(revoke))
         .add("/oauth2/userinfo", get(userinfo))
+        .add("/.well-known/openid-configuration", get(discovery))
 }

@@ -257,6 +257,44 @@ st, _, body = request("POST", "/oauth2/token", form={
 check("public client exchanges code without secret (PKCE plain)",
       st == 200 and bool(body.get("access_token")), f"{st} {str(body)[:250]}")
 
+# --- OIDC id_token + discovery ---------------------------------------------
+def jwt_payload(tok):
+    seg = tok.split(".")[1]
+    seg += "=" * (-len(seg) % 4)
+    return json.loads(base64.urlsafe_b64decode(seg))
+
+qs = urllib.parse.urlencode({
+    "client_id": "test-client", "response_type": "code", "scope": "openid",
+    "nonce": "testnonce42",
+    "redirect_uri": "http://localhost:9999/callback"})
+st, headers, _ = request("GET", f"/oauth2/authorize?{qs}", token=token)
+oidc_code = urllib.parse.parse_qs(urllib.parse.urlparse(headers.get("location", "")).query).get("code", [""])[0]
+st, _, body = request("POST", "/oauth2/token", basic=basic, form={
+    "grant_type": "authorization_code", "code": oidc_code,
+    "redirect_uri": "http://localhost:9999/callback"})
+id_token = body.get("id_token") or ""
+claims = jwt_payload(id_token) if id_token.count(".") == 2 else {}
+check("openid scope mints id_token", st == 200 and bool(id_token), f"{st} {str(body)[:200]}")
+check("id_token claims (iss/aud/sub/nonce/exp)",
+      claims.get("aud") == "test-client" and claims.get("sub") == "admin@example.com"
+      and claims.get("nonce") == "testnonce42" and str(claims.get("iss", "")).startswith("http://127.0.0.1")
+      and (claims.get("exp") or 0) > (claims.get("iat") or 0), claims)
+
+qs = urllib.parse.urlencode({
+    "client_id": "test-client", "response_type": "code",
+    "redirect_uri": "http://localhost:9999/callback"})
+st, headers, _ = request("GET", f"/oauth2/authorize?{qs}", token=token)
+plain_code = urllib.parse.parse_qs(urllib.parse.urlparse(headers.get("location", "")).query).get("code", [""])[0]
+st, _, body = request("POST", "/oauth2/token", basic=basic, form={
+    "grant_type": "authorization_code", "code": plain_code,
+    "redirect_uri": "http://localhost:9999/callback"})
+check("no openid scope -> no id_token", st == 200 and "id_token" not in body, f"{st} {str(body)[:200]}")
+
+st, _, body = request("GET", "/.well-known/openid-configuration")
+check("discovery document advertises endpoints + PKCE methods",
+      st == 200 and "S256" in (body.get("code_challenge_methods_supported") or [])
+      and str(body.get("token_endpoint", "")).endswith("/oauth2/token"), f"{st} {str(body)[:250]}")
+
 print(f"oauth: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY
