@@ -1209,6 +1209,45 @@ per-document REST permissions instead). `scripts/mcp.sh` 40/40 (protocol,
 gating both roles, discovery, CRUD both spellings, validation, script
 methods, Sales Invoice submit via call_document_method, delete).
 
+
+**Parity-completion pass (2026-12-28, Tier 4):** closed the remaining
+feasible 🟡 items in dependency order. (1) *Scheduled backups*:
+`db:backup` core extracted to `backup_to()`; built-in Scheduled Job
+Type method `doktype.db.backup` snapshots into `$DOKTYPE_BACKUP_DIR`
+(unique timestamped names, encryption-aware) — `scripts/scheduledbackup.sh`
+(Run Now, cron due-fire, stopped suppression, encrypted header).
+(2) *Translations .po*: `src/translate_po.rs` (gettext parse/render —
+msgctxt, plurals, multiline, escapes; roundtrip escape bug found by
+unit test and fixed), Translation plural fields (seed + upgrade shim),
+`doktype.translate.import_po`/`export_po` upserting by
+(language, source, context), `source:context` dict keys —
+`scripts/po.sh` 16/16. (3) *MCP endpoint gate*: System Manager or
+`DOKTYPE_ADDITIONAL_MCP_ROLES` (Frappe transport 403/-32600 envelope),
+`allows_mcp()` shared with OAuth. (4) *OAuth*: PKCE plain+S256 stored
+with codes and verified pre-consumption, implicit `response_type=token`
+(fragment) for Implicit/Token clients only, `allowed_roles` gating
+(default System Manager; mcp scope also requires MCP access), public
+clients (`token_endpoint_auth_method=None`), enriched userinfo —
+`scripts/oauth.sh` 29/29. (5) *Customize Form*: JSON-typed Property
+Setters parse structured values; merged meta applies `field_order`
+after setters; Desk rows drag-and-drop persisted as a JSON field_order
+setter; DocType properties expanded 18→33 — browser-verified
+(`customize-smoke` drag segment). (6) *Website*: dynamic route
+templates (`<field>` segments captured into list filters, verified on
+detail), Web Page `context_script` sandbox-evaluated and merged into
+the template context, custom `javascript` rendered, `Slideshow`
+content type rendering seeded Website Slideshow/Item (item readable by
+All so guest pages render slides); fixed pre-existing triple-segment
+web-view hrefs — `scripts/website.sh` 28/28. (7) *Patches aggregation*:
+directory/`patches.d` multi-file sources in filename order —
+`scripts/patches.sh` 27/27. Customize Form and Bench parity rows flip
+to ✅ (computed recount below); remaining 🟡 are SCSS compilation,
+MCP Skills/call_method depth, OIDC id_token, per-patch rollback,
+portal account depth, remaining UI strings, plus by-design rows
+(vendored Desk reference, Typst-only server PDF) and certificate-blocked
+signing. The ❌ rows remain deliberate scope-outs (multi-site, crate
+split, marketplace, Flow, Studio, Automation Engine, integrations).
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
