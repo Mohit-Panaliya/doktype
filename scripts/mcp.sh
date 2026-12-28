@@ -248,8 +248,35 @@ check("call_method runs API Server Script", (structured or {}).get("result") == 
 structured, is_error, text = call(admin, "call_method", {"method": "frappe.ping"})
 check("call_method frappe.ping", (structured or {}).get("result") == "pong", f"{structured} {text}")
 
-structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.get_list", "args": {}})
-check("call_method refuses non-v1 builtins clearly", is_error and "not callable over MCP" in text, text)
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.get_count", "args": {"doctype": "ToDo"}})
+check("call_method frappe.client.get_count", not is_error and isinstance((structured or {}).get("result"), int), f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.get_list", "args": {
+    "doctype": "ToDo", "fields": ["name", "status"], "limit_page_length": 1}})
+rows = (structured or {}).get("result") or []
+check("call_method frappe.client.get_list projects fields",
+      not is_error and len(rows) == 1 and "status" in rows[0], f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.insert", "args": {
+    "doc": {"doctype": "ToDo", "description": "via call_method insert"}}})
+inserted = ((structured or {}).get("result") or {}).get("name")
+check("call_method frappe.client.insert", bool(inserted) and not is_error, f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.set_value", "args": {
+    "doctype": "ToDo", "name": inserted, "fieldname": "description", "value": "via call_method set_value"}})
+check("call_method frappe.client.set_value",
+      ((structured or {}).get("result") or {}).get("description") == "via call_method set_value", f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.client.delete", "args": {
+    "doctype": "ToDo", "name": inserted}})
+check("call_method frappe.client.delete", not is_error, text)
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.auth.get_logged_user", "args": {}})
+check("call_method frappe.auth.get_logged_user",
+      (structured or {}).get("result") == "admin@example.com", f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_method", {"method": "frappe.desk.query_report.run", "args": {}})
+check("call_method still refuses HTTP-bound builtins clearly", is_error and "not callable over MCP" in text, text)
 
 structured, _, _ = call(admin, "list_document_methods", {"doctype": "Sales Invoice"})
 methods = [e.get("method") for e in (structured or {}).get("result") or []]
