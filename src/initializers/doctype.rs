@@ -384,6 +384,73 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
+    // Upgraded databases: Web Page gained slideshow/context_script/
+    // main_section_html/dynamic_route and the Slideshow content type.
+    if defs
+        .iter()
+        .any(|d| d.name == "Web Page" && d.field("slideshow").is_none())
+    {
+        let now_wp = crate::naming::now_str();
+        for (cname, fname, label, ftype, options) in [
+            (
+                "Web Page-slideshow",
+                "slideshow",
+                "Slideshow",
+                "Link",
+                "Website Slideshow",
+            ),
+            (
+                "Web Page-context_script",
+                "context_script",
+                "Context Script",
+                "Code",
+                "",
+            ),
+            (
+                "Web Page-main_section_html",
+                "main_section_html",
+                "Main Section (HTML)",
+                "Code",
+                "",
+            ),
+            (
+                "Web Page-dynamic_route",
+                "dynamic_route",
+                "Dynamic Route",
+                "Check",
+                "",
+            ),
+        ] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES (?, 'Web Page', ?, ?, ?, ?, 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                    [
+                        SqlValue::String(Some(cname.to_string())),
+                        SqlValue::String(Some(fname.to_string())),
+                        SqlValue::String(Some(label.to_string())),
+                        SqlValue::String(Some(ftype.to_string())),
+                        SqlValue::String(Some(options.to_string())),
+                        SqlValue::String(Some(now_wp.clone())),
+                        SqlValue::String(Some(now_wp.clone())),
+                    ],
+                ))
+                .await;
+        }
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabProperty Setter\" (\"name\", \"doc_type\", \"doctype_or_field\", \"field_name\", \"property\", \"property_type\", \"value\", \"module\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('Web Page-content_type-options', 'Web Page', 'DocField', 'content_type', 'options', 'Data', ?, '', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(
+                        "Rich Text\nMarkdown\nHTML\nPage Builder\nSlideshow".to_string(),
+                    )),
+                    SqlValue::String(Some(now_wp.clone())),
+                    SqlValue::String(Some(now_wp.clone())),
+                ],
+            ))
+            .await;
+    }
     // Upgraded databases: Print Format gained HTML/Jinja fields.
     if defs
         .iter()

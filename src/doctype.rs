@@ -2394,6 +2394,10 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("meta_title", "Data", "Meta Title"),
         field("meta_description", "Small Text", "Meta Description"),
         field("enable_comments", "Check", "Enable Comments"),
+        field("slideshow", "Link", "Slideshow"),
+        field("context_script", "Code", "Context Script"),
+        field("main_section_html", "Code", "Main Section (HTML)"),
+        field("dynamic_route", "Check", "Dynamic Route"),
     ];
     web_page.fields[0].reqd = true;
     web_page.fields[0].in_list_view = true;
@@ -2401,7 +2405,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
     web_page.fields[1].in_list_view = true;
     web_page.fields[2].default = Some(json!(1));
     web_page.fields[2].in_list_view = true;
-    web_page.fields[3].options = "Rich Text\nMarkdown\nHTML\nPage Builder".into();
+    web_page.fields[3].options = "Rich Text\nMarkdown\nHTML\nPage Builder\nSlideshow".into();
+    web_page.fields[14].options = "Website Slideshow".into();
     web_page.fields[3].default = Some(json!("Rich Text"));
     web_page.fields[7].default = Some(json!(1));
     web_page.fields[10].options = "Web Page Block".into();
@@ -2418,6 +2423,28 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("hide_block", "Check", "Hide Block"),
     ];
     web_page_block.permissions = vec![full_perm("System Manager")];
+
+    let mut website_slideshow_item = DocType::new("Website Slideshow Item", "Website");
+    website_slideshow_item.istable = true;
+    website_slideshow_item.fields = vec![
+        field("image", "Attach", "Image"),
+        field("heading", "Data", "Heading"),
+        field("description", "Text", "Description"),
+        field("url", "Data", "URL"),
+    ];
+    website_slideshow_item.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut website_slideshow = DocType::new("Website Slideshow", "Website");
+    website_slideshow.autoname = "field:slideshow_name".into();
+    website_slideshow.fields = vec![
+        field("slideshow_name", "Data", "Slideshow Name"),
+        field("slideshow_items", "Table", "Slideshow Items"),
+        field("header", "HTML Editor", "Header"),
+    ];
+    website_slideshow.fields[0].reqd = true;
+    website_slideshow.fields[0].unique = true;
+    website_slideshow.fields[1].options = "Website Slideshow Item".into();
+    website_slideshow.permissions = vec![read_perm("All"), full_perm("System Manager")];
 
     let mut website_theme = DocType::new("Website Theme", "Website");
     website_theme.autoname = "field:theme".into();
@@ -3101,6 +3128,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
         portal_menu_item,
         web_page,
         web_page_block,
+        website_slideshow,
+        website_slideshow_item,
         website_theme,
         client_script,
         assignment_rule,

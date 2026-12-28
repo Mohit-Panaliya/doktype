@@ -917,6 +917,17 @@ pub fn run_patch(ctx: &AppContext, dotted_path: &str) -> Result<Json, EngineErro
         .map_err(|err| EngineError::Validation(format!("Patch '{}': {}", hook.name, err)))
 }
 
+/// Run a Web Page `context_script` (Frappe evaluates Python to build the
+/// template context; doktype runs JS defining `run(args)` returning an
+/// object, or a `context` object literal, merged into the context).
+pub fn run_context_script(ctx: &AppContext, source: &str, args: Json) -> Result<Json, EngineError> {
+    let program = format!(
+        "{source}\nJSON.stringify((function () {{ var r = typeof run === \"function\" ? run(args) : (typeof context !== \"undefined\" ? context : null); return r === undefined ? null : r; }})())"
+    );
+    execute_with_bridge(&program, &[("args", args)], Some(&DbBridge::new(ctx)))
+        .map_err(|err| EngineError::Validation(format!("Web Page context script: {err}")))
+}
+
 /// Run an `execute:` patches.txt snippet (Frappe execs the line's code;
 /// doktype runs it as JS in the same sandbox + `frappe.db` bridge).
 pub fn run_patch_snippet(ctx: &AppContext, source: &str) -> Result<Json, EngineError> {

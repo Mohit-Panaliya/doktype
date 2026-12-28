@@ -9,8 +9,13 @@
 //! Published `Web Page` documents render at `/webpages/<route>` with
 //! MiniJinja main sections, date windows, and simple Page Builder blocks;
 //! the default `Website Theme` CSS is injected into every website page.
-//! Context scripts, slideshows, dynamic routes and theme SCSS compilation
-//! are not implemented.
+//! Dynamic routes: a DocType `route` may contain `<fieldname>` segments
+//! (e.g. `notices/<category>`) captured from the path and AND-ed into the
+//! list (and verified on the detail page). Web Pages support Frappe's
+//! `context_script` (evaluated in the script sandbox with the doc as
+//! args, returned object merged into the template context), custom
+//! `javascript`, and `content_type = Slideshow` rendering a linked
+//! `Website Slideshow`. Theme SCSS compilation is not implemented.
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -238,6 +243,108 @@ async fn find_meta(ctx: &AppContext, route: &str) -> Result<Option<DocType>> {
     Ok(None)
 }
 
+fn route_template(meta: &DocType) -> Vec<String> {
+    default_route(meta)
+        .split('/')
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn is_placeholder(segment: &str) -> bool {
+    segment.starts_with('<') && segment.ends_with('>') && segment.len() > 2
+}
+
+fn match_template(
+    template: &[String],
+    segments: &[&str],
+) -> Option<Vec<(String, String)>> {
+    if template.len() != segments.len() {
+        return None;
+    }
+    let mut captured = Vec::new();
+    for (want, got) in template.iter().zip(segments.iter()) {
+        if is_placeholder(want) {
+            captured.push((want[1..want.len() - 1].to_string(), (*got).to_string()));
+        } else if want != got {
+            return None;
+        }
+    }
+    Some(captured)
+}
+
+fn substitute_route(template: &[String], captured: &[(String, String)]) -> String {
+    template
+        .iter()
+        .map(|segment| {
+            if is_placeholder(segment) {
+                let name = &segment[1..segment.len() - 1];
+                captured
+                    .iter()
+                    .find(|(field, _)| field == name)
+                    .map(|(_, value)| value.clone())
+                    .unwrap_or_else(|| segment.clone())
+            } else {
+                segment.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+async fn slideshow_html(ctx: &AppContext, viewer: &UserContext, name: &str) -> String {
+    let Ok(db) = shared::turso_db(ctx) else {
+        return String::new();
+    };
+    let Ok(registry) = shared::registry(ctx) else {
+        return String::new();
+    };
+    let Ok(doc) = document_service::get_with_ctx(
+        db.connection(),
+        &registry,
+        "Website Slideshow",
+        name,
+        viewer,
+        Some(ctx),
+    )
+    .await
+    else {
+        return String::new();
+    };
+    let mut items = String::new();
+    if let Some(slides) = doc.get("slideshow_items").and_then(Json::as_array) {
+        for slide in slides {
+            let image = slide.get("image").and_then(Json::as_str).unwrap_or("");
+            let heading = slide.get("heading").and_then(Json::as_str).unwrap_or("");
+            let description = slide
+                .get("description")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let url = slide.get("url").and_then(Json::as_str).unwrap_or("");
+            let img = if image.trim().is_empty() {
+                String::new()
+            } else {
+                format!(r#"<img src="{}" alt="{}">"#, escape(image), escape(heading))
+            };
+            let caption = format!(
+                "<figcaption><h2>{}</h2><p>{}</p></figcaption>",
+                escape(heading),
+                escape(description)
+            );
+            let inner = format!("{img}{caption}");
+            items.push_str(&format!(
+                r#"<figure class="slideshow-slide">{}</figure>"#,
+                if url.trim().is_empty() {
+                    inner
+                } else {
+                    format!(r#"<a href="{}">{}</a>"#, escape(url), inner)
+                }
+            ));
+        }
+    }
+    format!(r#"<div class="slideshow">{items}</div>"#)
+}
+
 fn parse_date(value: Option<&str>) -> Option<NaiveDateTime> {
     let text = value?.trim();
     NaiveDateTime::parse_from_str(text, DATETIME)
@@ -254,9 +361,20 @@ async fn webview_list(
     let Some(meta) = find_meta(&ctx, &route).await? else {
         return Err(Error::NotFound);
     };
+    webview_list_inner(ctx, headers, meta, Vec::new(), route, params).await
+}
+
+async fn webview_list_inner(
+    ctx: AppContext,
+    headers: HeaderMap,
+    meta: DocType,
+    captured: Vec<(String, String)>,
+    route_path: String,
+    params: std::collections::HashMap<String, String>,
+) -> Result<Response> {
     let user = auth_user(&ctx, &headers).await;
     if user.is_none() && !meta.allow_guest_to_view {
-        return redirect(&format!("/admin/login?next=/{}", escape(&route)));
+        return redirect(&format!("/admin/login?next=/{}", escape(&route_path)));
     }
     let db = shared::turso_db(&ctx)?;
     let registry = shared::registry(&ctx)?;
@@ -267,10 +385,17 @@ async fn webview_list(
         .unwrap_or(0)
         .max(0);
     let search_field = display_field(&meta);
-    let filters = if q.trim().is_empty() {
+    let mut filter_triples: Vec<Json> = captured
+        .iter()
+        .map(|(field, value)| json!([field, "=", value]))
+        .collect();
+    if !q.trim().is_empty() {
+        filter_triples.push(json!([search_field, "like", format!("%{}%", q.trim())]));
+    }
+    let filters = if filter_triples.is_empty() {
         Json::Null
     } else {
-        json!([[search_field, "like", format!("%{}%", q.trim())]])
+        Json::Array(filter_triples)
     };
     let mut projection = vec!["name".to_string(), "modified".to_string()];
     if !search_field.is_empty() && !projection.contains(&search_field) {
@@ -320,9 +445,8 @@ async fn webview_list(
         };
         let modified = row.get("modified").and_then(Json::as_str).unwrap_or("");
         table_rows.push_str(&format!(
-            r#"<tr><td><a href="/{}/{}/{}">{}</a></td><td>{}</td><td>{}</td></tr>"#,
-            escape(&route),
-            escape(name),
+            r#"<tr><td><a href="/{}/{}">{}</a></td><td>{}</td><td>{}</td></tr>"#,
+            escape(&route_path),
             escape(name),
             escape(&label),
             escape(name),
@@ -373,6 +497,17 @@ async fn webview_detail(
     let Some(meta) = find_meta(&ctx, &route).await? else {
         return Err(Error::NotFound);
     };
+    webview_detail_inner(ctx, headers, meta, Vec::new(), route, name).await
+}
+
+async fn webview_detail_inner(
+    ctx: AppContext,
+    headers: HeaderMap,
+    meta: DocType,
+    captured: Vec<(String, String)>,
+    route_path: String,
+    name: String,
+) -> Result<Response> {
     let user = auth_user(&ctx, &headers).await;
     let db = shared::turso_db(&ctx)?;
     let registry = shared::registry(&ctx)?;
@@ -395,10 +530,16 @@ async fn webview_detail(
     } else {
         return redirect(&format!(
             "/admin/login?next=/{}/{}",
-            escape(&route),
+            escape(&route_path),
             escape(&name)
         ));
     };
+    // Dynamic-route captures must match the document's own field values.
+    for (field, value) in &captured {
+        if doc.get_str(field).map(str::trim) != Some(value.trim()) {
+            return Err(Error::NotFound);
+        }
+    }
     let mut fields = String::new();
     for field in meta.data_fields() {
         if field.hidden || field.is_table() {
@@ -426,7 +567,7 @@ async fn webview_detail(
     let body = format!(
         r#"<main><p class="sub"><a href="/{}">← {}</a></p>
     <h1>{}</h1><dl>{}</dl></main>"#,
-        escape(&route),
+        escape(&route_path),
         escape(&meta.name),
         escape(&name),
         fields
@@ -506,6 +647,29 @@ async fn web_page_view(
             "utils": { "nowdate": chrono::Local::now().format("%Y-%m-%d").to_string() },
         }),
     );
+    if let Some(script) = page
+        .get_str("context_script")
+        .filter(|s| !s.trim().is_empty())
+    {
+        if crate::feature_flags::enabled(&ctx, "server_scripts").await {
+            let args = json!({"doc": row.clone(), "route": route, "title": title});
+            match crate::scripts::run_context_script(&ctx, script, args) {
+                Ok(Json::Object(extra)) => {
+                    for (key, value) in extra {
+                        if key != "doc" {
+                            context.insert(key, value);
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    return Err(Error::BadRequest(format!(
+                        "Web Page context script failed: {err}"
+                    )))
+                }
+            }
+        }
+    }
     let rendered = if raw.contains("{{") || raw.contains("{%") {
         let mut env = minijinja::Environment::new();
         env.add_template("web_page", &raw)
@@ -579,6 +743,16 @@ async fn web_page_view(
             ));
         }
     }
+    let rendered = if content_type.eq_ignore_ascii_case("Slideshow") {
+        let slideshow_name = page.get_str("slideshow").unwrap_or("").trim();
+        if slideshow_name.is_empty() {
+            rendered
+        } else {
+            slideshow_html(&ctx, &viewer, slideshow_name).await
+        }
+    } else {
+        rendered
+    };
     let custom_css = sanitize_css(page.get_str("css").unwrap_or(""));
     let theme = theme_css(&ctx, user.as_ref()).await;
     let css = format!("{theme}\n{custom_css}");
@@ -587,11 +761,18 @@ async fn web_page_view(
     } else {
         String::new()
     };
+    let js = page.get_str("javascript").unwrap_or("");
+    let script_tag = if js.trim().is_empty() {
+        String::new()
+    } else {
+        format!("<script>\n{js}\n</script>")
+    };
     let body = format!(
-        r#"<main><div class="web-page">{heading}<div class="web-page-body">{rendered}</div>{blocks}</div></main>"#,
+        r#"<main><div class="web-page">{heading}<div class="web-page-body">{rendered}</div>{blocks}{scripts}</div></main>"#,
         heading = heading,
         rendered = rendered,
-        blocks = blocks_html
+        blocks = blocks_html,
+        scripts = script_tag
     );
     html_response(layout(&title, &body, user.as_ref(), &css))
 }
@@ -614,28 +795,82 @@ pub async fn try_webview(
     let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     match segments.as_slice() {
         [route] => {
-            find_meta(ctx, route).await.ok().flatten()?;
-            Some(
-                webview_list(
-                    State(ctx.clone()),
-                    headers.clone(),
-                    Path((*route).to_string()),
-                    Query(params.clone()),
-                )
-                .await,
-            )
+            if let Ok(Some(meta)) = find_meta(ctx, route).await {
+                return Some(
+                    webview_list_inner(
+                        ctx.clone(),
+                        headers.clone(),
+                        meta,
+                        Vec::new(),
+                        (*route).to_string(),
+                        params.clone(),
+                    )
+                    .await,
+                );
+            }
         }
         [route, name] => {
-            find_meta(ctx, route).await.ok().flatten()?;
-            Some(
-                webview_detail(
-                    State(ctx.clone()),
-                    headers.clone(),
-                    Path(((*route).to_string(), (*name).to_string())),
-                )
-                .await,
-            )
+            if let Ok(Some(meta)) = find_meta(ctx, route).await {
+                return Some(
+                    webview_detail_inner(
+                        ctx.clone(),
+                        headers.clone(),
+                        meta,
+                        Vec::new(),
+                        (*route).to_string(),
+                        (*name).to_string(),
+                    )
+                    .await,
+                );
+            }
         }
-        _ => None,
+        _ => {}
     }
+    // Dynamic routes: templates with <field> segments (route =
+    // "notices/<category>") match segment-wise; captured values filter
+    // the list and are verified against the document on detail pages.
+    let registry = shared::registry(ctx).ok()?;
+    for meta in registry.list() {
+        if !meta.has_web_view {
+            continue;
+        }
+        let template = route_template(&meta);
+        if !template.iter().any(|s| is_placeholder(s)) {
+            continue;
+        }
+        if segments.len() == template.len() {
+            if let Some(captured) = match_template(&template, &segments) {
+                let route_path = substitute_route(&template, &captured);
+                return Some(
+                    webview_list_inner(
+                        ctx.clone(),
+                        headers.clone(),
+                        meta,
+                        captured,
+                        route_path,
+                        params.clone(),
+                    )
+                    .await,
+                );
+            }
+        }
+        if segments.len() == template.len() + 1 {
+            if let Some(captured) = match_template(&template, &segments[..template.len()]) {
+                let route_path = substitute_route(&template, &captured);
+                let name = segments[template.len()].to_string();
+                return Some(
+                    webview_detail_inner(
+                        ctx.clone(),
+                        headers.clone(),
+                        meta,
+                        captured,
+                        route_path,
+                        name,
+                    )
+                    .await,
+                );
+            }
+        }
+    }
+    None
 }

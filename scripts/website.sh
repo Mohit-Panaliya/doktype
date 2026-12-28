@@ -156,6 +156,71 @@ call("PUT", "/api/resource/Web%20Page/" + urllib.parse.quote((unwrap(body) or {}
 st, _, _ = get_page("/webpages/about")
 check("unpublished Web Page 404s", st == 404, st)
 
+# --- dynamic routes: <category> placeholder in the DocType route -------
+st, body = call("POST", "/api/doctype", token, {
+    "name": "Dynote", "module": "Test", "has_web_view": 1,
+    "route": "dynotes/<category>", "allow_guest_to_view": 1,
+    "fields": [
+        {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1},
+        {"fieldname": "category", "fieldtype": "Data", "label": "Category", "reqd": 1, "in_list_view": 1},
+    ],
+    "permissions": [
+        {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+        {"role": "All", "read": 1},
+    ],
+})
+check("Dynote (dynamic route) created", st in (200, 201), f"{st} {str(body)[:200]}")
+
+st, work_body = call("POST", "/api/resource/Dynote", token, {"title": "Work note", "category": "work"})
+work_name = (unwrap(work_body) or {}).get("name", "") if isinstance(unwrap(work_body), dict) else ""
+st, play_body = call("POST", "/api/resource/Dynote", token, {"title": "Play note", "category": "play"})
+play_name = (unwrap(play_body) or {}).get("name", "") if isinstance(unwrap(play_body), dict) else ""
+check("Dynote documents created", bool(work_name) and bool(play_name), f"{work_name} {play_name}")
+
+st, _, page = get_page("/dynotes/work")
+check("dynamic list filters by captured category",
+      st == 200 and "Work note" in page and "Play note" not in page, f"{st} {page[:300]}")
+check("dynamic list links keep the captured segment",
+      f'href="/dynotes/work/{work_name}"' in page, page[:600])
+
+st, _, page = get_page(f"/dynotes/work/{play_name}")
+check("detail under wrong captured category 404s", st == 404, st)
+
+st, _, page = get_page(f"/dynotes/play/{play_name}")
+check("detail under matching category renders", st == 200 and "Play note" in page, f"{st} {page[:300]}")
+
+# --- slideshow content type -------------------------------------------------
+st, body = call("POST", "/api/resource/Website%20Slideshow", token, {
+    "slideshow_name": "Home Hero",
+    "slideshow_items": [{"image": "/files/hero.png", "heading": "Hello Hero",
+                         "description": "Welcome text", "url": "https://example.com/hero"}],
+})
+check("Website Slideshow created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, body = call("POST", "/api/resource/Web%20Page", token, {
+    "title": "Landing", "route": "landing", "published": 1,
+    "content_type": "Slideshow", "slideshow": "Home Hero",
+})
+check("Slideshow Web Page created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, _, page = get_page("/webpages/landing")
+check("slideshow page renders slide heading/image/link",
+      st == 200 and "Hello Hero" in page and "/files/hero.png" in page and "https://example.com/hero" in page,
+      f"{st} {page[:500]}")
+
+# --- context script + custom javascript --------------------------------------
+st, body = call("POST", "/api/resource/Web%20Page", token, {
+    "title": "Contextual", "route": "contextual", "published": 1,
+    "main_section": "Headline: {{ headline }}",
+    "context_script": "function run(args) { return { headline: 'from context script' }; }",
+    "javascript": "window.__landing = true;",
+})
+check("context-script Web Page created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, _, page = get_page("/webpages/contextual")
+check("context_script merges into template context", st == 200 and "from context script" in page, f"{st} {page[:400]}")
+check("custom javascript included on the page", "window.__landing = true;" in page, page[:400])
+
 print(f"website: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY
