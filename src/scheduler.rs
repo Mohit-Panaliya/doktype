@@ -251,9 +251,35 @@ async fn execute(ctx: &AppContext, method: &str, args: Json) -> Result<Json, Str
                 .map_err(|err| format!("checkpoint failed: {err}"))?;
             Ok(json!({ "checkpoint": "ok" }))
         }
+        "doktype.db.backup" => {
+            // Scheduled backup (bench parity): snapshot into
+            // $DOKTYPE_BACKUP_DIR (default ./backups) with the usual
+            // encryption-key behaviour; unique timestamped filename.
+            let dir = std::env::var("DOKTYPE_BACKUP_DIR")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "backups".to_string());
+            std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+            let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
+            let mut dest = std::path::PathBuf::from(&dir).join(format!("doktype-{stamp}.db"));
+            let mut suffix = 1;
+            while dest.exists() {
+                suffix += 1;
+                dest = std::path::PathBuf::from(&dir)
+                    .join(format!("doktype-{stamp}-{suffix}.db"));
+            }
+            let outcome = crate::tasks::db_maintenance::backup_to(ctx, &dest)
+                .await
+                .map_err(|err| err.to_string())?;
+            Ok(json!({
+                "backup": outcome.path.display().to_string(),
+                "bytes": outcome.bytes,
+                "encrypted": outcome.encrypted,
+            }))
+        }
         "." | "" => Err("method is empty".to_string()),
         _ => Err(format!(
-            "Unsupported job method '{method}' (use script.<name>, doktype.cache.clear or doktype.db.checkpoint)"
+            "Unsupported job method '{method}' (use script.<name>, doktype.cache.clear, doktype.db.checkpoint or doktype.db.backup)"
         )),
     }
 }

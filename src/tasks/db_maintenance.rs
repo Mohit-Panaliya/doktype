@@ -20,6 +20,65 @@ fn human(bytes: u64) -> String {
     }
 }
 
+pub struct BackupOutcome {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub encrypted: bool,
+}
+
+/// Snapshot the database to `dest` (plus MVCC sidecars): flush, copy, and
+/// seal with the backup-encryption key when one is configured. Shared by
+/// the `db:backup` task and the scheduled `doktype.db.backup` job.
+/// Refuses to overwrite an existing destination.
+pub async fn backup_to(ctx: &AppContext, dest: &Path) -> std::result::Result<BackupOutcome, String> {
+    let db = db(ctx).map_err(|err| err.to_string())?;
+    let src = db.path();
+    if src == ":memory:" {
+        return Err("cannot back up an in-memory database".to_string());
+    }
+    let src_path = Path::new(&src);
+    if !src_path.is_file() {
+        return Err(format!("database file '{src}' not found"));
+    }
+    if dest.exists() {
+        return Err(format!("refusing to overwrite existing '{}'", dest.display()));
+    }
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+    }
+    db.cacheflush()
+        .await
+        .map_err(|err| format!("cacheflush failed: {err}"))?;
+    let encrypted = crate::password_crypto::backup_encryption_enabled();
+    if encrypted {
+        let plain = std::fs::read(src_path).map_err(|err| err.to_string())?;
+        let sealed = crate::password_crypto::encrypt_backup(&plain)
+            .ok_or_else(|| "backup encryption key vanished".to_string())?;
+        std::fs::write(dest, &sealed).map_err(|err| err.to_string())?;
+    } else {
+        std::fs::copy(src_path, dest).map_err(|err| err.to_string())?;
+    }
+    let mut total = std::fs::metadata(dest).map_err(|err| err.to_string())?.len();
+    let src_str = src_path.to_string_lossy();
+    let dest_str = dest.to_string_lossy();
+    for suffix in SIDECARS {
+        let from = PathBuf::from(format!("{src_str}{suffix}"));
+        if !from.is_file() {
+            continue;
+        }
+        let too = PathBuf::from(format!("{dest_str}{suffix}"));
+        std::fs::copy(&from, &too).map_err(|err| err.to_string())?;
+        total += std::fs::metadata(&too).map_err(|err| err.to_string())?.len();
+    }
+    Ok(BackupOutcome {
+        path: dest.to_path_buf(),
+        bytes: total,
+        encrypted,
+    })
+}
+
 pub struct DbBackup;
 #[async_trait]
 impl Task for DbBackup {
@@ -34,67 +93,19 @@ impl Task for DbBackup {
         let to = vars
             .cli_arg("to")
             .map_err(|_| Error::string("to is mandatory (e.g. to:backups/snapshot.db)"))?;
-        let db = db(app_context)?;
-        let src = db.path();
-        if src == ":memory:" {
-            return Err(Error::string("cannot back up an in-memory database"));
-        }
-        let src_path = Path::new(&src);
-        if !src_path.is_file() {
-            return Err(Error::string(&format!("database file '{src}' not found")));
-        }
-
         let dest = PathBuf::from(&to);
-        if dest.exists() {
-            return Err(Error::string(&format!(
-                "refusing to overwrite existing '{}'",
-                dest.display()
-            )));
-        }
-        if let Some(parent) = dest.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
-            }
-        }
-
-        // Flushes dirty pages so the main file is self-consistent; sidecars
-        // are copied as well in case committed MVCC data still lives there.
-        db.cacheflush()
+        let outcome = backup_to(app_context, &dest)
             .await
-            .map_err(|err| Error::string(&format!("cacheflush failed: {err}")))?;
-        let encrypted = crate::password_crypto::backup_encryption_enabled();
-        if encrypted {
-            let plain = std::fs::read(src_path)?;
-            let sealed = crate::password_crypto::encrypt_backup(&plain)
-                .ok_or_else(|| Error::string("backup encryption key vanished"))?;
-            std::fs::write(&dest, &sealed)?;
+            .map_err(Error::Message)?;
+        if outcome.encrypted {
             println!("backup: {} (encrypted)", dest.display());
         } else {
-            std::fs::copy(src_path, &dest)?;
-            println!(
-                "backup: {} ({})",
-                dest.display(),
-                human(std::fs::metadata(&dest)?.len())
-            );
+            println!("backup: {} ({})", dest.display(), human(outcome.bytes));
         }
-        let mut total = std::fs::metadata(&dest)?.len();
-
-        let src_str = src_path.to_string_lossy();
-        let dest_str = dest.to_string_lossy();
-        for suffix in SIDECARS {
-            let from = PathBuf::from(format!("{src_str}{suffix}"));
-            if !from.is_file() {
-                continue;
-            }
-            let too = PathBuf::from(format!("{dest_str}{suffix}"));
-            std::fs::copy(&from, &too)?;
-            let size = std::fs::metadata(&too)?.len();
-            total += size;
-            println!("backup: {} ({})", too.display(), human(size));
-        }
+        // Sidecar copies are included in outcome.bytes (best effort list).
         println!(
             "backup: done, {} in total. Point DOKTYPE_DB at '{}' to restore.",
-            human(total),
+            human(outcome.bytes),
             dest.display()
         );
         Ok(())
