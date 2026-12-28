@@ -301,6 +301,42 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ))
             .await;
     }
+    // Upgraded databases: Translation gained plural fields with .po support.
+    if defs
+        .iter()
+        .any(|d| d.name == "Translation" && d.field("source_text_plural").is_none())
+    {
+        let now_tr = crate::naming::now_str();
+        for (cname, fname, label, ftype) in [
+            (
+                "Translation-source_text_plural",
+                "source_text_plural",
+                "Source Text (Plural)",
+                "Data",
+            ),
+            (
+                "Translation-translated_text_plural",
+                "translated_text_plural",
+                "Translated Texts (Plural)",
+                "Long Text",
+            ),
+        ] {
+            let _ = conn
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES (?, 'Translation', ?, ?, ?, '', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                    [
+                        SqlValue::String(Some(cname.to_string())),
+                        SqlValue::String(Some(fname.to_string())),
+                        SqlValue::String(Some(label.to_string())),
+                        SqlValue::String(Some(ftype.to_string())),
+                        SqlValue::String(Some(now_tr.clone())),
+                        SqlValue::String(Some(now_tr.clone())),
+                    ],
+                ))
+                .await;
+        }
+    }
     // Upgraded databases: Print Format gained HTML/Jinja fields.
     if defs
         .iter()

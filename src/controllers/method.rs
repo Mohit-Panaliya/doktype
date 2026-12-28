@@ -1268,7 +1268,11 @@ async fn call(
             };
             let opts = ListOptions {
                 limit: 5000,
-                fields: vec!["source_text".to_string(), "translated_text".to_string()],
+                fields: vec![
+                    "source_text".to_string(),
+                    "translated_text".to_string(),
+                    "context".to_string(),
+                ],
                 filters: json!([["language", "=", language]]),
                 ..Default::default()
             };
@@ -1282,7 +1286,15 @@ async fn call(
                     row.get("source_text").and_then(JsonValue::as_str),
                     row.get("translated_text").and_then(JsonValue::as_str),
                 ) {
-                    dict.insert(src.to_string(), json!(dst));
+                    let context = row
+                        .get("context")
+                        .and_then(JsonValue::as_str)
+                        .unwrap_or("");
+                    if context.is_empty() {
+                        dict.insert(src.to_string(), json!(dst));
+                    } else {
+                        dict.insert(format!("{src}:{context}"), json!(dst));
+                    }
                 }
             }
             message(json!({ "language": language, "dict": JsonValue::Object(dict) }))
@@ -1317,6 +1329,179 @@ async fn call(
                 .and_then(JsonValue::as_str)
                 .unwrap_or(text);
             message(json!(translated))
+        }
+
+        // PO import/export (Frappe syncs per-app .po files into
+        // tabTranslation; doktype carries the PO text over the API).
+        // Admin-gated, like the translations workspace.
+        "doktype.translate.export_po" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Exporting translations requires an administrator"));
+            }
+            let language = args
+                .str("language")
+                .ok_or_else(|| missing("language"))?
+                .to_string();
+            let opts = ListOptions {
+                limit: 5000,
+                fields: vec!["*".to_string()],
+                filters: json!([["language", "=", language]]),
+                ..Default::default()
+            };
+            let (rows, _) =
+                document_service::list(db.connection(), &registry, "Translation", &user, &opts)
+                    .await
+                    .map_err(engine_error)?;
+            let mut entries = Vec::new();
+            for row in rows {
+                let context = row
+                    .get("context")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let plural_src = row
+                    .get("source_text_plural")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let mut msgstrs = vec![row
+                    .get("translated_text")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("")
+                    .to_string()];
+                if let Some(list) = row
+                    .get("translated_text_plural")
+                    .and_then(JsonValue::as_str)
+                    .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
+                {
+                    msgstrs.extend(list);
+                }
+                entries.push(crate::translate_po::PoEntry {
+                    context: (!context.is_empty()).then_some(context),
+                    msgid: row
+                        .get("source_text")
+                        .and_then(JsonValue::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    msgid_plural: (!plural_src.is_empty()).then_some(plural_src),
+                    msgstrs,
+                });
+            }
+            let po = crate::translate_po::render_po(&entries, &language);
+            message(json!({ "language": language, "po": po, "count": entries.len() }))
+        }
+
+        "doktype.translate.import_po" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Importing translations requires an administrator"));
+            }
+            let language = args
+                .str("language")
+                .ok_or_else(|| missing("language"))?
+                .to_string();
+            let po_text = args.str("po").ok_or_else(|| missing("po"))?.to_string();
+            let entries = crate::translate_po::parse_po(&po_text)
+                .map_err(|err| Error::BadRequest(err))?;
+            let opts = ListOptions {
+                limit: 5000,
+                fields: vec![
+                    "name".to_string(),
+                    "source_text".to_string(),
+                    "context".to_string(),
+                ],
+                filters: json!([["language", "=", language]]),
+                ..Default::default()
+            };
+            let (rows, _) =
+                document_service::list(db.connection(), &registry, "Translation", &user, &opts)
+                    .await
+                    .map_err(engine_error)?;
+            let mut existing: std::collections::HashMap<(String, String), String> =
+                std::collections::HashMap::new();
+            for row in rows {
+                if let (Some(name), Some(src)) = (
+                    row.get("name").and_then(JsonValue::as_str),
+                    row.get("source_text").and_then(JsonValue::as_str),
+                ) {
+                    let context = row
+                        .get("context")
+                        .and_then(JsonValue::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    existing.insert((src.to_string(), context), name.to_string());
+                }
+            }
+            let (mut imported, mut updated, mut skipped) = (0i64, 0i64, 0i64);
+            for entry in entries {
+                let singular = entry.msgstrs.first().cloned().unwrap_or_default();
+                if entry.msgid.is_empty() || singular.is_empty() {
+                    skipped += 1;
+                    continue;
+                }
+                let context = entry.context.clone().unwrap_or_default();
+                let mut doc = serde_json::Map::new();
+                let mut put = |k: &str, v: &str| {
+                    doc.insert(k.to_string(), json!(v));
+                };
+                put("language", &language);
+                put("source_text", &entry.msgid);
+                put("translated_text", &singular);
+                put("context", &context);
+                put(
+                    "source_text_plural",
+                    entry.msgid_plural.as_deref().unwrap_or(""),
+                );
+                let plural_rest = if entry.msgstrs.len() > 1 {
+                    serde_json::to_string(&entry.msgstrs[1..]).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                put("translated_text_plural", &plural_rest);
+                let key = (entry.msgid.clone(), context);
+                let document = Document::from_value(JsonValue::Object(doc));
+                match existing.get(&key) {
+                    Some(name) => {
+                        document_service::update(
+                            &ctx,
+                            db.connection(),
+                            &registry,
+                            "Translation",
+                            name,
+                            document,
+                            &user,
+                        )
+                        .await
+                        .map_err(engine_error)?;
+                        updated += 1;
+                    }
+                    None => {
+                        let created = document_service::create(
+                            &ctx,
+                            db.connection(),
+                            &registry,
+                            "Translation",
+                            document,
+                            &user,
+                        )
+                        .await
+                        .map_err(engine_error)?;
+                        if let Some(name) = created.name() {
+                            existing.insert(key, name.to_string());
+                        }
+                        imported += 1;
+                    }
+                }
+            }
+            message(json!({
+                "language": language,
+                "imported": imported,
+                "updated": updated,
+                "skipped": skipped,
+            }))
         }
 
         // Mail-to-doc (Frappe email account append_to + receive.py

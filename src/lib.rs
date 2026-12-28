@@ -43,6 +43,7 @@ pub mod sessions;
 pub mod shared;
 pub mod shares;
 pub mod tasks;
+pub mod translate_po;
 pub mod turso_db;
 pub mod user_permissions;
 pub mod users_sync;

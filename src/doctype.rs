@@ -2948,6 +2948,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("source_text", "Data", "Source Text"),
         field("translated_text", "Data", "Translated Text"),
         field("context", "Data", "Context"),
+        field("source_text_plural", "Data", "Source Text (Plural)"),
+        field("translated_text_plural", "Long Text", "Translated Texts (Plural)"),
     ];
     translation.fields[0].options = "Language".into();
     translation.fields[0].reqd = true;
