@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner, MCP (all 13 Frappe tools, method tools System-Manager-gated) | 🟡 Partial | Bench app ecosystem; HTTP-bound builtins reachable only via REST (MCP call_method subset) |
 | Translations | `Language`/`Translation` doctypes, `frappe.translate.*` methods, Desk `__()`, `.po` import/export (contexts + plurals) via `doktype.translate.import_po`/`export_po` | 🟡 Partial | Remaining UI string coverage |
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
-| Websites / portals / web forms | Web Forms engine (published gate, whitelisted fields), portal (`/me` account + `/portal/<route>` lists/details), bare web-view routes (incl. dynamic `<field>` templates), published Web Pages, Website Themes with SCSS-subset compilation | 🟡 Partial | Full Sass functions/partials; Web Page dynamic routes |
+| Websites / portals / web forms | Web Forms engine (published gate, whitelisted fields, Frappe `/list|new|<name>|<name>/edit` subroutes), portal (`/me` account + `/portal/<route>` lists/details), bare web-view routes (incl. dynamic `<field>` templates), published Web Pages (incl. dynamic routes), Website Themes with SCSS-subset compilation | 🟡 Partial | Full Sass `@extend`/partials |
 
 Counted across the exact + detailed tables below: **79 ✅ done · 25 🟡 partial · 8 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
@@ -121,8 +121,8 @@ feature-level roll-up.
 | Dashboard Chart & Number Card | ✅ Shipped | Number Cards + Dashboard Charts seeded and rendered on Workspaces (group-by bars over the list API); see the parity matrix |
 | Auto Repeat | ✅ Shipped | `Auto Repeat` doctype + scheduler tick copies the reference doc on schedule (frequency/repeat_on_day honoured, optional submit) |
 | Assignment Rule (auto-assign on create) | ✅ Shipped | `Assignment Rule` + users child seeded; save hooks unassign→assign (round robin/load balancing/based-on-field) |
-| Web Page / portal | 🟡 Partial | Published Web Pages (`/webpages/<route>`, MiniJinja, blocks, date windows), portal (`/me` account section + profile/password/connected-apps, `/portal/<route>` lists/details with timeline), slideshows, context scripts; full Sass + Web Page dynamic routes pending |
-| Web Forms | 🟡 Partial | `Web Form`/`Web Form Field` seeded; public page at `/admin/webform/<name>` (published gate, whitelisted fields, read-only stripping, `login_required`, `apply_document_permissions` honoured); allow_edit/multiple/print/comments/attachments pending |
+| Web Page / portal | 🟡 Partial | Published Web Pages (`/webpages/<route>` incl. dynamic routes, MiniJinja, blocks, date windows), portal (`/me` account section + profile/password/connected-apps, `/portal/<route>` lists/details with timeline), slideshows, context scripts; full Sass `@extend`/partials pending |
+| Web Forms | ✅ Shipped | `Web Form`/`Web Form Field` seeded; public pages at `/webform/<route>` with Frappe subroutes (`/list`, `/new`, `/<name>`, `/<name>/edit`): published gate, whitelisted fields, read-only stripping, `login_required`, `allow_edit`/`allow_multiple`, ownership rules or `apply_document_permissions`; `scripts/webform.sh` 19 checks + browser smoke |
 
 ## Desk UI (Frappe's own frontend)
 
