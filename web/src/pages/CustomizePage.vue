@@ -497,7 +497,7 @@ const breadcrumbs = computed(() => [
     </PageHeader>
 
     <div class="mx-auto w-full max-w-[1400px] space-y-5 px-6 py-5">
-      <div v-if="loading" class="py-16 text-center text-[13px] text-ink-gray-5">Loading customizations…</div>
+      <div v-if="loading" class="py-16 text-center text-[13px] text-ink-gray-5">{{ __('Loading customizations…') }}</div>
       <div v-else-if="loadError" class="rounded-8 border border-outline-red-2 bg-surface-red-1 px-4 py-3 text-[13px] text-ink-red-7">
         {{ loadError }}
       </div>
@@ -506,7 +506,7 @@ const breadcrumbs = computed(() => [
         <!-- DocType properties -->
         <section class="rounded-8 border border-outline-gray-1 bg-surface-base">
           <div class="border-b border-outline-gray-1 px-4 py-2.5">
-            <h2 class="text-[13px] font-semibold text-ink-gray-9">DocType Properties</h2>
+            <h2 class="text-[13px] font-semibold text-ink-gray-9">{{ __('DocType Properties') }}</h2>
             <p class="text-[11.5px] text-ink-gray-5">Stored as Property Setters ({{ docSetters.length }} active). Empty falls back to the standard value.</p>
           </div>
           <div class="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -524,7 +524,7 @@ const breadcrumbs = computed(() => [
         <section class="rounded-8 border border-outline-gray-1 bg-surface-base">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-outline-gray-1 px-4 py-2.5">
             <div>
-              <h2 class="text-[13px] font-semibold text-ink-gray-9">Fields</h2>
+              <h2 class="text-[13px] font-semibold text-ink-gray-9">{{ __('Fields') }}</h2>
               <p class="text-[11.5px] text-ink-gray-5">{{ meta.fields.length }} fields · {{ customFields.length }} custom · {{ fieldSetters.length }} field overrides · drag rows to reorder</p>
             </div>
             <input v-model="filter" :class="[INPUT_CLASS, 'w-56']" :placeholder="__('Filter fields…')" />
@@ -533,17 +533,17 @@ const breadcrumbs = computed(() => [
             <thead>
               <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-[11px] font-semibold uppercase tracking-[0.3px] text-ink-gray-5">
                 <th class="w-8 px-3 py-2" aria-:label="__('Reorder')"></th>
-                <th class="px-3 py-2 text-left font-semibold">Fieldname</th>
-                <th class="px-3 py-2 text-left font-semibold">Label</th>
-                <th class="px-3 py-2 text-left font-semibold">Type</th>
-                <th class="px-3 py-2 text-left font-semibold">Source</th>
-                <th class="px-3 py-2 text-left font-semibold">Overrides</th>
+                <th class="px-3 py-2 text-left font-semibold">{{ __('Fieldname') }}</th>
+                <th class="px-3 py-2 text-left font-semibold">{{ __('Label') }}</th>
+                <th class="px-3 py-2 text-left font-semibold">{{ __('Type') }}</th>
+                <th class="px-3 py-2 text-left font-semibold">{{ __('Source') }}</th>
+                <th class="px-3 py-2 text-left font-semibold">{{ __('Overrides') }}</th>
                 <th class="w-40 px-3 py-2 text-right font-semibold"></th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="!visibleFields.length">
-                <td colspan="7" class="px-3 py-8 text-center text-ink-gray-5">No fields match.</td>
+                <td colspan="7" class="px-3 py-8 text-center text-ink-gray-5">{{ __('No fields match.') }}</td>
               </tr>
               <tr
                 v-for="f in visibleFields"

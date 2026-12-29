@@ -1179,9 +1179,9 @@ onMounted(load)
         <Button theme="gray" variant="subtle" size="sm" :label="__('Clear')" @click="selected = {}" />
       </div>
       <div class="mb-2 flex flex-wrap items-center gap-2 rounded-6 border border-outline-gray-1 bg-surface-base px-3 py-2">
-        <span class="text-sm font-medium text-ink-gray-5">Filters</span>
+        <span class="text-sm font-medium text-ink-gray-5">{{ __('Filters') }}</span>
         <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
-        <span class="text-sm font-medium text-ink-gray-5">Group by</span>
+        <span class="text-sm font-medium text-ink-gray-5">{{ __('Group by') }}</span>
         <div class="min-w-[130px]">
           <Select v-model="groupField" size="sm" :options="groupFieldOptions" :placeholder="__('None')" />
         </div>
@@ -1262,7 +1262,7 @@ onMounted(load)
           <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-red-1 text-ink-red-7">
             <span class="lucide-triangle-alert size-5" />
           </div>
-          <p class="text-sm font-medium text-ink-gray-8">Could not load records</p>
+          <p class="text-sm font-medium text-ink-gray-8">{{ __('Could not load records') }}</p>
           <p class="max-w-md text-sm text-ink-gray-5">{{ error }}</p>
           <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" :label="__('Retry')" @click="load" />
         </div>
@@ -1314,7 +1314,7 @@ onMounted(load)
                   <span v-for="(line, li) in cardLines(row)" :key="li" class="mt-0.5 block truncate text-xs text-ink-gray-6">{{ line.label }}: {{ line.value }}</span>
                   <span class="mt-1 block truncate text-[11px] text-ink-gray-5">{{ row.name }} · {{ formatDateTime(row.modified) }}</span>
                 </button>
-                <p v-if="col.docs.length === 0" class="px-1 py-2 text-center text-xs text-ink-gray-5">No records</p>
+                <p v-if="col.docs.length === 0" class="px-1 py-2 text-center text-xs text-ink-gray-5">{{ __('No records') }}</p>
               </div>
             </div>
           </div>
@@ -1327,7 +1327,7 @@ onMounted(load)
             <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" :label="__('Next')" @click="calNav(1)" />
             <span class="text-sm font-semibold text-ink-gray-8">{{ calTitle }}</span>
             <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
-            <span class="text-sm font-medium text-ink-gray-5">Date field</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('Date field') }}</span>
             <div class="min-w-[160px]">
               <Select v-model="calField" size="sm" :options="calFieldOptions" :placeholder="calGroupField === 'creation' ? 'Creation' : (labelFor(calGroupField) || calGroupField)" />
             </div>
@@ -1367,7 +1367,7 @@ onMounted(load)
             <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" :label="__('Next')" @click="ganttNav(1)" />
             <span class="text-sm font-semibold text-ink-gray-8">{{ ganttTitle }}</span>
             <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
-            <span class="text-sm font-medium text-ink-gray-5">Start</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('Start') }}</span>
             <div class="min-w-[140px]">
               <Select v-model="ganttStartField" size="sm" :options="calFieldOptions" :placeholder="ganttStart === 'creation' ? 'Creation' : (labelFor(ganttStart) || ganttStart)" />
             </div>
@@ -1417,11 +1417,11 @@ onMounted(load)
 
         <div v-else-if="viewMode === 'tree'">
           <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
-            <span class="text-sm font-medium text-ink-gray-5">Parent field</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('Parent field') }}</span>
             <div class="min-w-[170px]">
               <Select v-model="treeParentField" size="sm" :options="treeParentOptions" :placeholder="treeParent ? (labelFor(treeParent) || treeParent) : 'No self-link field'" />
             </div>
-            <span class="text-xs text-ink-gray-5">Click a node to open it</span>
+            <span class="text-xs text-ink-gray-5">{{ __('Click a node to open it') }}</span>
             <Button theme="gray" variant="subtle" size="sm" :label="__('Expand all')" @click="expandAllTree" />
             <Button theme="gray" variant="subtle" size="sm" :label="__('Collapse all')" @click="collapseAllTree" />
           </div>
@@ -1463,11 +1463,11 @@ onMounted(load)
 
         <div v-else-if="viewMode === 'gallery'">
           <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
-            <span class="text-sm font-medium text-ink-gray-5">Image field</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('Image field') }}</span>
             <div class="min-w-[180px]">
               <Select v-model="galleryField" size="sm" :options="galleryFieldOptions" :placeholder="galleryGroupField ? (labelFor(galleryGroupField) || galleryGroupField) : 'No image field'" />
             </div>
-            <span class="text-xs text-ink-gray-5">Click a card to open the document</span>
+            <span class="text-xs text-ink-gray-5">{{ __('Click a card to open the document') }}</span>
           </div>
           <p v-if="!galleryGroupField" class="px-4 py-10 text-center text-sm text-ink-gray-5">
             This DocType has no Image or Attach field, so it cannot be shown as a gallery.
@@ -1500,11 +1500,11 @@ onMounted(load)
 
         <div v-else-if="viewMode === 'map'">
           <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
-            <span class="text-sm font-medium text-ink-gray-5">Location field</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('Location field') }}</span>
             <div class="min-w-[180px]">
               <Select v-model="mapField" size="sm" :options="mapFieldOptions" :placeholder="mapGroupField ? (labelFor(mapGroupField) || mapGroupField) : 'No Geolocation field'" />
             </div>
-            <span class="text-xs text-ink-gray-5">Schematic offline map — pins positioned by latitude/longitude · click a pin to open</span>
+            <span class="text-xs text-ink-gray-5">{{ __('Schematic offline map — pins positioned by latitude/longitude · click a pin to open') }}</span>
           </div>
           <p v-if="!mapGroupField" class="px-4 py-10 text-center text-sm text-ink-gray-5">
             This DocType has no Geolocation field, so it cannot be shown on a map.
@@ -1554,8 +1554,8 @@ onMounted(load)
                 />
               </th>
               <th v-for="c in displayColumns" :key="c.fieldname" class="px-3 py-2 font-medium">{{ c.label }}</th>
-              <th class="px-3 py-2 font-medium">Modified</th>
-              <th v-if="!hasDocstatusColumn" class="px-3 py-2 font-medium">Docstatus</th>
+              <th class="px-3 py-2 font-medium">{{ __('Modified') }}</th>
+              <th v-if="!hasDocstatusColumn" class="px-3 py-2 font-medium">{{ __('Docstatus') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -1607,7 +1607,7 @@ onMounted(load)
       <div v-if="viewMode === 'list'" class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-ink-gray-5">
           <template v-if="rows.length">Showing <span class="font-medium tabular-nums text-ink-gray-7">{{ rangeStart }}–{{ rangeEnd }}</span></template>
-          <template v-else>No records</template>
+          <template v-else>{{ __('No records') }}</template>
           <span v-if="selectedNames.length" class="ml-2 rounded-4 bg-surface-gray-2 px-1.5 py-0.5 text-xs font-medium text-ink-gray-7">{{ selectedNames.length }} selected</span>
         </p>
         <div class="flex items-center gap-2">

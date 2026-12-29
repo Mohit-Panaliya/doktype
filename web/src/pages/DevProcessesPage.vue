@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { __ } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import { Button, TextInput } from '../ui'
 import StatusPill from '../components/StatusPill.vue'
@@ -147,9 +148,9 @@ onBeforeUnmount(() => window.clearInterval(timer))
         <div class="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-red-1 text-ink-red-7">
           <span class="lucide-triangle-alert size-5" />
         </div>
-        <p class="text-[13px] font-medium text-ink-gray-9">Process control is not available</p>
+        <p class="text-[13px] font-medium text-ink-gray-9">{{ __('Process control is not available') }}</p>
         <p class="mt-1 text-[12px] text-ink-gray-5">{{ unavailable }}</p>
-        <p class="mt-2 text-[11.5px] text-ink-gray-4">This needs the full build and an Administrator / System Manager session.</p>
+        <p class="mt-2 text-[11.5px] text-ink-gray-4">{{ __('This needs the full build and an Administrator / System Manager session.') }}</p>
       </div>
 
       <template v-else>
@@ -172,23 +173,23 @@ onBeforeUnmount(() => window.clearInterval(timer))
 
         <!-- List -->
         <div class="overflow-hidden rounded-8 border border-outline-gray-1 bg-surface-base ">
-          <div v-if="loading" class="px-4 py-10 text-center text-[12.5px] text-ink-gray-5">Loading processes…</div>
+          <div v-if="loading" class="px-4 py-10 text-center text-[12.5px] text-ink-gray-5">{{ __('Loading processes…') }}</div>
           <div v-else-if="rows.length === 0" class="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <div class="flex h-10 w-10 items-center justify-center rounded-8 bg-surface-gray-2 text-ink-gray-7">
               <span class="lucide-server size-5" />
             </div>
-            <p class="text-[13px] font-medium text-ink-gray-9">No processes</p>
-            <p class="max-w-sm text-[12px] text-ink-gray-5">Start a dev server, worker or build watcher above. Logs stream here.</p>
+            <p class="text-[13px] font-medium text-ink-gray-9">{{ __('No processes') }}</p>
+            <p class="max-w-sm text-[12px] text-ink-gray-5">{{ __('Start a dev server, worker or build watcher above. Logs stream here.') }}</p>
           </div>
           <table v-else class="w-full border-collapse text-[12.5px]">
             <thead>
               <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-left text-[11px] font-semibold uppercase tracking-[0.3px] text-ink-gray-5">
-                <th class="px-4 py-2 font-semibold">Name</th>
-                <th class="px-4 py-2 font-semibold">Command</th>
-                <th class="px-4 py-2 font-semibold">Status</th>
+                <th class="px-4 py-2 font-semibold">{{ __('Name') }}</th>
+                <th class="px-4 py-2 font-semibold">{{ __('Command') }}</th>
+                <th class="px-4 py-2 font-semibold">{{ __('Status') }}</th>
                 <th class="px-4 py-2 font-semibold">PID</th>
-                <th class="px-4 py-2 font-semibold">Started</th>
-                <th class="px-4 py-2 text-right font-semibold">Actions</th>
+                <th class="px-4 py-2 font-semibold">{{ __('Started') }}</th>
+                <th class="px-4 py-2 text-right font-semibold">{{ __('Actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -234,7 +235,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
                         <span class="font-mono text-[11px] text-white/50">{{ p.id }} · last 200 lines</span>
                         <button class="text-[11px] text-white/60 hover:text-white" @click="toggleLogs(p.id)">close</button>
                       </div>
-                      <p v-if="loadingLogs" class="text-[11.5px] text-white/50">Loading…</p>
+                      <p v-if="loadingLogs" class="text-[11.5px] text-white/50">{{ __('Loading…') }}</p>
                       <pre v-else-if="logLines.length === 0" class="font-mono text-[11.5px] leading-5 text-white/50">(no output yet)</pre>
                       <pre v-else class="whitespace-pre-wrap break-all font-mono text-[11.5px] leading-5 text-white/85">{{ logLines.join('\n') }}</pre>
                     </div>

@@ -91,7 +91,7 @@ function onKeydown(ev: KeyboardEvent) {
   <div class="flex h-[calc(100vh-3rem)] flex-col">
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-4">
       <span class="lucide-terminal size-4 text-ink-gray-5" />
-      <h1 class="text-base font-medium text-ink-gray-9">System Console</h1>
+      <h1 class="text-base font-medium text-ink-gray-9">{{ __('System Console') }}</h1>
       <div class="ml-auto flex items-center gap-2">
         <Button
           theme="gray"
@@ -127,9 +127,9 @@ function onKeydown(ev: KeyboardEvent) {
       </div>
 
       <template v-if="mode === 'method'">
-        <label class="block text-xs font-medium text-ink-gray-7">Method</label>
+        <label class="block text-xs font-medium text-ink-gray-7">{{ __('Method') }}</label>
         <TextInput v-model="methodName" size="sm" placeholder="frappe.client.get_count" />
-        <label class="block text-xs font-medium text-ink-gray-7">Args (JSON object)</label>
+        <label class="block text-xs font-medium text-ink-gray-7">{{ __('Args (JSON object)') }}</label>
         <textarea
           v-model="methodArgs"
           :class="[INPUT_CLASS, 'h-28 font-mono text-xs']"
@@ -149,7 +149,7 @@ function onKeydown(ev: KeyboardEvent) {
         />
       </template>
 
-      <label class="block text-xs font-medium text-ink-gray-7">Output</label>
+      <label class="block text-xs font-medium text-ink-gray-7">{{ __('Output') }}</label>
       <pre
         class="min-h-32 whitespace-pre-wrap rounded-6 border border-outline-gray-2 bg-surface-gray-1 p-3 font-mono text-xs"
         :class="outputIsError ? 'text-red-700' : 'text-ink-gray-8'"
