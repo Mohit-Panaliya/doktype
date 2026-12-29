@@ -147,7 +147,6 @@ async fn get_web_form(State(ctx): State<AppContext>, Path(name): Path<String>) -
     }))
 }
 
-
 /// Resolve the acting user for a form request (shared by submit/list/doc).
 async fn resolve_actor(
     ctx: &AppContext,
@@ -179,7 +178,11 @@ fn form_doc_type(form: &Document) -> Result<String, Error> {
 }
 
 /// Whitelist: only declared, non-read-only form fields are accepted.
-fn whitelist_values(form: &Document, doc_type: &str, values: &Map<String, Json>) -> Map<String, Json> {
+fn whitelist_values(
+    form: &Document,
+    doc_type: &str,
+    values: &Map<String, Json>,
+) -> Map<String, Json> {
     let mut data = Map::new();
     data.insert("doctype".to_string(), Json::String(doc_type.to_string()));
     for row in form_fields(form) {
@@ -209,7 +212,9 @@ fn payload_values(payload: &Json) -> &Map<String, Json> {
     static EMPTY: std::sync::OnceLock<Map<String, Json>> = std::sync::OnceLock::new();
     match payload.get("values") {
         Some(Json::Object(map)) => map,
-        _ => payload.as_object().unwrap_or_else(|| EMPTY.get_or_init(Map::new)),
+        _ => payload
+            .as_object()
+            .unwrap_or_else(|| EMPTY.get_or_init(Map::new)),
     }
 }
 
@@ -256,9 +261,16 @@ async fn load_target_doc(
     docname: &str,
 ) -> Result<Document, Error> {
     if flag(form, "apply_document_permissions") {
-        return document_service::get_with_ctx(db.connection(), registry, doc_type, docname, user, Some(ctx))
-            .await
-            .map_err(engine_error);
+        return document_service::get_with_ctx(
+            db.connection(),
+            registry,
+            doc_type,
+            docname,
+            user,
+            Some(ctx),
+        )
+        .await
+        .map_err(engine_error);
     }
     let doc = document_service::get_unchecked(db.connection(), registry, doc_type, docname)
         .await
@@ -330,7 +342,6 @@ async fn submit_web_form(
     }))
 }
 
-
 /// `GET /api/webform/{name}/list`: the acting user's documents of the
 /// form's DocType (owner-filtered, or permission-filtered when the
 /// form applies document permissions).
@@ -346,7 +357,11 @@ async fn list_web_form_docs(
     let doc_type = form_doc_type(&form)?;
     let user = resolve_actor(&ctx, &form, &headers, &http_method).await?;
     let fieldnames = declared_fieldnames(&form);
-    let mut projection = vec!["name".to_string(), "owner".to_string(), "modified".to_string()];
+    let mut projection = vec![
+        "name".to_string(),
+        "owner".to_string(),
+        "modified".to_string(),
+    ];
     for fieldname in &fieldnames {
         if !projection.contains(fieldname) {
             projection.push(fieldname.clone());
@@ -384,15 +399,19 @@ async fn list_web_form_docs(
             fields: projection,
             ..Default::default()
         };
-        let (docs, _) = document_service::list(db.connection(), &registry, &doc_type, &admin, &options)
-            .await
-            .map_err(engine_error)?;
+        let (docs, _) =
+            document_service::list(db.connection(), &registry, &doc_type, &admin, &options)
+                .await
+                .map_err(engine_error)?;
         docs.into_iter()
             .map(Document::from_value)
             .filter(|doc| doc.get_str("owner").unwrap_or("") == user.email)
             .collect()
     };
-    let data: Vec<Json> = rows.iter().map(|doc| project_doc(doc, &fieldnames)).collect();
+    let data: Vec<Json> = rows
+        .iter()
+        .map(|doc| project_doc(doc, &fieldnames))
+        .collect();
     format::json(json!({ "data": data }))
 }
 
@@ -437,8 +456,7 @@ async fn submit_web_form_update(
         ));
     }
     // Access gate (also 404s unknown documents through the engine).
-    let _current =
-        load_target_doc(&ctx, &db, &registry, &form, &user, &doc_type, &docname).await?;
+    let _current = load_target_doc(&ctx, &db, &registry, &form, &user, &doc_type, &docname).await?;
     let payload: Json = serde_json::from_slice(&body).unwrap_or(Json::Null);
     let data = whitelist_values(&form, &doc_type, payload_values(&payload));
     let options = document_service::SaveOptions {
@@ -473,7 +491,10 @@ pub fn routes() -> Routes {
         .add("/webform/{name}/list", get(list_web_form_docs))
         .add("/webform/{name}/doc/{docname}", get(get_web_form_doc))
         .add("/webform/{name}/submit", post(submit_web_form))
-        .add("/webform/{name}/submit/{docname}", post(submit_web_form_update))
+        .add(
+            "/webform/{name}/submit/{docname}",
+            post(submit_web_form_update),
+        )
 }
 
 pub fn admin_routes() -> Routes {
@@ -483,5 +504,8 @@ pub fn admin_routes() -> Routes {
         .add("/webform/{name}/list", get(list_web_form_docs))
         .add("/webform/{name}/doc/{docname}", get(get_web_form_doc))
         .add("/webform/{name}/submit", post(submit_web_form))
-        .add("/webform/{name}/submit/{docname}", post(submit_web_form_update))
+        .add(
+            "/webform/{name}/submit/{docname}",
+            post(submit_web_form_update),
+        )
 }
