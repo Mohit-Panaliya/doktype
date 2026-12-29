@@ -248,6 +248,27 @@ check("theme SCSS v2 saved", st == 200, f"{st} {str(body)[:200]}")
 st, _, page = get_page("/webpages/scsspage")
 check("SCSS mixin + lighten() compiled", st == 200 and ".chip { background: #333333; }" in page, f"{st} {page[:600]}")
 
+# --- dynamic Web Page routes --------------------------------------------------
+st, body = call("POST", "/api/resource/Web%20Page", token, {
+    "title": "Blog Post", "route": "blog/<slug>", "published": 1, "dynamic_route": 1,
+    "main_section": "Post: {{ slug }} ({{ params.slug }})",
+})
+check("dynamic-route Web Page created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, _, page = get_page("/webpages/blog/hello-world")
+check("dynamic Web Page captures the slug param",
+      st == 200 and "Post: hello-world (hello-world)" in page, f"{st} {page[:400]}")
+
+st, _, _ = get_page("/webpages/blog")
+check("incomplete dynamic path 404s", st == 404, st)
+
+st, body = call("POST", "/api/resource/Web%20Page", token, {
+    "title": "Draft Template", "route": "drafts/<x>", "published": 0, "dynamic_route": 1,
+    "main_section": "secret {{ x }}",
+})
+st, _, _ = get_page("/webpages/drafts/abc")
+check("unpublished dynamic template 404s", st == 404, st)
+
 print(f"website: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

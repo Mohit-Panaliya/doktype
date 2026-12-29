@@ -602,25 +602,79 @@ async fn web_page_view(
     let viewer = user
         .clone()
         .unwrap_or_else(|| UserContext::new("Guest", vec!["Guest".to_string(), "All".to_string()]));
-    let options = ListOptions {
+    let segments: Vec<&str> = route.split('/').filter(|s| !s.is_empty()).collect();
+    // Resolution order (Frappe DocumentPage): exact published route first
+    // (single segment), then dynamic_route templates with <param>
+    // segments capturing path parts into the template context.
+    let exact_options = ListOptions {
         limit: 1,
         fields: vec!["*".to_string()],
         filters: json!([["route", "=", route], ["published", "=", 1]]),
         ..Default::default()
     };
-    let (rows, _) = document_service::list_with_ctx(
+    let (exact_rows, _) = document_service::list_with_ctx(
         db.connection(),
         &registry,
         "Web Page",
         &viewer,
-        &options,
+        &exact_options,
         Some(&ctx),
     )
     .await
     .map_err(engine_error)?;
-    let Some(row) = rows.first() else {
-        return Err(Error::NotFound);
+    let mut captured: Vec<(String, String)> = Vec::new();
+    let row_owned;
+    let row: &Json = if let Some(first) = exact_rows.first() {
+        row_owned = first.clone();
+        &row_owned
+    } else {
+        let dyn_options = ListOptions {
+            limit: 200,
+            fields: vec!["*".to_string()],
+            filters: json!([["dynamic_route", "=", 1], ["published", "=", 1]]),
+            ..Default::default()
+        };
+        let (candidates, _) = document_service::list_with_ctx(
+            db.connection(),
+            &registry,
+            "Web Page",
+            &viewer,
+            &dyn_options,
+            Some(&ctx),
+        )
+        .await
+        .map_err(engine_error)?;
+        let mut found: Option<(Json, Vec<(String, String)>)> = None;
+        for candidate in candidates {
+            let template_route = candidate
+                .get("route")
+                .and_then(Json::as_str)
+                .unwrap_or("")
+                .trim_matches('/');
+            if template_route.is_empty() {
+                continue;
+            }
+            let template: Vec<String> = template_route
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+            if !template.iter().any(|s| is_placeholder(s)) {
+                continue;
+            }
+            if let Some(params) = match_template(&template, &segments) {
+                found = Some((candidate, params));
+                break;
+            }
+        }
+        let Some((candidate, params)) = found else {
+            return Err(Error::NotFound);
+        };
+        captured = params;
+        row_owned = candidate;
+        &row_owned
     };
+    let row = row.clone();
     let page = Document::from_value(row.clone());
     let now = chrono::Local::now().naive_local();
     if let Some(start) = parse_date(page.get_str("start_date")) {
@@ -650,6 +704,14 @@ async fn web_page_view(
     };
     let mut context = row.as_object().cloned().unwrap_or_default();
     context.insert("doc".to_string(), row.clone());
+    if !captured.is_empty() {
+        let mut params = serde_json::Map::new();
+        for (key, value) in &captured {
+            context.insert(key.clone(), json!(value));
+            params.insert(key.clone(), json!(value));
+        }
+        context.insert("params".to_string(), Json::Object(params));
+    }
     context.insert("title".to_string(), json!(title));
     context.insert("route".to_string(), json!(route));
     context.insert(
@@ -790,7 +852,7 @@ async fn web_page_view(
 }
 
 pub fn routes() -> Routes {
-    Routes::new().add("/webpages/{route}", get(web_page_view))
+    Routes::new().add("/webpages/{*rest}", get(web_page_view))
 }
 
 /// Try the bare web-view routes for an unmatched path (called from the SPA
