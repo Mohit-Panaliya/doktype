@@ -15,6 +15,8 @@
 
 use std::collections::HashMap;
 
+type MixinParams = Vec<(String, Option<String>)>;
+
 #[derive(Debug, Clone, PartialEq)]
 enum Node {
     VarDef {
@@ -37,7 +39,7 @@ enum Node {
     Raw(String),
     MixinDef {
         name: String,
-        params: Vec<(String, Option<String>)>,
+        params: MixinParams,
         children: Vec<Node>,
     },
     Include {
@@ -206,9 +208,7 @@ impl<'a> Parser<'a> {
                             children,
                         });
                     } else if stmt.starts_with("@include") {
-                        return Err(
-                            "block-form @include (with @content) is not supported".into()
-                        );
+                        return Err("block-form @include (with @content) is not supported".into());
                     } else if let Some(at) = stmt.strip_prefix('@') {
                         let (name, prelude) = match at.split_once(char::is_whitespace) {
                             Some((n, p)) => (n.trim().to_string(), p.trim().to_string()),
@@ -411,7 +411,7 @@ fn split_top_commas(text: &str) -> Vec<String> {
     parts
 }
 
-fn parse_mixin_signature(rest: &str) -> Result<(String, Vec<(String, Option<String>)>), String> {
+fn parse_mixin_signature(rest: &str) -> Result<(String, MixinParams), String> {
     let (name, params_text) = match rest.split_once('(') {
         Some((n, p)) => (n.trim().to_string(), p.trim().trim_end_matches(')')),
         None => (rest.trim().to_string(), ""),
@@ -423,7 +423,10 @@ fn parse_mixin_signature(rest: &str) -> Result<(String, Vec<(String, Option<Stri
     if !params_text.is_empty() {
         for part in split_top_commas(params_text) {
             let (pname, default) = match part.split_once(':') {
-                Some((n, d)) => (n.trim().trim_start_matches('$').to_string(), Some(d.trim().to_string())),
+                Some((n, d)) => (
+                    n.trim().trim_start_matches('$').to_string(),
+                    Some(d.trim().to_string()),
+                ),
                 None => (part.trim().trim_start_matches('$').to_string(), None),
             };
             if pname.is_empty() {
@@ -495,15 +498,27 @@ fn parse_color(text: &str) -> Result<Scolor, String> {
         let value = |s: &str| u32::from_str_radix(s, 16);
         return match hex.len() {
             3 => Ok(Scolor {
-                r: value(&hex[0..1]).map(|v| (v * 17) as f64).map_err(|_| format!("bad color {text}"))?,
-                g: value(&hex[1..2]).map(|v| (v * 17) as f64).map_err(|_| format!("bad color {text}"))?,
-                b: value(&hex[2..3]).map(|v| (v * 17) as f64).map_err(|_| format!("bad color {text}"))?,
+                r: value(&hex[0..1])
+                    .map(|v| (v * 17) as f64)
+                    .map_err(|_| format!("bad color {text}"))?,
+                g: value(&hex[1..2])
+                    .map(|v| (v * 17) as f64)
+                    .map_err(|_| format!("bad color {text}"))?,
+                b: value(&hex[2..3])
+                    .map(|v| (v * 17) as f64)
+                    .map_err(|_| format!("bad color {text}"))?,
                 a: 1.0,
             }),
             6 => Ok(Scolor {
-                r: value(&hex[0..2]).map(|v| v as f64).map_err(|_| format!("bad color {text}"))?,
-                g: value(&hex[2..4]).map(|v| v as f64).map_err(|_| format!("bad color {text}"))?,
-                b: value(&hex[4..6]).map(|v| v as f64).map_err(|_| format!("bad color {text}"))?,
+                r: value(&hex[0..2])
+                    .map(|v| v as f64)
+                    .map_err(|_| format!("bad color {text}"))?,
+                g: value(&hex[2..4])
+                    .map(|v| v as f64)
+                    .map_err(|_| format!("bad color {text}"))?,
+                b: value(&hex[4..6])
+                    .map(|v| v as f64)
+                    .map_err(|_| format!("bad color {text}"))?,
                 a: 1.0,
             }),
             _ => Err(format!("bad color {text}")),
@@ -518,7 +533,9 @@ fn parse_color(text: &str) -> Result<Scolor, String> {
             let channel = |s: &str| -> Result<f64, String> {
                 let s = s.trim();
                 if let Some(pct) = s.strip_suffix('%') {
-                    pct.parse::<f64>().map(|v| v * 255.0 / 100.0).map_err(|_| format!("bad color {text}"))
+                    pct.parse::<f64>()
+                        .map(|v| v * 255.0 / 100.0)
+                        .map_err(|_| format!("bad color {text}"))
                 } else {
                     s.parse::<f64>().map_err(|_| format!("bad color {text}"))
                 }
@@ -568,7 +585,11 @@ fn rgb_to_hsl(c: &Scolor) -> (f64, f64, f64) {
         return (0.0, 0.0, l);
     }
     let d = max - min;
-    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
     let h = if max == r {
         let mut h = (g - b) / d;
         if h < 0.0 {
@@ -611,9 +632,12 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64, a: f64) -> Scolor {
 fn parse_amount(text: &str) -> Result<f64, String> {
     let text = text.trim();
     if let Some(pct) = text.strip_suffix('%') {
-        pct.parse::<f64>().map(|v| v / 100.0).map_err(|_| format!("bad amount {text}"))
+        pct.parse::<f64>()
+            .map(|v| v / 100.0)
+            .map_err(|_| format!("bad amount {text}"))
     } else {
-        text.parse::<f64>().map_err(|_| format!("bad amount {text}"))
+        text.parse::<f64>()
+            .map_err(|_| format!("bad amount {text}"))
     }
 }
 
@@ -687,7 +711,15 @@ fn eval_color_function(name: &str, args: &[String]) -> Result<Option<String>, St
 }
 
 const COLOR_FUNCTIONS: &[&str] = &[
-    "lighten", "darken", "mix", "transparentize", "opacify", "rgba", "red", "green", "blue",
+    "lighten",
+    "darken",
+    "mix",
+    "transparentize",
+    "opacify",
+    "rgba",
+    "red",
+    "green",
+    "blue",
 ];
 
 /// Evaluate supported Sass color functions in a value (after variable
@@ -704,7 +736,9 @@ fn eval_functions(text: &str) -> Result<String, String> {
                 let name_chars: Vec<char> = name.chars().collect();
                 if chars[i..].starts_with(&name_chars) {
                     let before_ok = i == 0
-                        || !(chars[i - 1].is_ascii_alphanumeric() || chars[i - 1] == '-' || chars[i - 1] == '_');
+                        || !(chars[i - 1].is_ascii_alphanumeric()
+                            || chars[i - 1] == '-'
+                            || chars[i - 1] == '_');
                     let after = i + name_chars.len();
                     if before_ok && chars.get(after) == Some(&'(') {
                         matched = Some((name, after));
@@ -770,9 +804,7 @@ fn eval_functions(text: &str) -> Result<String, String> {
             }
             let args = split_top_commas(&args_text);
             let evaluated = eval_color_function(name, &args)?;
-            let replacement = evaluated.unwrap_or_else(|| {
-                chars[i..=j].iter().collect::<String>()
-            });
+            let replacement = evaluated.unwrap_or_else(|| chars[i..=j].iter().collect::<String>());
             let mut next: String = chars[..i].iter().collect();
             next.push_str(&replacement);
             next.extend(&chars[j + 1..]);
@@ -787,7 +819,7 @@ fn eval_functions(text: &str) -> Result<String, String> {
     Ok(current)
 }
 
-type Mixins = HashMap<String, (Vec<(String, Option<String>)>, Vec<Node>)>;
+type Mixins = HashMap<String, (MixinParams, Vec<Node>)>;
 
 fn expand_include(
     name: &str,
@@ -805,7 +837,10 @@ fn expand_include(
         (found.0.clone(), found.1.clone())
     };
     if args.len() > params.len() {
-        return Err(format!("mixin {name} takes at most {} arguments", params.len()));
+        return Err(format!(
+            "mixin {name} takes at most {} arguments",
+            params.len()
+        ));
     }
     let mut scoped = vars.clone();
     for (index, (pname, default)) in params.iter().enumerate() {
@@ -828,9 +863,7 @@ fn expand_include(
 fn contains_content(nodes: &[Node]) -> bool {
     nodes.iter().any(|node| match node {
         Node::Raw(text) => text.trim_start_matches('@').starts_with("content"),
-        Node::Rule { children, .. } | Node::AtRule { children, .. } => {
-            contains_content(children)
-        }
+        Node::Rule { children, .. } | Node::AtRule { children, .. } => contains_content(children),
         Node::MixinDef { children, .. } => contains_content(children),
         _ => false,
     })
@@ -1060,11 +1093,17 @@ mod tests {
 
     #[test]
     fn color_functions() {
-        let css = compile("a { x: lighten(#000000, 50%); y: darken(#ffffff, 50%); z: mix(#000000, #ffffff); }").unwrap();
+        let css = compile(
+            "a { x: lighten(#000000, 50%); y: darken(#ffffff, 50%); z: mix(#000000, #ffffff); }",
+        )
+        .unwrap();
         assert!(css.contains("x: #808080;"), "{css}");
         assert!(css.contains("y: #808080;"), "{css}");
         assert!(css.contains("z: #808080;"), "{css}");
-        let css = compile("a { x: transparentize(#ff0000, 0.25); y: rgba(#00ff00, 0.5); z: rgba(1, 2, 3, 0.4); }").unwrap();
+        let css = compile(
+            "a { x: transparentize(#ff0000, 0.25); y: rgba(#00ff00, 0.5); z: rgba(1, 2, 3, 0.4); }",
+        )
+        .unwrap();
         assert!(css.contains("x: rgba(255, 0, 0, 0.75);"), "{css}");
         assert!(css.contains("y: rgba(0, 255, 0, 0.5);"), "{css}");
         // 4-arg CSS rgba passes through untouched.
@@ -1079,9 +1118,15 @@ mod tests {
             "@mixin button($bg, $pad: 4px) { background: $bg; padding: $pad; &:hover { background: darken($bg, 10%); } }\n.btn { @include button(#336699); }\n.lnk { @include button(#000000, 8px); }",
         )
         .unwrap();
-        assert!(css.contains(".btn { background: #336699; padding: 4px; }"), "{css}");
+        assert!(
+            css.contains(".btn { background: #336699; padding: 4px; }"),
+            "{css}"
+        );
         assert!(css.contains(".btn:hover { background:"), "{css}");
-        assert!(css.contains(".lnk { background: #000000; padding: 8px; }"), "{css}");
+        assert!(
+            css.contains(".lnk { background: #000000; padding: 8px; }"),
+            "{css}"
+        );
         assert!(compile(".x { @include notdefined; }").is_err());
         assert!(compile("@mixin m($a) { x: $a; } .x { @include m; }").is_err());
     }

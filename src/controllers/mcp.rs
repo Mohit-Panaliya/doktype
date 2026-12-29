@@ -429,9 +429,7 @@ fn rpc_result_versioned(id: &Value, result: Value, version: &str) -> Value {
     if version == LATEST_VERSION {
         if let Some(obj) = result.as_object_mut() {
             obj.insert("resultType".to_string(), json!("complete"));
-            let meta = obj
-                .entry("_meta".to_string())
-                .or_insert_with(|| json!({}));
+            let meta = obj.entry("_meta".to_string()).or_insert_with(|| json!({}));
             if let Some(meta_obj) = meta.as_object_mut() {
                 meta_obj.insert(
                     "io.modelcontextprotocol/serverInfo".to_string(),
@@ -703,9 +701,9 @@ async fn dispatch_call_method(
     method: &str,
     a: Value,
 ) -> Result<Value, String> {
-            let a_str = |key: &str| a.get(key).and_then(|v| v.as_str()).map(str::to_string);
-            let a_name = |key: &str| -> Result<String, String> { arg_name(&a, key) };
-            match method {
+    let a_str = |key: &str| a.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    let a_name = |key: &str| -> Result<String, String> { arg_name(&a, key) };
+    match method {
                 "frappe.ping" => Ok(json!({"result": "pong"})),
                 "frappe.auth.get_logged_user" => Ok(json!({"result": user.email})),
                 "frappe.get_roles" => Ok(json!({"result": user.roles})),
@@ -758,7 +756,7 @@ async fn dispatch_call_method(
                     };
                     let (docs, total) = document_service::list_with_ctx(
                         db,
-                        &registry,
+                        registry,
                         &doctype,
                         user,
                         &options,
@@ -778,7 +776,7 @@ async fn dispatch_call_method(
                     let doc_name = a_name("name")?;
                     let doc = document_service::get_with_ctx(
                         db,
-                        &registry,
+                        registry,
                         &doctype,
                         &doc_name,
                         user,
@@ -803,7 +801,7 @@ async fn dispatch_call_method(
                     let created = document_service::create(
                         ctx,
                         db,
-                        &registry,
+                        registry,
                         &doctype,
                         Document::from_value(doc_value),
                         user,
@@ -829,7 +827,7 @@ async fn dispatch_call_method(
                     let updated = document_service::update(
                         ctx,
                         db,
-                        &registry,
+                        registry,
                         &doctype,
                         &doc_name,
                         Document::from_value(doc_value),
@@ -865,7 +863,7 @@ async fn dispatch_call_method(
                     let updated = document_service::update(
                         ctx,
                         db,
-                        &registry,
+                        registry,
                         &doctype,
                         &doc_name,
                         patch,
@@ -882,7 +880,7 @@ async fn dispatch_call_method(
                     document_service::delete(
                         ctx,
                         db,
-                        &registry,
+                        registry,
                         &doctype,
                         &doc_name,
                         user,
@@ -900,7 +898,7 @@ async fn dispatch_call_method(
                         document_service::submit(
                             ctx,
                             db,
-                            &registry,
+                            registry,
                             &doctype,
                             &doc_name,
                             user,
@@ -910,7 +908,7 @@ async fn dispatch_call_method(
                         document_service::cancel(
                             ctx,
                             db,
-                            &registry,
+                            registry,
                             &doctype,
                             &doc_name,
                             user,
@@ -1534,7 +1532,9 @@ mod tests {
             "capabilities": {},
             "clientInfo": {"name": "x", "version": "1"}
         })));
-        assert!(!valid_initialize_params(&json!({"protocolVersion": "2025-11-25"})));
+        assert!(!valid_initialize_params(
+            &json!({"protocolVersion": "2025-11-25"})
+        ));
         assert!(!valid_initialize_params(&json!({
             "protocolVersion": "2025-11-25",
             "capabilities": {},
@@ -1544,11 +1544,8 @@ mod tests {
 
     #[test]
     fn versioned_envelope_latest_and_legacy() {
-        let latest = rpc_result_versioned(
-            &json!(1),
-            json!({"tools": [], "ttlMs": 5}),
-            LATEST_VERSION,
-        );
+        let latest =
+            rpc_result_versioned(&json!(1), json!({"tools": [], "ttlMs": 5}), LATEST_VERSION);
         assert_eq!(latest["result"]["resultType"], json!("complete"));
         assert_eq!(
             latest["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
