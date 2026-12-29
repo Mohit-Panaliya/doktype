@@ -1093,8 +1093,8 @@ onMounted(load)
       :subtitle="docType?.description || (docType ? `Records stored in ${docType.name}` : 'Loading…')"
     >
       <template #badges>
-        <StatusPill v-if="docType && flag(docType.is_submittable)" kind="indigo" :dot="false" label="Submittable" />
-        <StatusPill v-if="docType && flag(docType.istable)" kind="blue" :dot="false" label="Child Table" />
+        <StatusPill v-if="docType && flag(docType.is_submittable)" kind="indigo" :dot="false" :label="__('Submittable')" />
+        <StatusPill v-if="docType && flag(docType.istable)" kind="blue" :dot="false" :label="__('Child Table')" />
       </template>
       <template #actions>
         <div class="w-56">
@@ -1146,7 +1146,7 @@ onMounted(load)
           variant="subtle"
           size="sm"
           icon-left="lucide-sliders-horizontal"
-          label="DocType"
+          :label="__('DocType')"
           @click="router.push(paths.builder(doctypeParam))"
         />
         <Button
@@ -1170,42 +1170,42 @@ onMounted(load)
           {{ selectedNames.length }} selected · Bulk edit
         </span>
         <div class="min-w-[160px]">
-          <Select v-model="bulkField" size="sm" :options="bulkFieldOptions" placeholder="Choose field…" />
+          <Select v-model="bulkField" size="sm" :options="bulkFieldOptions" :placeholder="__('Choose field…')" />
         </div>
         <div class="w-48">
-          <TextInput v-model="bulkValue" size="sm" variant="outline" placeholder="New value" @keydown.enter.prevent="applyBulkEdit" />
+          <TextInput v-model="bulkValue" size="sm" variant="outline" :placeholder="__('New value')" @keydown.enter.prevent="applyBulkEdit" />
         </div>
-        <Button theme="gray" variant="solid" size="sm" label="Apply" :disabled="!bulkField || bulkBusy" :loading="bulkBusy" @click="applyBulkEdit" />
-        <Button theme="gray" variant="subtle" size="sm" label="Clear" @click="selected = {}" />
+        <Button theme="gray" variant="solid" size="sm" :label="__('Apply')" :disabled="!bulkField || bulkBusy" :loading="bulkBusy" @click="applyBulkEdit" />
+        <Button theme="gray" variant="subtle" size="sm" :label="__('Clear')" @click="selected = {}" />
       </div>
       <div class="mb-2 flex flex-wrap items-center gap-2 rounded-6 border border-outline-gray-1 bg-surface-base px-3 py-2">
         <span class="text-sm font-medium text-ink-gray-5">Filters</span>
         <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
         <span class="text-sm font-medium text-ink-gray-5">Group by</span>
         <div class="min-w-[130px]">
-          <Select v-model="groupField" size="sm" :options="groupFieldOptions" placeholder="None" />
+          <Select v-model="groupField" size="sm" :options="groupFieldOptions" :placeholder="__('None')" />
         </div>
         <div class="min-w-[150px]">
-          <Select v-model="filterField" size="sm" :options="filterFieldOptions" placeholder="Choose field…" />
+          <Select v-model="filterField" size="sm" :options="filterFieldOptions" :placeholder="__('Choose field…')" />
         </div>
         <div class="w-44">
-          <TextInput v-model="filterValue" size="sm" variant="outline" placeholder="Value" @keydown.enter.prevent="addFilter" />
+          <TextInput v-model="filterValue" size="sm" variant="outline" :placeholder="__('Value')" @keydown.enter.prevent="addFilter" />
         </div>
-        <Button theme="gray" variant="subtle" size="sm" label="Add filter" :disabled="!filterField || !filterValue.trim()" @click="addFilter" />
+        <Button theme="gray" variant="subtle" size="sm" :label="__('Add filter')" :disabled="!filterField || !filterValue.trim()" @click="addFilter" />
         <span
           v-for="(f, i) in activeFilters"
           :key="'af' + i"
           class="inline-flex items-center gap-1 rounded-full border border-outline-gray-2 bg-surface-gray-2 px-2 py-0.5 text-xs text-ink-gray-8"
         >
           {{ labelFor(f[0]) || f[0] }} = {{ f[2] }}
-          <button class="text-ink-gray-5 hover:text-ink-red-7" title="Remove filter" @click="removeFilter(i)">×</button>
+          <button class="text-ink-gray-5 hover:text-ink-red-7" :title="__('Remove filter')" @click="removeFilter(i)">×</button>
         </span>
         <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
         <Button
           theme="gray"
           variant="solid"
           size="sm"
-          label="Save filter"
+          :label="__('Save filter')"
           :disabled="!activeFilters.length || savingFilter"
           :loading="savingFilter"
           @click="saveCurrentFilter"
@@ -1216,7 +1216,7 @@ onMounted(load)
           class="inline-flex items-center gap-1 rounded-full border border-outline-blue-2 bg-surface-blue-1 px-2 py-0.5 text-xs text-ink-blue-7"
         >
           <button class="hover:underline" @click="applySaved(sf)">{{ savedLabel(sf) }}</button>
-          <button class="text-ink-gray-5 hover:text-ink-red-7" title="Delete saved filter" @click="removeSaved(sf)">×</button>
+          <button class="text-ink-gray-5 hover:text-ink-red-7" :title="__('Delete saved filter')" @click="removeSaved(sf)">×</button>
         </span>
       </div>
       <div class="flex items-start gap-3">
@@ -1264,7 +1264,7 @@ onMounted(load)
           </div>
           <p class="text-sm font-medium text-ink-gray-8">Could not load records</p>
           <p class="max-w-md text-sm text-ink-gray-5">{{ error }}</p>
-          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" label="Retry" @click="load" />
+          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" :label="__('Retry')" @click="load" />
         </div>
 
         <div v-else-if="rows.length === 0" class="flex flex-col items-center gap-3 px-6 py-16 text-center">
@@ -1322,9 +1322,9 @@ onMounted(load)
 
         <div v-else-if="viewMode === 'calendar'">
           <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
-            <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" label="Previous" @click="calNav(-1)" />
-            <Button theme="gray" variant="subtle" size="sm" label="Today" @click="calGoToday" />
-            <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" label="Next" @click="calNav(1)" />
+            <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" :label="__('Previous')" @click="calNav(-1)" />
+            <Button theme="gray" variant="subtle" size="sm" :label="__('Today')" @click="calGoToday" />
+            <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" :label="__('Next')" @click="calNav(1)" />
             <span class="text-sm font-semibold text-ink-gray-8">{{ calTitle }}</span>
             <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
             <span class="text-sm font-medium text-ink-gray-5">Date field</span>
@@ -1362,9 +1362,9 @@ onMounted(load)
 
         <div v-else-if="viewMode === 'gantt'">
           <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
-            <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" label="Previous" @click="ganttNav(-1)" />
-            <Button theme="gray" variant="subtle" size="sm" label="Today" @click="ganttGoToday" />
-            <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" label="Next" @click="ganttNav(1)" />
+            <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" :label="__('Previous')" @click="ganttNav(-1)" />
+            <Button theme="gray" variant="subtle" size="sm" :label="__('Today')" @click="ganttGoToday" />
+            <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" :label="__('Next')" @click="ganttNav(1)" />
             <span class="text-sm font-semibold text-ink-gray-8">{{ ganttTitle }}</span>
             <span class="mx-1 h-4 w-px bg-surface-gray-3"></span>
             <span class="text-sm font-medium text-ink-gray-5">Start</span>
@@ -1422,8 +1422,8 @@ onMounted(load)
               <Select v-model="treeParentField" size="sm" :options="treeParentOptions" :placeholder="treeParent ? (labelFor(treeParent) || treeParent) : 'No self-link field'" />
             </div>
             <span class="text-xs text-ink-gray-5">Click a node to open it</span>
-            <Button theme="gray" variant="subtle" size="sm" label="Expand all" @click="expandAllTree" />
-            <Button theme="gray" variant="subtle" size="sm" label="Collapse all" @click="collapseAllTree" />
+            <Button theme="gray" variant="subtle" size="sm" :label="__('Expand all')" @click="expandAllTree" />
+            <Button theme="gray" variant="subtle" size="sm" :label="__('Collapse all')" @click="collapseAllTree" />
           </div>
           <p v-if="!treeParent" class="px-4 py-10 text-center text-sm text-ink-gray-5">
             This DocType has no self-link (parent) field, so it cannot be shown as a tree.
@@ -1611,9 +1611,9 @@ onMounted(load)
           <span v-if="selectedNames.length" class="ml-2 rounded-4 bg-surface-gray-2 px-1.5 py-0.5 text-xs font-medium text-ink-gray-7">{{ selectedNames.length }} selected</span>
         </p>
         <div class="flex items-center gap-2">
-          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" label="Previous" :disabled="page === 0 || loading" @click="prevPage" />
+          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-chevron-left" :label="__('Previous')" :disabled="page === 0 || loading" @click="prevPage" />
           <span class="rounded-4 border border-outline-gray-1 bg-surface-base px-2 py-1 text-xs tabular-nums text-ink-gray-7">Page {{ page + 1 }}</span>
-          <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" label="Next" :disabled="!hasNext || loading" @click="nextPage" />
+          <Button theme="gray" variant="outline" size="sm" icon-right="lucide-chevron-right" :label="__('Next')" :disabled="!hasNext || loading" @click="nextPage" />
         </div>
       </div>
     </div>

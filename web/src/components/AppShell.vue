@@ -291,7 +291,7 @@ onMounted(async () => {
             v-model="doctypeQuery"
             variant="subtle"
             size="sm"
-            placeholder="Search DocTypes and records…"
+            :placeholder="__('Search DocTypes and records…')"
             @focus="showSearchResults = true"
             @blur="onSearchBlur"
             @keydown.enter="onSearchEnter"
@@ -305,7 +305,7 @@ onMounted(async () => {
             v-if="showSearchResults && doctypeQuery.trim()"
             class="absolute left-0 top-9 z-50 max-h-[420px] w-full overflow-y-auto rounded-6 border border-outline-gray-1 bg-surface-base py-1 shadow-lg"
           >
-            <div v-if="searchResults.length" class="px-3 pb-0.5 pt-1 text-xs text-ink-gray-5">DocTypes</div>
+            <div v-if="searchResults.length" class="px-3 pb-0.5 pt-1 text-xs text-ink-gray-5">{{ __('DocTypes') }}</div>
             <button
               v-for="r in searchResults"
               :key="r.name"
@@ -317,7 +317,7 @@ onMounted(async () => {
               <span class="ml-auto text-xs text-ink-gray-5">{{ r.module }}</span>
             </button>
 
-            <div v-if="recordHits.length" class="mt-0.5 border-t border-outline-gray-1 px-3 pb-0.5 pt-1.5 text-xs text-ink-gray-5">Records</div>
+            <div v-if="recordHits.length" class="mt-0.5 border-t border-outline-gray-1 px-3 pb-0.5 pt-1.5 text-xs text-ink-gray-5">{{ __('Records') }}</div>
             <button
               v-for="hit in recordHits"
               :key="`${hit.doctype}:${hit.name}`"
@@ -329,8 +329,8 @@ onMounted(async () => {
               <span class="ml-auto shrink-0 text-xs text-ink-gray-5">{{ hit.doctype }}</span>
             </button>
 
-            <div v-if="searchingRecords && !recordHits.length" class="px-3 py-2 text-sm text-ink-gray-5">Searching records…</div>
-            <div v-else-if="searchResults.length === 0 && recordHits.length === 0 && doctypeQuery.trim().length >= 2" class="px-3 py-2 text-sm text-ink-gray-5">No matches found</div>
+            <div v-if="searchingRecords && !recordHits.length" class="px-3 py-2 text-sm text-ink-gray-5">{{ __('Searching records…') }}</div>
+            <div v-else-if="searchResults.length === 0 && recordHits.length === 0 && doctypeQuery.trim().length >= 2" class="px-3 py-2 text-sm text-ink-gray-5">{{ __('No matches found') }}</div>
           </div>
         </div>
 

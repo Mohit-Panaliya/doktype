@@ -1,8 +1,10 @@
 /**
  * Desk translations (Frappe `__()`): the dict for the signed-in user's
  * language is loaded at boot from `frappe.translate.get_translation_dict`
- * and resolved by `__()`. v1 covers exact-string lookup (no plural forms,
- * context keys or .po import/export) and is adopted by the UI incrementally.
+ * (Translation rows, incl. `.po` imports with contexts/plurals) and
+ * resolved by `__()`. Context lookups use the `source:context` dict keys
+ * the backend emits, falling back to the plain source string. Plural
+ * selection is not implemented client-side (singular forms only).
  */
 import { reactive } from 'vue'
 
@@ -19,6 +21,10 @@ export function getLanguage(): string {
   return language
 }
 
-export function __(text: string): string {
+export function __(text: string, context?: string): string {
+  if (context) {
+    const contextual = dict[`${text}:${context}`]
+    if (contextual !== undefined) return contextual
+  }
   return dict[text] ?? text
 }

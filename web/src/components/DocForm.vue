@@ -1285,7 +1285,7 @@ watch(
       <template #badges>
         <StatusPill :kind="statusKind" :label="docstatusLabel(docstatus)" />
         <StatusPill v-if="workflow?.state" kind="blue" :dot="false" :label="`Workflow: ${workflow.state}`" />
-        <span v-if="seenBy.length" class="flex items-center -space-x-1" title="Seen by">
+        <span v-if="seenBy.length" class="flex items-center -space-x-1" :title="__('Seen by')">
           <span
             v-for="email in seenBy.slice(0, 5)"
             :key="email"
@@ -1305,7 +1305,7 @@ watch(
           v-if="isExisting && printFormats.length"
           v-model="selectedFormat"
           class="h-7 min-w-[150px] rounded-4 border border-outline-gray-2 bg-surface-base px-2 text-sm text-ink-gray-8 outline-none focus:border-outline-gray-4"
-          title="Print format"
+          :title="__('Print format')"
         >
           <option value="">Default format</option>
           <option v-for="pf in printFormats" :key="String(pf.name)" :value="String(pf.name)">
@@ -1328,7 +1328,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-compass"
-          label="Tour"
+          :label="__('Tour')"
           @click="startTour"
         />
         <Button
@@ -1380,7 +1380,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-repeat"
-          label="Auto Repeat"
+          :label="__('Auto Repeat')"
           @click="makeAutoRepeat"
         />
         <Button
@@ -1399,7 +1399,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-play"
-          label="Run Now"
+          :label="__('Run Now')"
           :loading="busy === 'scheduler'"
           @click="runScheduler"
         />
@@ -1409,7 +1409,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-play"
-          label="Run Now"
+          :label="__('Run Now')"
           :loading="busy === 'queue'"
           @click="runQueue"
         />
@@ -1419,7 +1419,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-send"
-          label="Send Now"
+          :label="__('Send Now')"
           :loading="busy === 'mail'"
           @click="sendMail"
         />
@@ -1429,7 +1429,7 @@ watch(
           variant="solid"
           size="sm"
           icon-left="lucide-send"
-          label="Submit"
+          :label="__('Submit')"
           :loading="busy === 'submit'"
           @click="doSubmit"
         />
@@ -1439,7 +1439,7 @@ watch(
           variant="subtle"
           size="sm"
           icon-left="lucide-x"
-          label="Cancel Document"
+          :label="__('Cancel Document')"
           :loading="busy === 'cancel'"
           @click="doCancel"
         />
@@ -1448,7 +1448,7 @@ watch(
           variant="solid"
           size="sm"
           icon-left="lucide-check"
-          :label="__('Save')"
+          :label="__('Save', 'form')"
           :loading="saving"
           :disabled="isReadOnlyDoc || scriptFlags.disableSave"
           @click="save"
@@ -1505,8 +1505,8 @@ watch(
         <p class="text-sm font-medium text-ink-gray-8">Could not load record</p>
         <p class="max-w-md text-sm text-ink-gray-5">{{ loadError }}</p>
         <div class="flex gap-2">
-          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" label="Retry" @click="load" />
-          <Button theme="gray" variant="ghost" size="sm" label="Back to list" @click="openList" />
+          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" :label="__('Retry')" @click="load" />
+          <Button theme="gray" variant="ghost" size="sm" :label="__('Back to list')" @click="openList" />
         </div>
       </div>
 
@@ -1653,8 +1653,8 @@ watch(
         </div>
 
         <div class="mt-5 flex items-center justify-end gap-2">
-          <Button theme="gray" variant="outline" size="sm" label="Back to List" @click="openList" />
-          <Button theme="gray" variant="solid" size="sm" :label="__('Save')" :loading="saving" :disabled="isReadOnlyDoc || scriptFlags.disableSave" @click="save" />
+          <Button theme="gray" variant="outline" size="sm" :label="__('Back to List')" @click="openList" />
+          <Button theme="gray" variant="solid" size="sm" :label="__('Save', 'form')" :loading="saving" :disabled="isReadOnlyDoc || scriptFlags.disableSave" @click="save" />
         </div>
       </template>
 
@@ -1674,7 +1674,7 @@ watch(
               </span>
               <input
                 v-model="tagInput"
-                placeholder="Add tag…"
+                :placeholder="__('Add tag…')"
                 class="w-28 rounded-4 border border-outline-gray-2 bg-surface-base px-2 py-1 text-xs text-ink-gray-8 outline-none focus:border-outline-gray-4"
                 :disabled="tagBusy"
                 @keydown.enter.prevent="addDocTag"
@@ -1695,7 +1695,7 @@ watch(
               <input
                 v-model="assigneeInput"
                 type="email"
-                placeholder="Assign to email…"
+                :placeholder="__('Assign to email…')"
                 class="w-44 rounded-4 border border-outline-gray-2 bg-surface-base px-2 py-1 text-xs text-ink-gray-8 outline-none focus:border-outline-gray-4"
                 :disabled="assignBusy"
                 @keydown.enter.prevent="submitAssignment"
@@ -1709,14 +1709,14 @@ watch(
               id="comment-box"
               v-model="commentText"
               rows="3"
-              placeholder="Write a comment…"
+              :placeholder="__('Write a comment…')"
               class="w-full resize-y rounded-6 border border-outline-gray-2 bg-surface-base px-3 py-2 text-sm text-ink-gray-9 outline-none focus:border-outline-gray-4 disabled:opacity-60"
               :disabled="commentPosting"
               @keydown.ctrl.enter="postComment"
             />
             <div class="mt-2 flex items-center justify-between">
               <span class="text-xs text-ink-gray-4">Ctrl+Enter to post</span>
-              <Button theme="gray" variant="solid" size="sm" label="Comment" :loading="commentPosting" :disabled="!commentText.trim()" @click="postComment" />
+              <Button theme="gray" variant="solid" size="sm" :label="__('Comment')" :loading="commentPosting" :disabled="!commentText.trim()" @click="postComment" />
             </div>
           </div>
 
@@ -1802,7 +1802,7 @@ watch(
 
   <Dialog
     :open="namePromptOpen"
-    title="Please set the document name"
+    :title="__('Please set the document name')"
     message="This DocType uses prompt naming — enter the name for the new document."
     size="sm"
     @update:open="(v: boolean) => { if (!v) settleNamePrompt(null) }"
@@ -1811,13 +1811,13 @@ watch(
       <input
         v-model="pendingName"
         class="w-full rounded-4 border border-outline-gray-2 bg-surface-base px-3 py-2 text-sm text-ink-gray-9 focus:outline-none"
-        placeholder="Document name"
+        :placeholder="__('Document name')"
         @keyup.enter="confirmNamePrompt"
       />
     </div>
     <template #actions>
-      <Button variant="subtle" label="Cancel" @click="settleNamePrompt(null)" />
-      <Button label="Create" @click="confirmNamePrompt" />
+      <Button variant="subtle" :label="__('Cancel')" @click="settleNamePrompt(null)" />
+      <Button :label="__('Create')" @click="confirmNamePrompt" />
     </template>
   </Dialog>
 
@@ -1832,11 +1832,11 @@ watch(
       v-if="previewUrl"
       :src="previewUrl"
       class="h-[68vh] w-full rounded-4 border border-outline-gray-1 bg-white"
-      title="Print preview"
+      :title="__('Print preview')"
     />
     <template #actions>
-      <Button variant="subtle" label="Close" @click="closePreview(false)" />
-      <Button label="Download PDF" :loading="printing" @click="printPdf" />
+      <Button variant="subtle" :label="__('Close')" @click="closePreview(false)" />
+      <Button :label="__('Download PDF')" :loading="printing" @click="printPdf" />
     </template>
   </Dialog>
 
@@ -1852,11 +1852,11 @@ watch(
       v-html="String(tourSteps[tourIndex]?.description || '')"
     />
     <template #actions>
-      <Button variant="subtle" label="End tour" @click="endTour(false)" />
+      <Button variant="subtle" :label="__('End tour')" @click="endTour(false)" />
       <span class="flex-1" />
-      <Button variant="subtle" label="Previous" :disabled="tourIndex === 0" @click="tourBack" />
-      <Button v-if="tourIndex < tourSteps.length - 1" label="Next" @click="tourNext" />
-      <Button v-else label="Done" @click="endTour(true)" />
+      <Button variant="subtle" :label="__('Previous')" :disabled="tourIndex === 0" @click="tourBack" />
+      <Button v-if="tourIndex < tourSteps.length - 1" :label="__('Next')" @click="tourNext" />
+      <Button v-else :label="__('Done')" @click="endTour(true)" />
     </template>
   </Dialog>
 </template>

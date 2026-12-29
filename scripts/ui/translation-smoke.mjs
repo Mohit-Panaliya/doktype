@@ -71,13 +71,19 @@ try {
 
   if ((await api('POST', '/api/resource/Language', token, { language_code: 'hi', language_name: 'Hindi' })).status >= 400) fail('language create failed')
   for (const [src, dst] of [
-    ['Save', 'सहेजें'],
+    // Plain Save intentionally differs: the form context must win.
+    ['Save', 'सेव-प्लेन'],
     ['Reports', 'रिपोर्ट्स'],
     ['Kanban', 'कानबन'],
+    ['No matches found', 'कोई मेल नहीं मिला'],
   ]) {
     const tr = await api('POST', '/api/resource/Translation', token, { language: 'hi', source_text: src, translated_text: dst })
     if (tr.status >= 400) fail(`translation create ${src}: ${JSON.stringify(tr.body).slice(0, 200)}`)
   }
+  const ctxTr = await api('POST', '/api/resource/Translation', token, {
+    language: 'hi', source_text: 'Save', translated_text: 'सहेजें', context: 'form',
+  })
+  if (ctxTr.status >= 400) fail(`context translation create: ${JSON.stringify(ctxTr.body).slice(0, 200)}`)
   const user = await api('PUT', '/api/resource/User/admin%40example.com', token, { language: 'hi' })
   if (user.status >= 400) fail(`user language: ${JSON.stringify(user.body).slice(0, 200)}`)
   console.log('PASS language, translation and user language seeded')
@@ -106,6 +112,17 @@ try {
   await page.goto(`${BASE}/admin/doctypes/ToDo/new`, { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'सहेजें' }).first().waitFor({ state: 'visible', timeout: 30000 })
   console.log('PASS Save renders translated in the Desk')
+
+  // Context precedence: the plain 'Save' translation differs, so the
+  // visible button text proves the 'form' context key was used.
+  const saveText = await page.getByRole('button', { name: 'सहेजें' }).first().textContent()
+  if (!saveText || !saveText.includes('सहेजें')) fail(`context Save not used: ${saveText}`)
+  console.log('PASS Save uses the form-context translation over the plain one')
+
+  // Search palette strings are adopted too.
+  await page.getByPlaceholder('Search DocTypes and records…').fill('zzqqx')
+  await page.getByText('कोई मेल नहीं मिला', { exact: true }).waitFor({ state: 'visible', timeout: 20000 })
+  console.log('PASS search palette renders translated no-matches text')
 
   if (errors.length) fail(`console/page errors: ${errors.slice(0, 5).join(' | ')}`)
   console.log('translation-smoke: all checks passed')
