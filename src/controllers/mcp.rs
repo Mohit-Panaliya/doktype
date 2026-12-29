@@ -26,8 +26,9 @@
 //! Server Scripts (the full `/api/method` dispatch is HTTP-handler-bound);
 //! `get_method_schema` has no per-method argument lists/docstrings for
 //! built-in methods (Rust match arms carry none to introspect);
-//! document methods are the lifecycle trio (submit/cancel/amend) rather than
-//! arbitrary controller methods; the endpoint-level role gate
+//! document methods are the lifecycle trio (submit/cancel/amend) plus
+//! DocType Server Actions rather than arbitrary controller methods; the
+//! endpoint-level role gate
 //! (`additional_mcp_roles`) is not implemented — document tools rely on the
 //! same per-document permissions as REST.
 
@@ -602,13 +603,29 @@ fn validate_arguments(name: &str, args: &Value) -> Result<(), String> {
 }
 
 fn document_method_descriptions(dt: &crate::doctype::DocType) -> Vec<Value> {
-    if !dt.is_submittable {
-        return Vec::new();
+    let mut out: Vec<Value> = if dt.is_submittable {
+        DOC_METHOD_DESCRIPTIONS
+            .iter()
+            .map(|(method, description)| json!({"method": method, "description": description}))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for action in dt.actions() {
+        if action.hidden
+            || !action.action_type.eq_ignore_ascii_case("Server Action")
+            || action.action.trim().is_empty()
+        {
+            continue;
+        }
+        let description = if action.label.trim().is_empty() {
+            "Server Action".to_string()
+        } else {
+            action.label.clone()
+        };
+        out.push(json!({"method": action.action.trim(), "description": description}));
     }
-    DOC_METHOD_DESCRIPTIONS
-        .iter()
-        .map(|(method, description)| json!({"method": method, "description": description}))
-        .collect()
+    out
 }
 
 /// Argument contracts for the built-in methods MCP can dispatch
@@ -673,6 +690,246 @@ fn method_arguments(method: &str) -> Option<Value> {
                     .collect::<Vec<_>>(),
             })
         })
+}
+
+/// Dispatch a whitelisted method callable over MCP (shared by the
+/// `call_method` tool and DocType Server Actions). Returns the
+/// `{"result": ...}` envelope value.
+async fn dispatch_call_method(
+    ctx: &AppContext,
+    user: &UserContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &crate::doctype::DocTypeRegistry,
+    method: &str,
+    a: Value,
+) -> Result<Value, String> {
+            let a_str = |key: &str| a.get(key).and_then(|v| v.as_str()).map(str::to_string);
+            let a_name = |key: &str| -> Result<String, String> { arg_name(&a, key) };
+            match method {
+                "frappe.ping" => Ok(json!({"result": "pong"})),
+                "frappe.auth.get_logged_user" => Ok(json!({"result": user.email})),
+                "frappe.get_roles" => Ok(json!({"result": user.roles})),
+                "frappe.utils.now" => Ok(json!({"result": chrono::Utc::now()
+                    .naive_utc()
+                    .format("%Y-%m-%d %H:%M:%S")
+                    .to_string()})),
+                "frappe.client.get_list" | "frappe.client.get_count" => {
+                    let doctype = a_str("doctype")
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let fields: Vec<String> = match a.get("fields") {
+                        Some(Value::Array(items)) => items
+                            .iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect(),
+                        Some(Value::String(csv)) => csv
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect(),
+                        _ => vec!["*".to_string()],
+                    };
+                    let start = a
+                        .get("limit_start")
+                        .or_else(|| a.get("start"))
+                        .or_else(|| a.get("offset"))
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0)
+                        .max(0);
+                    let is_count = method.ends_with("get_count");
+                    let limit = if is_count {
+                        1
+                    } else {
+                        a.get("limit_page_length")
+                            .or_else(|| a.get("limit"))
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(20)
+                            .max(1)
+                    };
+                    let options = ListOptions {
+                        limit_start: start,
+                        limit,
+                        order_by: a_str("order_by").unwrap_or_default(),
+                        fields: if fields.is_empty() {
+                            vec!["*".to_string()]
+                        } else {
+                            fields
+                        },
+                        filters: a.get("filters").cloned().unwrap_or(Value::Null),
+                    };
+                    let (docs, total) = document_service::list_with_ctx(
+                        db,
+                        &registry,
+                        &doctype,
+                        user,
+                        &options,
+                        Some(ctx),
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    if is_count {
+                        Ok(json!({"result": total}))
+                    } else {
+                        Ok(json!({"result": docs}))
+                    }
+                }
+                "frappe.client.get" => {
+                    let doctype = a_str("doctype")
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let doc_name = a_name("name")?;
+                    let doc = document_service::get_with_ctx(
+                        db,
+                        &registry,
+                        &doctype,
+                        &doc_name,
+                        user,
+                        Some(ctx),
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": doc.as_json()}))
+                }
+                "frappe.client.insert" => {
+                    let doc_value = a
+                        .get("doc")
+                        .filter(|v| v.is_object())
+                        .cloned()
+                        .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
+                    let doctype = doc_value
+                        .get("doctype")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .or_else(|| a_str("doctype"))
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let created = document_service::create(
+                        ctx,
+                        db,
+                        &registry,
+                        &doctype,
+                        Document::from_value(doc_value),
+                        user,
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": created.as_json()}))
+                }
+                "frappe.client.update" | "frappe.client.save" => {
+                    let doc_value = a
+                        .get("doc")
+                        .filter(|v| v.is_object())
+                        .cloned()
+                        .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
+                    let doctype = doc_value
+                        .get("doctype")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                        .or_else(|| a_str("doctype"))
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let doc_name = arg_name(&doc_value, "name")
+                        .or_else(|_| a_name("name"))?;
+                    let updated = document_service::update(
+                        ctx,
+                        db,
+                        &registry,
+                        &doctype,
+                        &doc_name,
+                        Document::from_value(doc_value),
+                        user,
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": updated.as_json()}))
+                }
+                "frappe.client.set_value" => {
+                    let doctype = a_str("doctype")
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let doc_name = a_name("name")?;
+                    let patch = match a.get("fieldname") {
+                        Some(Value::Object(map)) => {
+                            Document::from_value(Value::Object(map.clone()))
+                        }
+                        Some(Value::String(field)) => {
+                            let mut doc = Document::new();
+                            doc.set(
+                                field,
+                                a.get("value").cloned().unwrap_or(Value::Null),
+                            );
+                            doc
+                        }
+                        _ => {
+                            return Err(
+                                "'fieldname' is required and must be a string or object"
+                                    .to_string(),
+                            )
+                        }
+                    };
+                    let updated = document_service::update(
+                        ctx,
+                        db,
+                        &registry,
+                        &doctype,
+                        &doc_name,
+                        patch,
+                        user,
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": updated.as_json()}))
+                }
+                "frappe.client.delete" => {
+                    let doctype = a_str("doctype")
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let doc_name = a_name("name")?;
+                    document_service::delete(
+                        ctx,
+                        db,
+                        &registry,
+                        &doctype,
+                        &doc_name,
+                        user,
+                        a.get("force").and_then(|v| v.as_bool()).unwrap_or(false),
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": Value::Null}))
+                }
+                "frappe.client.submit" | "frappe.client.cancel" => {
+                    let doctype = a_str("doctype")
+                        .ok_or_else(|| "'doctype' is required".to_string())?;
+                    let doc_name = a_name("name")?;
+                    let doc = if method.ends_with("submit") {
+                        document_service::submit(
+                            ctx,
+                            db,
+                            &registry,
+                            &doctype,
+                            &doc_name,
+                            user,
+                        )
+                        .await
+                    } else {
+                        document_service::cancel(
+                            ctx,
+                            db,
+                            &registry,
+                            &doctype,
+                            &doc_name,
+                            user,
+                        )
+                        .await
+                    }
+                    .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": doc.as_json()}))
+                }
+                _ if method.starts_with("script.") => {
+                    let name = &method["script.".len()..];
+                    let result = crate::scripts::run_method(ctx, name, a)
+                        .map_err(|err| err.to_string())?;
+                    Ok(json!({"result": result}))
+                }
+                _ => Err(format!(
+                    "method '{method}' is not callable over MCP (supported: frappe.ping, frappe.auth.get_logged_user, frappe.get_roles, frappe.utils.now, frappe.client.get_list/get_count/get/insert/update/save/set_value/delete/submit/cancel, script.*; use the REST /api/method endpoint for others)"
+                )),
+            }
 }
 
 async fn call_tool(
@@ -935,13 +1192,27 @@ async fn call_tool(
                 }
             }
             for dt in registry.list() {
-                if !dt.is_submittable {
-                    continue;
+                if dt.is_submittable {
+                    for (method, _) in DOC_METHOD_DESCRIPTIONS {
+                        if method.to_lowercase().contains(&needle) {
+                            entries.push(json!({
+                                "method": method,
+                                "kind": "document",
+                                "doctype": dt.name,
+                            }));
+                        }
+                    }
                 }
-                for (method, _) in DOC_METHOD_DESCRIPTIONS {
-                    if method.to_lowercase().contains(&needle) {
+                for action in dt.actions() {
+                    if action.hidden
+                        || !action.action_type.eq_ignore_ascii_case("Server Action")
+                        || action.action.trim().is_empty()
+                    {
+                        continue;
+                    }
+                    if action.action.to_lowercase().contains(&needle) {
                         entries.push(json!({
-                            "method": method,
+                            "method": action.action.trim(),
                             "kind": "document",
                             "doctype": dt.name,
                         }));
@@ -997,234 +1268,8 @@ async fn call_tool(
         }
         "call_method" => {
             let method = arg_str(args, "method")?;
-            let a = args.get("args").cloned().unwrap_or_else(|| json!({}));
-            let a_str = |key: &str| a.get(key).and_then(|v| v.as_str()).map(str::to_string);
-            let a_name = |key: &str| -> Result<String, String> { arg_name(&a, key) };
-            match method.as_str() {
-                "frappe.ping" => Ok(json!({"result": "pong"})),
-                "frappe.auth.get_logged_user" => Ok(json!({"result": user.email})),
-                "frappe.get_roles" => Ok(json!({"result": user.roles})),
-                "frappe.utils.now" => Ok(json!({"result": chrono::Utc::now()
-                    .naive_utc()
-                    .format("%Y-%m-%d %H:%M:%S")
-                    .to_string()})),
-                "frappe.client.get_list" | "frappe.client.get_count" => {
-                    let doctype = a_str("doctype")
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let fields: Vec<String> = match a.get("fields") {
-                        Some(Value::Array(items)) => items
-                            .iter()
-                            .filter_map(|v| v.as_str().map(str::to_string))
-                            .collect(),
-                        Some(Value::String(csv)) => csv
-                            .split(',')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect(),
-                        _ => vec!["*".to_string()],
-                    };
-                    let start = a
-                        .get("limit_start")
-                        .or_else(|| a.get("start"))
-                        .or_else(|| a.get("offset"))
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0)
-                        .max(0);
-                    let is_count = method.ends_with("get_count");
-                    let limit = if is_count {
-                        1
-                    } else {
-                        a.get("limit_page_length")
-                            .or_else(|| a.get("limit"))
-                            .and_then(|v| v.as_i64())
-                            .unwrap_or(20)
-                            .max(1)
-                    };
-                    let options = ListOptions {
-                        limit_start: start,
-                        limit,
-                        order_by: a_str("order_by").unwrap_or_default(),
-                        fields: if fields.is_empty() {
-                            vec!["*".to_string()]
-                        } else {
-                            fields
-                        },
-                        filters: a.get("filters").cloned().unwrap_or(Value::Null),
-                    };
-                    let (docs, total) = document_service::list_with_ctx(
-                        db.connection(),
-                        &registry,
-                        &doctype,
-                        user,
-                        &options,
-                        Some(ctx),
-                    )
-                    .await
-                    .map_err(|err| err.to_string())?;
-                    if is_count {
-                        Ok(json!({"result": total}))
-                    } else {
-                        Ok(json!({"result": docs}))
-                    }
-                }
-                "frappe.client.get" => {
-                    let doctype = a_str("doctype")
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let doc_name = a_name("name")?;
-                    let doc = document_service::get_with_ctx(
-                        db.connection(),
-                        &registry,
-                        &doctype,
-                        &doc_name,
-                        user,
-                        Some(ctx),
-                    )
-                    .await
-                    .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": doc.as_json()}))
-                }
-                "frappe.client.insert" => {
-                    let doc_value = a
-                        .get("doc")
-                        .filter(|v| v.is_object())
-                        .cloned()
-                        .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
-                    let doctype = doc_value
-                        .get("doctype")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_string)
-                        .or_else(|| a_str("doctype"))
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let created = document_service::create(
-                        ctx,
-                        db.connection(),
-                        &registry,
-                        &doctype,
-                        Document::from_value(doc_value),
-                        user,
-                    )
-                    .await
-                    .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": created.as_json()}))
-                }
-                "frappe.client.update" | "frappe.client.save" => {
-                    let doc_value = a
-                        .get("doc")
-                        .filter(|v| v.is_object())
-                        .cloned()
-                        .ok_or_else(|| "'doc' is required and must be an object".to_string())?;
-                    let doctype = doc_value
-                        .get("doctype")
-                        .and_then(|v| v.as_str())
-                        .map(str::to_string)
-                        .or_else(|| a_str("doctype"))
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let doc_name = arg_name(&doc_value, "name")
-                        .or_else(|_| a_name("name"))?;
-                    let updated = document_service::update(
-                        ctx,
-                        db.connection(),
-                        &registry,
-                        &doctype,
-                        &doc_name,
-                        Document::from_value(doc_value),
-                        user,
-                    )
-                    .await
-                    .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": updated.as_json()}))
-                }
-                "frappe.client.set_value" => {
-                    let doctype = a_str("doctype")
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let doc_name = a_name("name")?;
-                    let patch = match a.get("fieldname") {
-                        Some(Value::Object(map)) => {
-                            Document::from_value(Value::Object(map.clone()))
-                        }
-                        Some(Value::String(field)) => {
-                            let mut doc = Document::new();
-                            doc.set(
-                                field,
-                                a.get("value").cloned().unwrap_or(Value::Null),
-                            );
-                            doc
-                        }
-                        _ => {
-                            return Err(
-                                "'fieldname' is required and must be a string or object"
-                                    .to_string(),
-                            )
-                        }
-                    };
-                    let updated = document_service::update(
-                        ctx,
-                        db.connection(),
-                        &registry,
-                        &doctype,
-                        &doc_name,
-                        patch,
-                        user,
-                    )
-                    .await
-                    .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": updated.as_json()}))
-                }
-                "frappe.client.delete" => {
-                    let doctype = a_str("doctype")
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let doc_name = a_name("name")?;
-                    document_service::delete(
-                        ctx,
-                        db.connection(),
-                        &registry,
-                        &doctype,
-                        &doc_name,
-                        user,
-                        a.get("force").and_then(|v| v.as_bool()).unwrap_or(false),
-                    )
-                    .await
-                    .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": Value::Null}))
-                }
-                "frappe.client.submit" | "frappe.client.cancel" => {
-                    let doctype = a_str("doctype")
-                        .ok_or_else(|| "'doctype' is required".to_string())?;
-                    let doc_name = a_name("name")?;
-                    let doc = if method.ends_with("submit") {
-                        document_service::submit(
-                            ctx,
-                            db.connection(),
-                            &registry,
-                            &doctype,
-                            &doc_name,
-                            user,
-                        )
-                        .await
-                    } else {
-                        document_service::cancel(
-                            ctx,
-                            db.connection(),
-                            &registry,
-                            &doctype,
-                            &doc_name,
-                            user,
-                        )
-                        .await
-                    }
-                    .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": doc.as_json()}))
-                }
-                _ if method.starts_with("script.") => {
-                    let name = &method["script.".len()..];
-                    let result = crate::scripts::run_method(ctx, name, a)
-                        .map_err(|err| err.to_string())?;
-                    Ok(json!({"result": result}))
-                }
-                _ => Err(format!(
-                    "method '{method}' is not callable over MCP (supported: frappe.ping, frappe.auth.get_logged_user, frappe.get_roles, frappe.utils.now, frappe.client.get_list/get_count/get/insert/update/save/set_value/delete/submit/cancel, script.*; use the REST /api/method endpoint for others)"
-                )),
-            }
+            let call_args = args.get("args").cloned().unwrap_or_else(|| json!({}));
+            dispatch_call_method(ctx, user, db.connection(), &registry, &method, call_args).await
         }
         "call_document_method" => {
             let doctype = arg_str(args, "doctype")?;
@@ -1244,9 +1289,60 @@ async fn call_tool(
                         .await
                 }
                 other => {
-                    return Err(format!(
-                        "document method '{other}' not found on '{doctype}' (v1: submit, cancel, amend)"
-                    ))
+                    // DocType Server Action: dispatch its whitelisted
+                    // method with {doc} (Frappe execute_action semantics).
+                    let Some(dt) = registry.get(&doctype) else {
+                        return Err(format!("DocType '{doctype}' not found"));
+                    };
+                    let Some(action) = dt.actions().into_iter().find(|action| {
+                        !action.hidden
+                            && action.action_type.eq_ignore_ascii_case("Server Action")
+                            && action.action.trim() == other
+                    }) else {
+                        return Err(format!(
+                            "document method '{other}' not found on '{doctype}' (submit, cancel, amend, or a Server Action)"
+                        ));
+                    };
+                    let current = document_service::get_with_ctx(
+                        db.connection(),
+                        &registry,
+                        &doctype,
+                        &doc_name,
+                        user,
+                        Some(ctx),
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    let mut merged = args
+                        .get("args")
+                        .and_then(|v| v.as_object())
+                        .cloned()
+                        .unwrap_or_default();
+                    merged.insert("doc".to_string(), current.as_json());
+                    let action_method = action.action.trim().to_string();
+                    let result = dispatch_call_method(
+                        ctx,
+                        user,
+                        db.connection(),
+                        &registry,
+                        &action_method,
+                        Value::Object(merged),
+                    )
+                    .await?;
+                    let refreshed = document_service::get_with_ctx(
+                        db.connection(),
+                        &registry,
+                        &doctype,
+                        &doc_name,
+                        user,
+                        Some(ctx),
+                    )
+                    .await
+                    .map_err(|err| err.to_string())?;
+                    return Ok(json!({
+                        "result": result.get("result").cloned().unwrap_or(Value::Null),
+                        "document": refreshed.as_json()
+                    }));
                 }
             }
             .map_err(|err| err.to_string())?;

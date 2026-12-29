@@ -315,6 +315,41 @@ structured, is_error, text = call(admin, "call_document_method", {
     "doctype": "ToDo", "name": todo1, "method": "explode"})
 check("unknown document method rejected", is_error and "not found" in text, text)
 
+# DocType Server Action as a document method
+st, body = request("POST", "/api/resource/Server%20Script", token=admin, body={
+    "script_type": "API", "method_name": "echo_marker",
+    "script": "function run(args) { return { seen: args.doc ? args.doc.name : null, title: args.doc ? args.doc.title : null }; }",
+    "disabled": 0})
+check("echo_marker API script created", st in (200, 201), f"{st} {str(body)[:200]}")
+
+st, body = request("POST", "/api/doctype", token=admin, body={
+    "name": "ActionItem", "module": "Custom",
+    "fields": [{"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1}],
+    "actions": [{"label": "Echo Doc", "action_type": "Server Action", "action": "script.echo_marker"}],
+    "permissions": [
+        {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+        {"role": "All", "read": 1, "write": 1, "create": 1},
+    ],
+})
+check("ActionItem doctype with Server Action created", st in (200, 201), f"{st} {str(body)[:300]}")
+
+structured, _, _ = call(admin, "list_document_methods", {"doctype": "ActionItem"})
+methods = [e.get("method") for e in (structured or {}).get("result") or []]
+check("list_document_methods includes Server Actions", "script.echo_marker" in methods, methods)
+
+structured, is_error, text = call(admin, "create_document", {
+    "doctype": "ActionItem", "data": {"title": "action doc"}})
+action_doc = (structured or {}).get("name")
+check("ActionItem created", bool(action_doc) and not is_error, f"{structured} {text}")
+
+structured, is_error, text = call(admin, "call_document_method", {
+    "doctype": "ActionItem", "name": action_doc, "method": "script.echo_marker"})
+check("call_document_method runs the Server Action with {doc}",
+      ((structured or {}).get("result") or {}).get("seen") == action_doc
+      and ((structured or {}).get("result") or {}).get("title") == "action doc"
+      and ((structured or {}).get("document") or {}).get("name") == action_doc
+      and not is_error, f"{structured} {text}")
+
 # --- delete -------------------------------------------------------------------
 structured, is_error, text = call(admin, "delete_document", {"doctype": "ToDo", "name": todo2})
 check("delete_document works", not is_error, text)
