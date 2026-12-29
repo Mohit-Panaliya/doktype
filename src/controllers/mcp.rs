@@ -543,6 +543,79 @@ fn document_method_descriptions(dt: &crate::doctype::DocType) -> Vec<Value> {
         .collect()
 }
 
+/// Argument contracts for the built-in methods MCP can dispatch
+/// (mirrors the REST arms in controllers/method.rs).
+const METHOD_ARGUMENTS: &[(&str, &[(&str, bool)])] = &[
+    ("frappe.ping", &[]),
+    ("frappe.auth.get_logged_user", &[]),
+    ("frappe.get_roles", &[]),
+    ("frappe.utils.now", &[]),
+    (
+        "frappe.client.get_list",
+        &[
+            ("doctype", true),
+            ("fields", false),
+            ("filters", false),
+            ("order_by", false),
+            ("limit_start", false),
+            ("limit_page_length", false),
+        ],
+    ),
+    (
+        "frappe.client.get_count",
+        &[("doctype", true), ("filters", false)],
+    ),
+    (
+        "frappe.client.get",
+        &[("doctype", true), ("name", true)],
+    ),
+    ("frappe.client.insert", &[("doc", true)]),
+    (
+        "frappe.client.update",
+        &[("doc", true), ("doctype", false), ("name", false)],
+    ),
+    (
+        "frappe.client.save",
+        &[("doc", true), ("doctype", false), ("name", false)],
+    ),
+    (
+        "frappe.client.set_value",
+        &[
+            ("doctype", true),
+            ("name", true),
+            ("fieldname", true),
+            ("value", false),
+        ],
+    ),
+    (
+        "frappe.client.delete",
+        &[("doctype", true), ("name", true), ("force", false)],
+    ),
+    (
+        "frappe.client.submit",
+        &[("doctype", true), ("name", true)],
+    ),
+    (
+        "frappe.client.cancel",
+        &[("doctype", true), ("name", true)],
+    ),
+];
+
+fn method_arguments(method: &str) -> Option<Value> {
+    METHOD_ARGUMENTS
+        .iter()
+        .find(|(name, _)| *name == method)
+        .map(|(_, params)| {
+            json!({
+                "description": "Whitelisted method dispatched by /api/method; callable over MCP call_method.",
+                "arguments": params
+                    .iter()
+                    .map(|(name, required)| json!({"name": name, "required": required}))
+                    .collect::<Vec<_>>(),
+            })
+        })
+}
+
 async fn call_tool(
     ctx: &AppContext,
     user: &UserContext,
@@ -825,11 +898,16 @@ async fn call_tool(
                 let dt = registry
                     .get(doctype)
                     .ok_or_else(|| format!("DocType '{doctype}' not found"))?;
-                return document_method_descriptions(&dt)
-                    .iter()
+                let mut entry = document_method_descriptions(&dt)
+                    .into_iter()
                     .find(|entry| entry["method"] == method)
-                    .cloned()
-                    .ok_or_else(|| format!("document method '{method}' not found on '{doctype}'"));
+                    .ok_or_else(|| format!("document method '{method}' not found on '{doctype}'"))?;
+                entry["arguments"] = json!([
+                    {"name": "doctype", "required": true},
+                    {"name": "name", "required": true},
+                    {"name": "args", "required": false},
+                ]);
+                return Ok(entry);
             }
             if let Some(name) = method.strip_prefix("script.") {
                 if crate::scripts::has_method(ctx, name) {
@@ -838,6 +916,9 @@ async fn call_tool(
                         "script": name,
                     }));
                 }
+            }
+            if let Some(schema) = method_arguments(&method) {
+                return Ok(schema);
             }
             if BUILTIN_METHODS.contains(&method.as_str()) {
                 return Ok(json!({

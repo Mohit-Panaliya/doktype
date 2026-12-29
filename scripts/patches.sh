@@ -272,5 +272,46 @@ sys.exit(1 if failures else 0)
 stop_server
 rm -rf patches.d
 
+# --- rollback: a failing run restores the pre-run snapshot ------------------
+cat > "$WORK/patches_rb.txt" <<'EOF'
+execute:frappe.insert({doctype: "ToDo", description: "rollback me"})
+missing.module.patch
+EOF
+"$BIN" task patches:run file:"$WORK/patches_rb.txt" rollback:1 > "$WORK/rb.log" 2>&1
+rc=$?
+if [ $rc -ne 0 ] && grep -q "rolled back" "$WORK/rb.log"; then
+  note "PASS rollback run fails loudly and reports restore"
+else
+  note "FAIL rollback run | rc=$rc: $(cat $WORK/rb.log)"; fail=$((fail+1))
+fi
+start_server "" boot5.log || exit 1
+write_token
+api_check '
+def call(method, path, body=None):
+    req = urllib.request.Request(base + path, method=method,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+        data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  <- {detail}"))
+    global failures
+    if not cond: failures.append(name)
+failures = []
+st, body = call("GET", "/api/resource/ToDo?limit_page_length=100&fields=" + urllib.parse.quote(json.dumps(["description"])))
+descs = [d.get("description") for d in (body.get("data") or [])]
+check("rolled-back insert is gone", "rollback me" not in descs, descs)
+check("earlier state survived the rollback", descs.count("agg one") == 1 and descs.count("boot patch ran") == 1, descs)
+st, body = call("GET", "/api/resource/Patch%20Log?limit_page_length=100&fields=" + urllib.parse.quote(json.dumps(["patch"])))
+seen = {r.get("patch") for r in (body.get("data") or [])}
+check("rolled-back patch log row is gone", not any("rollback me" in str(x) for x in seen), seen)
+sys.exit(1 if failures else 0)
+'
+[ $? -eq 0 ] || fail=$((fail+1))
+stop_server
+
 echo "patches: $fail failure(s)"
 [ "$fail" -eq 0 ]

@@ -275,6 +275,17 @@ structured, is_error, text = call(admin, "call_method", {"method": "frappe.auth.
 check("call_method frappe.auth.get_logged_user",
       (structured or {}).get("result") == "admin@example.com", f"{structured} {text}")
 
+structured, is_error, text = call(admin, "get_method_schema", {"method": "frappe.client.get_list"})
+check("get_method_schema lists builtin arguments",
+      any(a.get("name") == "doctype" and a.get("required") for a in (structured or {}).get("arguments") or []),
+      f"{structured} {text}")
+
+structured, is_error, text = call(admin, "get_method_schema", {"method": "submit", "doctype": "Sales Invoice"})
+check("get_method_schema for doc method carries arguments",
+      (structured or {}).get("method") == "submit"
+      and any(a.get("name") == "name" for a in (structured or {}).get("arguments") or []),
+      f"{structured} {text}")
+
 structured, is_error, text = call(admin, "call_method", {"method": "frappe.desk.query_report.run", "args": {}})
 check("call_method still refuses HTTP-bound builtins clearly", is_error and "not callable over MCP" in text, text)
 

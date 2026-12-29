@@ -30,6 +30,13 @@
 //! in `DOKTYPE_NEVER_SKIP_PATCHES` (comma-separated dotted paths) always
 //! abort, even under skip-failing (Frappe's `never_skip_patches` hook);
 //! `execute:` snippets are never skipped.
+//!
+//! Rollback: Frappe wraps each patch in a DB transaction. Doktype bridge
+//! writes commit individually, so the CLI task offers an opt-in
+//! `rollback:1` mode that snapshots the DB files before the run and
+//! restores them on failure (task context only — single process, the
+//! restored files are not read again by the task). Boot runs never
+//! roll back.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -310,6 +317,63 @@ pub async fn run_entries(
 
 /// Load and run patches files in order, merging their reports.
 /// `phase` restricts to one section when set.
+const DB_SIDECARS: [&str; 3] = ["-wal", "-log", "-shm"];
+
+fn db_files(ctx: &AppContext) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let db = shared::turso_db(ctx).map_err(|err| err.to_string())?;
+    let main = PathBuf::from(db.path());
+    if main.to_string_lossy() == ":memory:" {
+        return Err("rollback requires a file-backed database".to_string());
+    }
+    let base = main.to_string_lossy().to_string();
+    let mut files = vec![main.clone()];
+    for suffix in DB_SIDECARS {
+        files.push(PathBuf::from(format!("{base}{suffix}")));
+    }
+    Ok((main, files))
+}
+
+/// Snapshot the database files (main + sidecars) into a temp directory
+/// for opt-in rollback. Caller must not read the DB after `restore_db`
+/// in the same process (cached pages would be stale) — the CLI task
+/// exits right after restoring.
+pub async fn snapshot_db(ctx: &AppContext) -> Result<PathBuf, String> {
+    let db = shared::turso_db(ctx).map_err(|err| err.to_string())?;
+    db.cacheflush()
+        .await
+        .map_err(|err| format!("cacheflush failed: {err}"))?;
+    let stamp = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let dir = std::env::temp_dir().join(format!(
+        "doktype-patch-rollback-{}-{stamp}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    let (_main, files) = db_files(ctx)?;
+    for (index, file) in files.iter().enumerate() {
+        if file.is_file() {
+            std::fs::copy(file, dir.join(index.to_string())).map_err(|err| err.to_string())?;
+        }
+    }
+    Ok(dir)
+}
+
+pub fn restore_db(ctx: &AppContext, snapshot: &Path) -> Result<(), String> {
+    let (_main, files) = db_files(ctx)?;
+    for (index, file) in files.iter().enumerate() {
+        let saved = snapshot.join(index.to_string());
+        if saved.is_file() {
+            std::fs::copy(&saved, file).map_err(|err| err.to_string())?;
+        } else if file.is_file() {
+            std::fs::remove_file(file).map_err(|err| err.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+pub fn cleanup_snapshot(snapshot: &Path) {
+    let _ = std::fs::remove_dir_all(snapshot);
+}
+
 pub async fn run_files(
     ctx: &AppContext,
     files: &[PathBuf],
