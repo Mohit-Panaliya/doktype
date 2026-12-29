@@ -236,7 +236,7 @@ doktype equivalents in the shipped tiers.
 | command (14) | partial — 323 sites unenumerated | detected commands are mostly the `flow` harness CLI; Frappe's real bench surface (`frappe/commands/`, ~60 commands) is tracked in Tier 4 bench-parity row |
 | flag (312) | partial | bench/CLI flags; doktype equivalents are Loco tasks + `DOKTYPE_*` env (below) |
 | route (53) | partial — 136 sites unenumerated | **blind spot:** all 53 are `flow/harness` FastAPI routes. Frappe's real HTTP surface is dynamic (`/api/method/<fn>`, `/api/resource`, website routing via hooks) and invisible to the detector — the 296-check parity sweep is the route/method evidence here |
-| env (82) | partial | ~25 `FLOW_*` (Tier 4), ~20 `FRAPPE_*` bench/site config (DB/Redis externalization is by-design different: Turso file + in-process queue; genuine gaps: `FRAPPE_SENTRY_DSN`, `FRAPPE_BACKUP_ENCRYPTION_KEY` → Tier 4 rows), rest generic CI/editor vars. Doktype documents 26 `DOKTYPE_*` variables + `LOCO_*`/`PORT`/`DATABASE_URL`/`BINDING` |
+| env (82) | partial | ~25 `FLOW_*` (Tier 4), ~20 `FRAPPE_*` bench/site config (DB/Redis externalization is by-design different: Turso file + in-process queue; `FRAPPE_SENTRY_DSN`/`FRAPPE_BACKUP_ENCRYPTION_KEY` both shipped as Tier 4 rows (with `DOKTYPE_*` names + `FRAPPE_*` fallbacks)), rest generic CI/editor vars. Doktype documents 26 `DOKTYPE_*` variables + `LOCO_*`/`PORT`/`DATABASE_URL`/`BINDING` |
 | error-path (1,143) | partial | throw-site inventory; doktype parity is envelope-level (`exc_type`/`_server_messages`) verified by parity.py, not per-throw-site |
 
 Detector limits to keep in mind: families are marked partial wherever

@@ -1320,6 +1320,28 @@ remaining partials are vendored-Desk reference status, Typst-only
 server PDF (both by design), remaining UI strings, and
 certificate-blocked signing.
 
+
+**Rust Anything re-audit (2026-12-29):** `scripts/rust-anything-audit.sh`
+re-run over the pinned Frappe clone: doctor green (MCP 38 tools), analyze
+`--whole-app` identical to the recorded inventory (314 units; core 67,
+website 57 + www 5, desk 40, flow 25, printing 19, integrations 16,
+automation 15, email 12, workflow 10, custom 9, patches 9, studio 8,
+templates 7, contacts 6, geo 2, plus 7 singleton groups) and obligations
+families byte-identical (export 11,583 / command 14 / flag 312 / route
+53 / env 82 / error-path 1,143) — no unmapped subsystem, no drift. The
+matrix env-row note claiming FRAPPE_SENTRY_DSN/FRAPPE_BACKUP_ENCRYPTION_KEY
+as gaps was stale (both shipped) and is corrected. Targeted
+`analyze frappe/website` (80 units): router.py (13 exports) maps to
+doktype's template matching (`match_template`/`substitute_route`,
+exact-first then dynamic Web Page resolution; Werkzeug converters such
+as `<int:x>` are treated as plain captures — documented divergence);
+page_renderers (13) map to website.rs/portal.rs renderers; web_page
+doctype (5) maps to the seeded Web Page. Gap found by the audit:
+Frappe Web Form subroutes (`/<route>/list|new|<name>|<name>/edit` via
+`get_page_info_from_web_form`) are not implemented — doktype serves
+published web forms at `/admin/webform/<name>` only; candidate for a
+future slice.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
