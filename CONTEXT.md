@@ -1290,6 +1290,36 @@ certificate-blocked signing. A pre-existing boot warning (duplicate
 this pass — verified at the pre-pass commit) is non-fatal: the loader
 falls back to the seed definition.
 
+
+**Remaining-partials completion pass (2026-12-28, batch 3):** (1) *Boot
+patch rollback* (`DOKTYPE_PATCHES_ROLLBACK=1`): snapshot before boot
+patches, restore + abort boot on failure — completing the rollback
+story with the task variant; Patches row flips ✅ (mechanism differs
+from Frappe's per-patch transaction, outcome matched when opted in).
+(2) *SCSS deepening*: color functions (lighten/darken/mix/
+transparentize/opacify/2-arg rgba/red/green/blue, nested evaluation,
+4-arg CSS rgba untouched) and `@mixin`/`@include` with params/defaults
+(registry shared across nested rules; block-form `@content` rejected
+loudly). (3) *Dynamic Web Page routes*: `/webpages/{*rest}` catch-all,
+exact route first, then published `dynamic_route` templates with
+`<param>` captures into the template context (`params` object too).
+Portal/website engine row flips ✅ (subset-compiler residual noted).
+(4) *MCP strict initialize + envelopes*: legacy handshake validation
+(-32602), latest-only `server/discover`, `resultType`/`_meta` on
+latest results, legacy ttl stripping (JSON-pointer `_meta` bug found
+by smoke, fixed). (5) *MCP Server Actions as doc methods*: DocType
+actions listed and dispatched with `{doc}` through the shared
+call-method kernel. MCP row flips ✅ (HTTP-bound builtins remain
+REST-only, refused loudly). (6) *Desk i18n*: context-aware `__()`
+(`source:context` keys) and adoption across DocForm (Save uses `form`
+context), DocList, AppShell palette, Files, Reports, Customize,
+Settings, Inbox, Console, DocFieldInput — browser-verified including
+context precedence. Translations row stays 🟡 (template text-node
+strings remain). Computed recount: **123 ✅ / 4 🟡 / 7 ❌ of 134**;
+remaining partials are vendored-Desk reference status, Typst-only
+server PDF (both by design), remaining UI strings, and
+certificate-blocked signing.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.
