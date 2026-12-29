@@ -313,5 +313,57 @@ sys.exit(1 if failures else 0)
 [ $? -eq 0 ] || fail=$((fail+1))
 stop_server
 
+# --- boot rollback: failing boot patch restores the snapshot ---------------
+cat > "$WORK/patches_boot_rb.txt" <<'EOF'
+execute:frappe.insert({doctype: "ToDo", description: "boot rollback me"})
+missing.module.patch
+EOF
+DOKTYPE_PATCHES_FILE="$WORK/patches_boot_rb.txt" DOKTYPE_PATCHES_ROLLBACK=1 \
+  "./$BIN" start > "$WORK/boot_rb.log" 2>&1 &
+rbpid=$!
+booted=0
+for _ in $(seq 1 40); do
+  curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && { booted=1; break; }
+  kill -0 "$rbpid" 2>/dev/null || break
+  sleep 0.5
+done
+if [ "$booted" -eq 0 ]; then
+  wait "$rbpid" 2>/dev/null; rbrc=$?
+  if [ "$rbrc" -ne 0 ] && grep -q "rolled back" "$WORK/boot_rb.log"; then
+    note "PASS failing boot patch aborts boot and rolls back"
+  else
+    note "FAIL boot rollback | rc=$rbrc: $(tail -n 3 $WORK/boot_rb.log)"; fail=$((fail+1))
+  fi
+else
+  note "FAIL boot rollback | server booted despite failing patch"; fail=$((fail+1))
+  kill "$rbpid" 2>/dev/null || true; sleep 2
+fi
+
+start_server "" boot7.log || exit 1
+write_token
+api_check '
+def call(method, path, body=None):
+    req = urllib.request.Request(base + path, method=method,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+        data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  <- {detail}"))
+    global failures
+    if not cond: failures.append(name)
+failures = []
+st, body = call("GET", "/api/resource/ToDo?limit_page_length=100&fields=" + urllib.parse.quote(json.dumps(["description"])))
+descs = [d.get("description") for d in (body.get("data") or [])]
+check("boot-rolled-back insert is gone", "boot rollback me" not in descs, descs)
+check("pre-boot state intact after rollback", descs.count("agg one") == 1 and descs.count("rollback me") == 0, descs)
+sys.exit(1 if failures else 0)
+'
+[ $? -eq 0 ] || fail=$((fail+1))
+stop_server
+
 echo "patches: $fail failure(s)"
 [ "$fail" -eq 0 ]

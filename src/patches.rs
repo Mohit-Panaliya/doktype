@@ -32,11 +32,11 @@
 //! `execute:` snippets are never skipped.
 //!
 //! Rollback: Frappe wraps each patch in a DB transaction. Doktype bridge
-//! writes commit individually, so the CLI task offers an opt-in
-//! `rollback:1` mode that snapshots the DB files before the run and
-//! restores them on failure (task context only — single process, the
-//! restored files are not read again by the task). Boot runs never
-//! roll back.
+//! writes commit individually, so rollback is snapshot-based and opt-in:
+//! the CLI task's `rollback:1` and boot's `DOKTYPE_PATCHES_ROLLBACK=1`
+//! snapshot the DB files before the run and restore them on failure.
+//! Safe because the process exits right after a failed boot / task run
+//! without reading the restored files again.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -416,8 +416,24 @@ pub async fn run_at_boot(ctx: &AppContext) -> Result<()> {
         return Ok(());
     }
     let skip_failing = env_flag("DOKTYPE_PATCHES_SKIP_FAILING");
+    let rollback = env_flag("DOKTYPE_PATCHES_ROLLBACK");
+    let snapshot = if rollback {
+        match snapshot_db(ctx).await {
+            Ok(dir) => Some(dir),
+            Err(err) => {
+                return Err(Error::Message(format!(
+                    "patch rollback snapshot failed: {err}"
+                )))
+            }
+        }
+    } else {
+        None
+    };
     match run_files(ctx, &files, skip_failing, None).await {
         Ok(report) => {
+            if let Some(dir) = &snapshot {
+                cleanup_snapshot(dir);
+            }
             tracing::info!(
                 files = files.len(),
                 executed = report.executed.len(),
@@ -427,13 +443,30 @@ pub async fn run_at_boot(ctx: &AppContext) -> Result<()> {
             );
             Ok(())
         }
-        Err(message) => Err(Error::Message(format!(
-            "patches from {} failed: {message}",
-            files
-                .first()
-                .map(|f| f.display().to_string())
-                .unwrap_or_default()
-        ))),
+        Err(message) => {
+            let restored_note = match &snapshot {
+                Some(dir) => {
+                    let note = match restore_db(ctx, dir) {
+                        Ok(()) => " (rolled back to pre-boot snapshot)",
+                        Err(err) => {
+                            return Err(Error::Message(format!(
+                                "patches failed: {message}; rollback restore ALSO failed: {err}"
+                            )))
+                        }
+                    };
+                    cleanup_snapshot(dir);
+                    note
+                }
+                None => "",
+            };
+            Err(Error::Message(format!(
+                "patches from {} failed: {message}{restored_note}",
+                files
+                    .first()
+                    .map(|f| f.display().to_string())
+                    .unwrap_or_default()
+            )))
+        }
     }
 }
 
