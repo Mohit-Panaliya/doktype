@@ -240,6 +240,14 @@ check("theme SCSS compiled into pages (vars, nesting, &, theme color)",
       and ".hero .title { color: rgb(7, 7, 7); }" in page
       and ".hero:hover { color: red; }" in page, f"{st} {page[:600]}")
 
+st, body = call("PUT", "/api/resource/Website%20Theme/Test%20Theme", token, {
+    "custom_scss": "@mixin chip($bg) { background: lighten($bg, 20%); }\n.chip { @include chip(#000000); }",
+})
+check("theme SCSS v2 saved", st == 200, f"{st} {str(body)[:200]}")
+
+st, _, page = get_page("/webpages/scsspage")
+check("SCSS mixin + lighten() compiled", st == 200 and ".chip { background: #333333; }" in page, f"{st} {page[:600]}")
+
 print(f"website: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY
