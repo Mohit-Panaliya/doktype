@@ -2483,7 +2483,99 @@ pub fn seed_doctypes() -> Vec<DocType> {
     flow_settings.fields[3].default = Some(json!(20));
     flow_settings.permissions = vec![full_perm("System Manager")];
 
-        let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
+        // Studio subset (Frappe frappe/studio): visual-builder app/page/
+    // component documents. Pages render their `blocks` JSON server-side
+    // at /studio/<route>; the visual editor surface is not ported.
+    let mut studio_app = DocType::new("Studio App", "Studio");
+    studio_app.autoname = "field:app_name".into();
+    studio_app.fields = vec![
+        field("app_name", "Data", "App Name"),
+        field("app_title", "Data", "App Title"),
+        field("route", "Data", "Route"),
+        field("app_home", "Link", "App Home"),
+        field("favicon", "Attach Image", "Favicon"),
+        field("show_on_desktop", "Check", "Show on Desktop"),
+        field("is_standard", "Check", "Is Standard"),
+        field("frappe_app", "Data", "Frappe App"),
+        field("folder_name", "Data", "Folder Name"),
+    ];
+    studio_app.fields[0].reqd = true;
+    studio_app.fields[0].unique = true;
+    studio_app.fields[3].options = "Studio Page".into();
+    studio_app.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut studio_page_resource = DocType::new("Studio Page Resource", "Studio");
+    studio_page_resource.istable = true;
+    studio_page_resource.fields = vec![
+        field("resource_type", "Select", "Resource Type"),
+        field("value", "Data", "Value"),
+    ];
+    studio_page_resource.fields[0].options = "DocType\nReport\nPage\nScript\nStyle\nCustom".into();
+    studio_page_resource.permissions = vec![full_perm("System Manager")];
+
+    let mut studio_page_variable = DocType::new("Studio Page Variable", "Studio");
+    studio_page_variable.istable = true;
+    studio_page_variable.fields = vec![
+        field("key", "Data", "Key"),
+        field("value", "Data", "Value"),
+        field("type", "Select", "Type"),
+    ];
+    studio_page_variable.fields[2].options = "String\nNumber\nBoolean\nJSON".into();
+    studio_page_variable.permissions = vec![full_perm("System Manager")];
+
+    let mut studio_page = DocType::new("Studio Page", "Studio");
+    studio_page.autoname = "field:page_name".into();
+    studio_page.fields = vec![
+        field("page_name", "Data", "Page Name"),
+        field("page_title", "Data", "Page Title"),
+        field("tab_title", "Data", "Tab Title"),
+        field("route", "Data", "Route"),
+        field("blocks", "Long Text", "Blocks"),
+        field("published", "Check", "Published"),
+        field("allow_guest", "Check", "Allow Guest"),
+        field("draft_blocks", "Long Text", "Draft Blocks"),
+        field("resources", "Table", "Resources"),
+        field("variables", "Table", "Variables"),
+        field("studio_app", "Link", "Studio App"),
+        field("script", "Code", "Script"),
+        field("is_standard", "Check", "Is Standard"),
+    ];
+    studio_page.fields[0].reqd = true;
+    studio_page.fields[1].in_list_view = true;
+    studio_page.fields[3].in_list_view = true;
+    studio_page.fields[5].default = Some(json!(1));
+    studio_page.fields[8].options = "Studio Page Resource".into();
+    studio_page.fields[9].options = "Studio Page Variable".into();
+    studio_page.fields[10].options = "Studio App".into();
+    studio_page.permissions = vec![read_perm("All"), full_perm("System Manager")];
+
+    let mut studio_component_input = DocType::new("Studio Component Input", "Studio");
+    studio_component_input.istable = true;
+    studio_component_input.fields = vec![
+        field("key", "Data", "Key"),
+        field("value", "Data", "Value"),
+    ];
+    studio_component_input.permissions = vec![full_perm("System Manager")];
+
+    let mut studio_component = DocType::new("Studio Component", "Studio");
+    studio_component.autoname = "format:STC-{#####}".into();
+    studio_component.allow_rename = false;
+    studio_component.fields = vec![
+        field("component_name", "Data", "Component Name"),
+        field("component_id", "Data", "Component ID"),
+        field("inputs", "Table", "Inputs"),
+        field("block", "Long Text", "Block"),
+        field("is_disabled", "Check", "Is Disabled"),
+        field("is_standard", "Check", "Is Standard"),
+        field("script", "Code", "Script"),
+        field("studio_app", "Link", "Studio App"),
+    ];
+    studio_component.fields[0].reqd = true;
+    studio_component.fields[2].options = "Studio Component Input".into();
+    studio_component.fields[7].options = "Studio App".into();
+    studio_component.permissions = vec![full_perm("System Manager")];
+
+    let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
     form_tour_step.fields = vec![
         field("title", "Data", "Title"),
@@ -3552,6 +3644,12 @@ pub fn seed_doctypes() -> Vec<DocType> {
         flow_session,
         flow_trigger,
         flow_settings,
+        studio_app,
+        studio_page_resource,
+        studio_page_variable,
+        studio_page,
+        studio_component_input,
+        studio_component,
         auto_repeat,
         feature_flag,
         document_naming_rule,

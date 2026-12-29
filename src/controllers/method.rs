@@ -1658,6 +1658,42 @@ async fn call(
             message(json!({ "enabled": crate::flow::enabled() }))
         }
 
+        "doktype.studio.app_boot" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let app_name = args.str("app").ok_or_else(|| missing("app"))?.to_string();
+            let boot = crate::studio::app_boot(&ctx, db.connection(), &registry, &app_name, &user)
+                .await
+                .map_err(|err| Error::BadRequest(err))?;
+            message(boot)
+        }
+
+        "doktype.studio.publish_page" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Publishing studio pages requires an administrator"));
+            }
+            let page_name = args.str("page").ok_or_else(|| missing("page"))?.to_string();
+            let published = args.str("published").map(|s| s == "1" || s.eq_ignore_ascii_case("true")).unwrap_or(true);
+            let mut patch = Document::new();
+            patch.set("published", json!(if published { 1 } else { 0 }));
+            document_service::update_with_options(
+                &ctx,
+                db.connection(),
+                &registry,
+                "Studio Page",
+                &page_name,
+                patch,
+                &user,
+                document_service::SaveOptions {
+                    ignore_permissions: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(engine_error)?;
+            message(json!({ "page": page_name, "published": published }))
+        }
+
         // Mail-to-doc (Frappe email account append_to + receive.py
         // _create_reference_document): an inbound email creates a document of
         // an `email_append_to` DocType, deriving subject/sender/account
