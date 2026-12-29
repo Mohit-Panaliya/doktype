@@ -135,10 +135,7 @@ async fn theme_css(ctx: &AppContext, user: Option<&UserContext>) -> String {
             .filter(|s| !s.trim().is_empty())
             .map(sanitize_css)
             .unwrap_or_default();
-        let scss = row
-            .get("custom_scss")
-            .and_then(Json::as_str)
-            .unwrap_or("");
+        let scss = row.get("custom_scss").and_then(Json::as_str).unwrap_or("");
         let compiled = if scss.trim().is_empty() {
             String::new()
         } else {

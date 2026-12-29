@@ -274,10 +274,7 @@ async fn mint_id_token(
         .generate_token(
             config.expiration,
             user.email.clone(),
-            claims
-                .as_object()
-                .cloned()
-                .unwrap_or_default(),
+            claims.as_object().cloned().unwrap_or_default(),
         )
         .map_err(|err| Error::Message(format!("sign id_token: {err}")))?;
     Ok(Some(token))
@@ -320,9 +317,7 @@ async fn store_refresh(
     // errors on fresh tables are expected and ignored).
     let _ = db
         .connection()
-        .execute_unprepared(
-            "ALTER TABLE \"__doktype_oauth_refresh\" ADD COLUMN \"client_id\" TEXT",
-        )
+        .execute_unprepared("ALTER TABLE \"__doktype_oauth_refresh\" ADD COLUMN \"client_id\" TEXT")
         .await;
     for column in ["code_challenge", "code_challenge_method", "nonce"] {
         let _ = db
@@ -689,7 +684,13 @@ async fn token(
                 &issuer_from(&headers),
             )
             .await?;
-            token_response(&access, &refresh, expires_in, &code_scope, id_token.as_deref())
+            token_response(
+                &access,
+                &refresh,
+                expires_in,
+                &code_scope,
+                id_token.as_deref(),
+            )
         }
         "client_credentials" => {
             let email = client
@@ -752,7 +753,13 @@ async fn token(
                 &issuer_from(&headers),
             )
             .await?;
-            token_response(&access, &new_refresh, expires_in, &stored_scope, id_token.as_deref())
+            token_response(
+                &access,
+                &new_refresh,
+                expires_in,
+                &stored_scope,
+                id_token.as_deref(),
+            )
         }
         _ => Err(bad_request(
             "unsupported_grant_type",
@@ -782,7 +789,11 @@ async fn revoke(
 /// given_name/family_name/picture/roles, loaded from the User document.
 /// `roles_override` lets the session-backed userinfo endpoint keep its
 /// session-derived roles; token minting passes None and loads them.
-async fn userinfo_claims(ctx: &AppContext, email: &str, roles_override: Option<Vec<String>>) -> Json {
+async fn userinfo_claims(
+    ctx: &AppContext,
+    email: &str,
+    roles_override: Option<Vec<String>>,
+) -> Json {
     let mut claims = json!({
         "sub": email,
         "email": email,
@@ -792,7 +803,8 @@ async fn userinfo_claims(ctx: &AppContext, email: &str, roles_override: Option<V
     if let Ok(db) = shared::turso_db(ctx) {
         if let Ok(registry) = shared::registry(ctx) {
             let sys = crate::app_bundle::system_user();
-            if let Ok(doc) = document_service::get(db.connection(), &registry, "User", email, &sys).await
+            if let Ok(doc) =
+                document_service::get(db.connection(), &registry, "User", email, &sys).await
             {
                 let first = doc.get_str("first_name").unwrap_or("").trim();
                 let last = doc.get_str("last_name").unwrap_or("").trim();
@@ -819,7 +831,11 @@ async fn userinfo_claims(ctx: &AppContext, email: &str, roles_override: Option<V
                 if let Some(picture) = doc.get_str("user_image").filter(|s| !s.trim().is_empty()) {
                     claims["picture"] = json!(picture);
                 }
-                if claims["roles"].as_array().map(|a| a.is_empty()).unwrap_or(true) {
+                if claims["roles"]
+                    .as_array()
+                    .map(|a| a.is_empty())
+                    .unwrap_or(true)
+                {
                     let roles: Vec<Json> = doc
                         .get("roles")
                         .and_then(|v| v.as_array())

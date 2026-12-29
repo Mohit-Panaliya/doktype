@@ -565,10 +565,7 @@ const METHOD_ARGUMENTS: &[(&str, &[(&str, bool)])] = &[
         "frappe.client.get_count",
         &[("doctype", true), ("filters", false)],
     ),
-    (
-        "frappe.client.get",
-        &[("doctype", true), ("name", true)],
-    ),
+    ("frappe.client.get", &[("doctype", true), ("name", true)]),
     ("frappe.client.insert", &[("doc", true)]),
     (
         "frappe.client.update",
@@ -591,14 +588,8 @@ const METHOD_ARGUMENTS: &[(&str, &[(&str, bool)])] = &[
         "frappe.client.delete",
         &[("doctype", true), ("name", true), ("force", false)],
     ),
-    (
-        "frappe.client.submit",
-        &[("doctype", true), ("name", true)],
-    ),
-    (
-        "frappe.client.cancel",
-        &[("doctype", true), ("name", true)],
-    ),
+    ("frappe.client.submit", &[("doctype", true), ("name", true)]),
+    ("frappe.client.cancel", &[("doctype", true), ("name", true)]),
 ];
 
 fn method_arguments(method: &str) -> Option<Value> {
@@ -901,7 +892,9 @@ async fn call_tool(
                 let mut entry = document_method_descriptions(&dt)
                     .into_iter()
                     .find(|entry| entry["method"] == method)
-                    .ok_or_else(|| format!("document method '{method}' not found on '{doctype}'"))?;
+                    .ok_or_else(|| {
+                        format!("document method '{method}' not found on '{doctype}'")
+                    })?;
                 entry["arguments"] = json!([
                     {"name": "doctype", "required": true},
                     {"name": "name", "required": true},
@@ -937,11 +930,7 @@ async fn call_tool(
         "call_method" => {
             let method = arg_str(args, "method")?;
             let a = args.get("args").cloned().unwrap_or_else(|| json!({}));
-            let a_str = |key: &str| {
-                a.get(key)
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string)
-            };
+            let a_str = |key: &str| a.get(key).and_then(|v| v.as_str()).map(str::to_string);
             let a_name = |key: &str| -> Result<String, String> { arg_name(&a, key) };
             match method.as_str() {
                 "frappe.ping" => Ok(json!({"result": "pong"})),

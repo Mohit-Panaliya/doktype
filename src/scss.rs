@@ -14,10 +14,23 @@ use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Node {
-    VarDef { name: String, value: String },
-    Decl { name: String, value: String },
-    Rule { selector: String, children: Vec<Node> },
-    AtRule { name: String, prelude: String, children: Vec<Node> },
+    VarDef {
+        name: String,
+        value: String,
+    },
+    Decl {
+        name: String,
+        value: String,
+    },
+    Rule {
+        selector: String,
+        children: Vec<Node>,
+    },
+    AtRule {
+        name: String,
+        prelude: String,
+        children: Vec<Node>,
+    },
     Raw(String),
 }
 
@@ -185,9 +198,9 @@ impl<'a> Parser<'a> {
                         });
                     } else if stmt.is_empty() {
                         return Err("missing selector before {".into());
-                    } else if stmt.starts_with('@') {
+                    } else if let Some(rest) = stmt.strip_prefix('@') {
                         nodes.push(Node::AtRule {
-                            name: stmt[1..].trim().to_string(),
+                            name: rest.trim().to_string(),
                             prelude: String::new(),
                             children,
                         });
@@ -361,7 +374,11 @@ fn emit(
         }
     }
     if !decls.is_empty() {
-        out.push_str(&format!("{} {{ {} }}\n", parents.join(", "), decls.join(" ")));
+        out.push_str(&format!(
+            "{} {{ {} }}\n",
+            parents.join(", "),
+            decls.join(" ")
+        ));
     }
     for node in nodes {
         match node {

@@ -150,7 +150,10 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 /// csrf_token cookie (Bearer/API-key clients without the cookie pass).
 fn csrf_ok(headers: &HeaderMap, form: &HashMap<String, String>) -> bool {
     match cookie_value(headers, "csrf_token") {
-        Some(expected) => form.get("csrf_token").map(|v| v == &expected).unwrap_or(false),
+        Some(expected) => form
+            .get("csrf_token")
+            .map(|v| v == &expected)
+            .unwrap_or(false),
         None => true,
     }
 }
@@ -193,12 +196,15 @@ fn display_name(doc: Option<&Document>, email: &str) -> String {
         if !full.is_empty() {
             return full.to_string();
         }
-        let joined = [doc.get_str("first_name").unwrap_or("").trim(), doc.get_str("last_name").unwrap_or("").trim()]
-            .iter()
-            .filter(|s| !s.is_empty())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" ");
+        let joined = [
+            doc.get_str("first_name").unwrap_or("").trim(),
+            doc.get_str("last_name").unwrap_or("").trim(),
+        ]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ");
         if !joined.is_empty() {
             return joined;
         }
@@ -532,7 +538,6 @@ async fn detail_page(
     html_response(layout(&name, &body, Some(&user)))
 }
 
-
 async fn profile_page(
     State(ctx): State<AppContext>,
     headers: HeaderMap,
@@ -673,10 +678,7 @@ async fn password_submit(
     if !csrf_ok(&headers, &form) {
         return Err(csrf_forbidden());
     }
-    let new_password = form
-        .get("new_password")
-        .cloned()
-        .unwrap_or_default();
+    let new_password = form.get("new_password").cloned().unwrap_or_default();
     if new_password.chars().count() < 8 {
         return Err(Error::BadRequest(
             "Password must be at least 8 characters".into(),
@@ -778,10 +780,7 @@ async fn apps_revoke(
     if !csrf_ok(&headers, &form) {
         return Err(csrf_forbidden());
     }
-    let client_id = form
-        .get("client_id")
-        .cloned()
-        .unwrap_or_default();
+    let client_id = form.get("client_id").cloned().unwrap_or_default();
     if client_id.is_empty() {
         return Err(Error::BadRequest("client_id is required".into()));
     }

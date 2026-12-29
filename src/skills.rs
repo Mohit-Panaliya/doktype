@@ -43,13 +43,6 @@ fn is_hidden_rel(rel: &Path) -> bool {
         .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
 }
 
-fn path_mode(path: &Path) -> u32 {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(path)
-        .map(|m| m.mode())
-        .unwrap_or(0)
-}
-
 fn is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path)
         .map(|m| m.file_type().is_symlink())
@@ -832,6 +825,5 @@ mod tests {
         assert_eq!(quote_path("a b/c.md"), "a%20b/c.md");
         assert_eq!(percent_decode("a%20b").unwrap(), "a b");
         assert!(percent_decode("%zz").is_err());
-        let _ = path_mode(Path::new("/nonexistent"));
     }
 }
