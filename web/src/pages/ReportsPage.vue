@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { __ } from '../i18n'
 import { useRouter } from 'vue-router'
 import { Button, Dialog, Select, TextInput } from '../ui'
 import {
@@ -580,7 +581,7 @@ onMounted(loadReports)
       <h1 class="text-base font-medium text-ink-gray-9">Reports</h1>
       <span v-if="run" class="text-sm text-ink-gray-4">{{ run.result.length }} rows</span>
       <div class="ml-auto flex items-center gap-2">
-        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-play" label="Run" :loading="running" @click="runSelected(selected)" />
+        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-play" :label="__('Run')" :loading="running" @click="runSelected(selected)" />
         <Button
           v-if="current"
           theme="gray"
@@ -597,10 +598,10 @@ onMounted(loadReports)
           variant="subtle"
           size="sm"
           icon-left="lucide-bar-chart-3"
-          label="Chart"
+          :label="__('Chart')"
           @click="openChartDialog"
         />
-        <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="New Report" @click="openBuilder" />
+        <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" :label="__('New Report')" @click="openBuilder" />
       </div>
     </header>
 
@@ -608,11 +609,11 @@ onMounted(loadReports)
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-sm font-medium text-ink-gray-7">DocType</span>
         <div class="min-w-[180px]">
-          <Select v-model="builderDoctype" size="sm" :options="builderDoctypeOptions" placeholder="Select a DocType" />
+          <Select v-model="builderDoctype" size="sm" :options="builderDoctypeOptions" :placeholder="__('Select a DocType')" />
         </div>
-        <Button theme="gray" variant="outline" size="sm" icon-left="lucide-play" label="Preview" :loading="previewing" :disabled="!builderDoctype" @click="runPreview" />
-        <Button theme="gray" variant="solid" size="sm" label="Save Report" :disabled="!builderDoctype" @click="saveBuiltReport" />
-        <Button theme="gray" variant="ghost" size="sm" label="Close" @click="builderOpen = false" />
+        <Button theme="gray" variant="outline" size="sm" icon-left="lucide-play" :label="__('Preview')" :loading="previewing" :disabled="!builderDoctype" @click="runPreview" />
+        <Button theme="gray" variant="solid" size="sm" :label="__('Save Report')" :disabled="!builderDoctype" @click="saveBuiltReport" />
+        <Button theme="gray" variant="ghost" size="sm" :label="__('Close')" @click="builderOpen = false" />
       </div>
 
       <div v-if="builderDoctype" class="space-y-3">
@@ -642,21 +643,21 @@ onMounted(loadReports)
               theme="gray"
               variant="subtle"
               size="sm"
-              label="Add filter"
+              :label="__('Add filter')"
               @click="builderFilters = [...builderFilters, { field: '', op: '=', value: '' }]"
             />
           </div>
           <div v-for="(bf, bi) in builderFilters" :key="bi" class="mb-1.5 flex flex-wrap items-center gap-2">
             <div class="min-w-[150px]">
-              <Select v-model="bf.field" size="sm" :options="builderFilterFieldOptions" placeholder="Field" />
+              <Select v-model="bf.field" size="sm" :options="builderFilterFieldOptions" :placeholder="__('Field')" />
             </div>
             <div class="w-24">
               <Select v-model="bf.op" size="sm" :options="builderOpOptions" />
             </div>
             <div class="w-44">
-              <TextInput v-model="bf.value" size="sm" variant="outline" placeholder="Value" />
+              <TextInput v-model="bf.value" size="sm" variant="outline" :placeholder="__('Value')" />
             </div>
-            <button type="button" class="text-ink-gray-5 hover:text-ink-red-7" title="Remove filter" @click="builderFilters = builderFilters.filter((_, i) => i !== bi)">×</button>
+            <button type="button" class="text-ink-gray-5 hover:text-ink-red-7" :title="__('Remove filter')" @click="builderFilters = builderFilters.filter((_, i) => i !== bi)">×</button>
           </div>
         </div>
 
@@ -815,7 +816,7 @@ onMounted(loadReports)
         </div>
         <div>
           <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Custom Report Name *</label>
-          <TextInput v-model="custName" size="sm" variant="outline" placeholder="Report name" />
+          <TextInput v-model="custName" size="sm" variant="outline" :placeholder="__('Report name')" />
         </div>
       </div>
 
@@ -844,26 +845,26 @@ onMounted(loadReports)
         <div v-for="(lk, li) in custLookups" :key="li" class="mb-1 flex flex-wrap items-center gap-2 text-sm text-ink-gray-8">
           <span class="rounded-4 bg-surface-gray-2 px-2 py-0.5 text-xs">{{ lk.label }}</span>
           <span class="text-xs text-ink-gray-5">{{ lk.doctype }}.{{ lk.field }} via {{ lk.linkField }}</span>
-          <button type="button" class="text-ink-gray-5 hover:text-ink-red-7" title="Remove lookup column" @click="custLookups = custLookups.filter((_, i) => i !== li)">×</button>
+          <button type="button" class="text-ink-gray-5 hover:text-ink-red-7" :title="__('Remove lookup column')" @click="custLookups = custLookups.filter((_, i) => i !== li)">×</button>
         </div>
         <p v-if="!custLookups.length" class="mb-1 text-xs text-ink-gray-4">No lookup columns yet.</p>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <div class="min-w-[150px]">
-            <Select v-model="custNewLookup.doctype" size="sm" :options="builderDoctypeOptions" placeholder="Target DocType" />
+            <Select v-model="custNewLookup.doctype" size="sm" :options="builderDoctypeOptions" :placeholder="__('Target DocType')" />
           </div>
           <div class="min-w-[140px]">
-            <Select v-model="custNewLookup.field" size="sm" :options="custLookupFieldOptions" placeholder="Field" />
+            <Select v-model="custNewLookup.field" size="sm" :options="custLookupFieldOptions" :placeholder="__('Field')" />
           </div>
           <div class="min-w-[140px]">
-            <Select v-model="custNewLookup.linkField" size="sm" :options="custBaseColumnOptions" placeholder="Via column" />
+            <Select v-model="custNewLookup.linkField" size="sm" :options="custBaseColumnOptions" :placeholder="__('Via column')" />
           </div>
           <div class="min-w-[130px]">
-            <Select v-model="custNewLookup.insertAfter" size="sm" :options="custInsertAfterOptions" placeholder="Insert after" />
+            <Select v-model="custNewLookup.insertAfter" size="sm" :options="custInsertAfterOptions" :placeholder="__('Insert after')" />
           </div>
           <div class="w-36">
-            <TextInput v-model="custNewLookup.label" size="sm" variant="outline" placeholder="Label (optional)" />
+            <TextInput v-model="custNewLookup.label" size="sm" variant="outline" :placeholder="__('Label (optional)')" />
           </div>
-          <Button theme="gray" variant="outline" size="sm" label="Add lookup" @click="addLookup" />
+          <Button theme="gray" variant="outline" size="sm" :label="__('Add lookup')" @click="addLookup" />
         </div>
       </div>
 
@@ -877,14 +878,14 @@ onMounted(loadReports)
       </div>
     </div>
     <template #actions>
-      <Button variant="subtle" label="Cancel" @click="customizeOpen = false" />
-      <Button label="Save Customization" :loading="customizeSaving" @click="saveCustomize" />
+      <Button variant="subtle" :label="__('Cancel')" @click="customizeOpen = false" />
+      <Button :label="__('Save Customization')" :loading="customizeSaving" @click="saveCustomize" />
     </template>
   </Dialog>
 
   <Dialog
     :open="chartDialogOpen"
-    title="Report Chart"
+    :title="__('Report Chart')"
     size="md"
     @update:open="(v: boolean) => (chartDialogOpen = v)"
   >
@@ -936,8 +937,8 @@ onMounted(loadReports)
       </p>
     </div>
     <template #actions>
-      <Button variant="subtle" label="Cancel" @click="chartDialogOpen = false" />
-      <Button label="Create Chart" @click="saveReportChart" />
+      <Button variant="subtle" :label="__('Cancel')" @click="chartDialogOpen = false" />
+      <Button :label="__('Create Chart')" @click="saveReportChart" />
     </template>
   </Dialog>
 </template>

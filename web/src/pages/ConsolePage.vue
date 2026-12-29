@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { __ } from '../i18n'
 import { Button, TextInput } from '../ui'
 import { INPUT_CLASS } from '../components/styles'
 import { auth, setUser } from '../auth'
@@ -96,17 +97,17 @@ function onKeydown(ev: KeyboardEvent) {
           theme="gray"
           :variant="mode === 'method' ? 'solid' : 'subtle'"
           size="sm"
-          label="Method"
+          :label="__('Method')"
           @click="mode = 'method'"
         />
         <Button
           theme="gray"
           :variant="mode === 'script' ? 'solid' : 'subtle'"
           size="sm"
-          label="Script"
+          :label="__('Script')"
           @click="mode = 'script'"
         />
-        <Button theme="gray" variant="solid" size="sm" icon-left="lucide-play" label="Run" :loading="running" @click="run" />
+        <Button theme="gray" variant="solid" size="sm" icon-left="lucide-play" :label="__('Run')" :loading="running" @click="run" />
       </div>
     </header>
 

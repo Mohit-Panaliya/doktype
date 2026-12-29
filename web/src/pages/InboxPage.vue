@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { __ } from '../i18n'
 import { useRouter } from 'vue-router'
 import { Button } from '../ui'
 import { paths } from '../router'
@@ -85,7 +86,7 @@ onMounted(load)
       <span v-if="!loading" class="text-sm text-ink-gray-4">{{ openTodos.length }} open</span>
       <span v-if="auth.user" class="text-sm text-ink-gray-4">· assigned to {{ auth.user.email }}</span>
       <div class="ml-auto">
-        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" label="Refresh" :loading="loading" @click="load" />
+        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" :label="__('Refresh')" :loading="loading" @click="load" />
       </div>
     </header>
 
@@ -132,7 +133,7 @@ onMounted(load)
             <td class="px-3 py-2.5 tabular-nums text-ink-gray-7">{{ t.date || '—' }}</td>
             <td class="px-3 py-2.5 text-ink-gray-7">{{ t.owner || '—' }}</td>
             <td class="px-3 py-2.5" @click.stop>
-              <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-check" label="Complete" @click="complete(t)" />
+              <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-check" :label="__('Complete')" @click="complete(t)" />
             </td>
           </tr>
         </tbody>

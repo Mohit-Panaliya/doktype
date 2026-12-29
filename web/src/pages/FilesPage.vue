@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { __ } from '../i18n'
 import { Button, Checkbox, Dialog, TextInput } from '../ui'
 import {
   ApiError,
@@ -282,7 +283,7 @@ onMounted(load)
       <span v-if="!loading" class="text-sm text-ink-gray-4">{{ files.length }} files</span>
       <div class="ml-auto flex items-center gap-3">
         <div class="w-48">
-          <TextInput v-model="query" size="sm" placeholder="Search files" />
+          <TextInput v-model="query" size="sm" :placeholder="__('Search files')" />
         </div>
         <label class="flex items-center gap-1.5 text-sm text-ink-gray-7">
           <Checkbox v-model="uploadPrivate" />
@@ -293,7 +294,7 @@ onMounted(load)
           variant="solid"
           size="sm"
           icon-left="lucide-upload"
-          label="Upload"
+          :label="__('Upload')"
           :loading="uploading"
           @click="fileInput?.click()"
         />
@@ -354,13 +355,13 @@ onMounted(load)
               </p>
             </div>
             <div class="flex items-center gap-1 border-t border-outline-gray-1 px-2 py-1.5">
-              <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-eye" label="Open" @click="openPreview(file)" />
-              <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-download" label="Save" @click="download(file)" />
+              <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-eye" :label="__('Open')" @click="openPreview(file)" />
+              <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-download" :label="__('Save')" @click="download(file)" />
               <div class="ml-auto flex gap-1">
                 <button
                   type="button"
                   class="flex size-6 items-center justify-center rounded-4 text-ink-gray-5 hover:bg-surface-gray-2 hover:text-ink-gray-8"
-                  title="Move to folder"
+                  :title="__('Move to folder')"
                   @click="openMove(file)"
                 >
                   <span class="lucide-folder-input size-3.5" />
@@ -368,7 +369,7 @@ onMounted(load)
                 <button
                   type="button"
                   class="flex size-6 items-center justify-center rounded-4 text-red-500 hover:bg-red-50"
-                  title="Delete"
+                  :title="__('Delete')"
                   @click="deleteTarget = file"
                 >
                   <span class="lucide-trash-2 size-3.5" />
@@ -391,16 +392,16 @@ onMounted(load)
         v-else-if="previewKind === 'pdf' && previewUrl"
         :src="previewUrl"
         class="h-[68vh] w-full rounded-4 border border-outline-gray-1 bg-white"
-        title="File preview"
+        :title="__('File preview')"
       />
       <template #actions>
-        <Button variant="subtle" label="Close" @click="closePreview(false)" />
+        <Button variant="subtle" :label="__('Close')" @click="closePreview(false)" />
       </template>
     </Dialog>
 
     <Dialog
       :open="moveTarget !== null"
-      title="Move to folder"
+      :title="__('Move to folder')"
       size="sm"
       @update:open="(v: boolean) => { if (!v) moveTarget = null }"
     >
@@ -419,24 +420,24 @@ onMounted(load)
             <span class="truncate">{{ f.path }}</span>
           </button>
         </div>
-        <TextInput v-model="newFolderName" size="sm" placeholder="Or new subfolder name" />
+        <TextInput v-model="newFolderName" size="sm" :placeholder="__('Or new subfolder name')" />
       </div>
       <template #actions>
-        <Button variant="subtle" label="Cancel" @click="moveTarget = null" />
-        <Button label="Move" @click="doMove" />
+        <Button variant="subtle" :label="__('Cancel')" @click="moveTarget = null" />
+        <Button :label="__('Move')" @click="doMove" />
       </template>
     </Dialog>
 
     <Dialog
       :open="deleteTarget !== null"
-      title="Delete file?"
+      :title="__('Delete file?')"
       :message="deleteTarget ? `Delete ${String(deleteTarget.file_name ?? '')}? This removes the stored file.` : undefined"
       size="sm"
       @update:open="(v: boolean) => { if (!v) deleteTarget = null }"
     >
       <template #actions>
-        <Button variant="subtle" label="Cancel" @click="deleteTarget = null" />
-        <Button theme="red" label="Delete" @click="doDelete" />
+        <Button variant="subtle" :label="__('Cancel')" @click="deleteTarget = null" />
+        <Button theme="red" :label="__('Delete')" @click="doDelete" />
       </template>
     </Dialog>
   </div>

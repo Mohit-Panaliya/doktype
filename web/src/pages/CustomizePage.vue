@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { __ } from '../i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Dialog } from '../ui'
 import CheckBox from '../components/CheckBox.vue'
@@ -482,16 +483,16 @@ const breadcrumbs = computed(() => [
 <template>
   <div>
     <PageHeader
-      title="Customize Form"
+      :title="__('Customize Form')"
       :breadcrumbs="breadcrumbs"
       subtitle="Overlay custom fields and property overrides on any DocType — standard definitions stay untouched."
     >
       <template #actions>
         <div class="w-56">
-          <SelectInput v-model="selectedName" :options="doctypeOptions" placeholder="Select a DocType" />
+          <SelectInput v-model="selectedName" :options="doctypeOptions" :placeholder="__('Select a DocType')" />
         </div>
-        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" label="Reload" :loading="loading" @click="loadAll" />
-        <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="Add Custom Field" @click="openAddCustom" />
+        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" :label="__('Reload')" :loading="loading" @click="loadAll" />
+        <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" :label="__('Add Custom Field')" @click="openAddCustom" />
       </template>
     </PageHeader>
 
@@ -514,7 +515,7 @@ const breadcrumbs = computed(() => [
                 <label :for="`doc-prop-${p.name}`" class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ p.label }} <span class="font-mono text-[10px] text-ink-gray-4">{{ p.name }}</span></label>
                 <input :id="`doc-prop-${p.name}`" v-model="docPropDraft[p.name]" :class="INPUT_CLASS" :placeholder="p.name" />
               </div>
-              <Button theme="gray" variant="outline" size="sm" label="Set" :loading="savingGroup === `DocType::${p.name}`" @click="saveDocProperty(p)" />
+              <Button theme="gray" variant="outline" size="sm" :label="__('Set')" :loading="savingGroup === `DocType::${p.name}`" @click="saveDocProperty(p)" />
             </div>
           </div>
         </section>
@@ -526,12 +527,12 @@ const breadcrumbs = computed(() => [
               <h2 class="text-[13px] font-semibold text-ink-gray-9">Fields</h2>
               <p class="text-[11.5px] text-ink-gray-5">{{ meta.fields.length }} fields · {{ customFields.length }} custom · {{ fieldSetters.length }} field overrides · drag rows to reorder</p>
             </div>
-            <input v-model="filter" :class="[INPUT_CLASS, 'w-56']" placeholder="Filter fields…" />
+            <input v-model="filter" :class="[INPUT_CLASS, 'w-56']" :placeholder="__('Filter fields…')" />
           </div>
           <table class="w-full border-collapse text-[12.5px]">
             <thead>
               <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-[11px] font-semibold uppercase tracking-[0.3px] text-ink-gray-5">
-                <th class="w-8 px-3 py-2" aria-label="Reorder"></th>
+                <th class="w-8 px-3 py-2" aria-:label="__('Reorder')"></th>
                 <th class="px-3 py-2 text-left font-semibold">Fieldname</th>
                 <th class="px-3 py-2 text-left font-semibold">Label</th>
                 <th class="px-3 py-2 text-left font-semibold">Type</th>
@@ -556,7 +557,7 @@ const breadcrumbs = computed(() => [
                 @drop.prevent="onFieldDrop(f.fieldname)"
               >
                 <td class="px-3 py-2 text-ink-gray-4">
-                  <span class="lucide-grip-vertical size-3.5 cursor-grab" title="Drag to reorder" />
+                  <span class="lucide-grip-vertical size-3.5 cursor-grab" :title="__('Drag to reorder')" />
                 </td>
                 <td class="px-3 py-2">
                   <span class="font-mono text-[11.5px] text-ink-gray-9">{{ f.fieldname }}</span>
@@ -575,10 +576,10 @@ const breadcrumbs = computed(() => [
                 <td class="px-3 py-2">
                   <template v-if="!isCustomField(f) && fieldOverrideDrafts[f.fieldname]">
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].reqd" label="Reqd" />
-                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].readOnly" label="Read only" />
-                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].hidden" label="Hidden" />
-                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].inList" label="In list" />
+                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].reqd" :label="__('Reqd')" />
+                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].readOnly" :label="__('Read only')" />
+                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].hidden" :label="__('Hidden')" />
+                      <CheckBox v-model="fieldOverrideDrafts[f.fieldname].inList" :label="__('In list')" />
                     </div>
                   </template>
                   <span v-else class="text-ink-gray-4">—</span>
@@ -586,12 +587,12 @@ const breadcrumbs = computed(() => [
                 <td class="px-3 py-2">
                   <div class="flex justify-end gap-1">
                     <template v-if="isCustomField(f) && customByFieldname.get(f.fieldname)">
-                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-gray-3 hover:text-ink-gray-9" title="Move up" @click="moveCustom(customByFieldname.get(f.fieldname)!, -1)"><span class="lucide-arrow-up size-3.5" /></button>
-                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-gray-3 hover:text-ink-gray-9" title="Move down" @click="moveCustom(customByFieldname.get(f.fieldname)!, 1)"><span class="lucide-arrow-down size-3.5" /></button>
-                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-gray-3 hover:text-ink-blue-7" title="Edit" @click="openEditCustom(customByFieldname.get(f.fieldname)!)"><span class="lucide-pencil size-3.5" /></button>
-                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-red-1 hover:text-ink-red-7" title="Delete" @click="removeCustom(customByFieldname.get(f.fieldname)!)"><span class="lucide-trash-2 size-3.5" /></button>
+                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-gray-3 hover:text-ink-gray-9" :title="__('Move up')" @click="moveCustom(customByFieldname.get(f.fieldname)!, -1)"><span class="lucide-arrow-up size-3.5" /></button>
+                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-gray-3 hover:text-ink-gray-9" :title="__('Move down')" @click="moveCustom(customByFieldname.get(f.fieldname)!, 1)"><span class="lucide-arrow-down size-3.5" /></button>
+                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-gray-3 hover:text-ink-blue-7" :title="__('Edit')" @click="openEditCustom(customByFieldname.get(f.fieldname)!)"><span class="lucide-pencil size-3.5" /></button>
+                      <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-red-1 hover:text-ink-red-7" :title="__('Delete')" @click="removeCustom(customByFieldname.get(f.fieldname)!)"><span class="lucide-trash-2 size-3.5" /></button>
                     </template>
-                    <Button v-else-if="fieldOverrideDrafts[f.fieldname]" theme="gray" variant="outline" size="sm" label="Save overrides" @click="saveFieldOverrides(f)" />
+                    <Button v-else-if="fieldOverrideDrafts[f.fieldname]" theme="gray" variant="outline" size="sm" :label="__('Save overrides')" @click="saveFieldOverrides(f)" />
                   </div>
                 </td>
               </tr>
@@ -611,7 +612,7 @@ const breadcrumbs = computed(() => [
                 <td class="px-3 py-2">{{ ps.property }}</td>
                 <td class="px-3 py-2 font-mono text-[11.5px] text-ink-gray-7">{{ ps.value }}</td>
                 <td class="px-3 py-2 text-right">
-                  <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-red-1 hover:text-ink-red-7" title="Remove override" @click="removeSetter(ps)"><span class="lucide-trash-2 size-3.5" /></button>
+                  <button class="rounded p-1 text-ink-gray-4 hover:bg-surface-red-1 hover:text-ink-red-7" :title="__('Remove override')" @click="removeSetter(ps)"><span class="lucide-trash-2 size-3.5" /></button>
                 </td>
               </tr>
             </tbody>

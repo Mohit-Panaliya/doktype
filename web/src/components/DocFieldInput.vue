@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import { __ } from '../i18n'
 import { useRouter } from 'vue-router'
 import { paths } from '../router'
 import QuickEntryDialog from './QuickEntryDialog.vue'
@@ -355,8 +356,8 @@ async function onPickFile(ev: Event) {
 
   <!-- Attach / Image / Barcode / Phone / Geolocation / Rating -->
   <div v-else-if="type === 'Geolocation'" class="flex items-center gap-2">
-    <input type="number" :class="[INPUT_CLASS, 'text-right']" placeholder="Latitude" :value="geoValue.lat" :disabled="disabled" @input="onGeo('lat', $event)" />
-    <input type="number" :class="[INPUT_CLASS, 'text-right']" placeholder="Longitude" :value="geoValue.lng" :disabled="disabled" @input="onGeo('lng', $event)" />
+    <input type="number" :class="[INPUT_CLASS, 'text-right']" :placeholder="__('Latitude')" :value="geoValue.lat" :disabled="disabled" @input="onGeo('lat', $event)" />
+    <input type="number" :class="[INPUT_CLASS, 'text-right']" :placeholder="__('Longitude')" :value="geoValue.lng" :disabled="disabled" @input="onGeo('lng', $event)" />
   </div>
   <div v-else-if="type === 'Rating'" class="flex items-center gap-2">
     <input
@@ -386,7 +387,7 @@ async function onPickFile(ev: Event) {
       target="_blank"
       rel="noopener noreferrer"
       class="shrink-0 text-ink-gray-4 hover:text-ink-gray-9"
-      title="Open file"
+      :title="__('Open file')"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" /><path d="M14 3v5h5" /></svg>
     </a>

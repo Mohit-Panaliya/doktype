@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { __ } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import { Button, TextInput } from '../ui'
 import StatusPill from '../components/StatusPill.vue'
@@ -109,7 +110,7 @@ onMounted(loadFlags)
 
 <template>
   <div>
-    <PageHeader title="Settings" subtitle="Account, password, sessions and API access" />
+    <PageHeader :title="__('Settings')" subtitle="Account, password, sessions and API access" />
 
     <div class="mx-auto w-full max-w-3xl space-y-4 px-6 py-5">
       <!-- Profile -->
@@ -140,7 +141,7 @@ onMounted(loadFlags)
         <form class="mt-3 grid gap-3 sm:grid-cols-3" @submit.prevent="savePassword">
           <TextInput
             v-model="form.oldPassword"
-            label="Current password"
+            :label="__('Current password')"
             type="password"
             size="sm"
             variant="outline"
@@ -148,7 +149,7 @@ onMounted(loadFlags)
           />
           <TextInput
             v-model="form.newPassword"
-            label="New password"
+            :label="__('New password')"
             type="password"
             size="sm"
             variant="outline"
@@ -156,14 +157,14 @@ onMounted(loadFlags)
           />
           <TextInput
             v-model="form.confirm"
-            label="Confirm new password"
+            :label="__('Confirm new password')"
             type="password"
             size="sm"
             variant="outline"
             autocomplete="new-password"
           />
           <div class="sm:col-span-3">
-            <Button type="submit" theme="gray" variant="solid" size="sm" label="Update password" :loading="saving" :disabled="saving" />
+            <Button type="submit" theme="gray" variant="solid" size="sm" :label="__('Update password')" :loading="saving" :disabled="saving" />
             <p class="mt-1.5 text-xs text-ink-gray-4">At least 8 characters. Other sessions are signed out.</p>
           </div>
         </form>
@@ -176,7 +177,7 @@ onMounted(loadFlags)
             <span class="lucide-history size-4 text-ink-gray-5" />
             <h2 class="text-base font-medium text-ink-gray-9">Sessions</h2>
           </div>
-          <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" label="Refresh" @click="loadSessions" />
+          <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" :label="__('Refresh')" @click="loadSessions" />
         </div>
         <div v-if="!sessions.length" class="px-5 py-6 text-center text-sm text-ink-gray-5">
           No active sessions.
@@ -187,8 +188,8 @@ onMounted(loadFlags)
               <p class="truncate text-sm text-ink-gray-9">{{ s.user_agent || 'Unknown client' }}</p>
               <p class="text-xs text-ink-gray-4">Started {{ s.created }}</p>
             </div>
-            <StatusPill v-if="s.sid === currentSid" kind="indigo" :dot="false" label="Current" />
-            <Button v-else theme="red" variant="subtle" size="sm" label="Revoke" @click="revoke(s.sid)" />
+            <StatusPill v-if="s.sid === currentSid" kind="indigo" :dot="false" :label="__('Current')" />
+            <Button v-else theme="red" variant="subtle" size="sm" :label="__('Revoke')" @click="revoke(s.sid)" />
           </li>
         </ul>
       </section>
@@ -212,7 +213,7 @@ onMounted(loadFlags)
             <input :value="keys.api_secret" readonly class="h-7 w-full rounded-4 border border-outline-gray-2 bg-surface-gray-1 px-2 font-mono text-xs text-ink-gray-7" />
           </label>
         </div>
-        <Button v-else theme="gray" variant="subtle" size="sm" class="mt-3" :disabled="keysLoading" :loading="keysLoading" label="Show API keys" @click="revealKeys" />
+        <Button v-else theme="gray" variant="subtle" size="sm" class="mt-3" :disabled="keysLoading" :loading="keysLoading" :label="__('Show API keys')" @click="revealKeys" />
       </section>
 
       <!-- Feature flags -->
