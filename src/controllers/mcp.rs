@@ -31,6 +31,7 @@
 //! (`additional_mcp_roles`) is not implemented — document tools rely on the
 //! same per-document permissions as REST.
 
+use axum::http::HeaderMap;
 use loco_rs::prelude::*;
 use serde_json::{json, Value};
 
@@ -387,8 +388,61 @@ pub fn tools_catalog_for(user: &UserContext) -> Value {
     Value::Array(filtered)
 }
 
+const LATEST_VERSION: &str = "2026-07-28";
+const LEGACY_VERSION: &str = "2025-11-25";
+
+/// Negotiated protocol version: `_meta`, then header, then the
+/// initialize `protocolVersion` param (Frappe transport order).
+fn request_version(params: &Value, headers: &HeaderMap) -> String {
+    if let Some(v) = params
+        .get("_meta")
+        .and_then(|meta| meta.get("io.modelcontextprotocol/protocolVersion"))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+    {
+        return v.to_string();
+    }
+    if let Some(v) = headers
+        .get("mcp-protocol-version")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty())
+    {
+        return v.to_string();
+    }
+    params
+        .get("protocolVersion")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(LEGACY_VERSION)
+        .to_string()
+}
+
 fn rpc_result(id: &Value, result: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+/// Frappe `result_envelope`: latest-version results gain resultType and
+/// _meta serverInfo; legacy envelopes drop ttlMs/cacheScope.
+fn rpc_result_versioned(id: &Value, result: Value, version: &str) -> Value {
+    let mut result = result;
+    if version == LATEST_VERSION {
+        if let Some(obj) = result.as_object_mut() {
+            obj.insert("resultType".to_string(), json!("complete"));
+            let meta = obj
+                .entry("_meta".to_string())
+                .or_insert_with(|| json!({}));
+            if let Some(meta_obj) = meta.as_object_mut() {
+                meta_obj.insert(
+                    "io.modelcontextprotocol/serverInfo".to_string(),
+                    server_info(),
+                );
+            }
+        }
+    } else if let Some(obj) = result.as_object_mut() {
+        obj.remove("ttlMs");
+        obj.remove("cacheScope");
+    }
+    rpc_result(id, result)
 }
 
 fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
@@ -407,9 +461,9 @@ fn capabilities() -> Value {
     })
 }
 
-fn skill_rpc(id: &Value, result: Result<Value, String>) -> Value {
+fn skill_rpc(id: &Value, result: Result<Value, String>, version: &str) -> Value {
     match result {
-        Ok(value) => rpc_result(id, value),
+        Ok(value) => rpc_result_versioned(id, value, version),
         Err(message) => rpc_error(id, -32602, &message),
     }
 }
@@ -421,17 +475,31 @@ fn server_instructions(user: &UserContext) -> String {
     )
 }
 
-fn initialize_result(params: &Value, user: &UserContext) -> Value {
-    let protocol_version = params
-        .get("protocolVersion")
-        .and_then(|v| v.as_str())
-        .unwrap_or("2025-03-26");
+fn initialize_result(version: &str, user: &UserContext) -> Value {
     json!({
-        "protocolVersion": protocol_version,
+        "protocolVersion": version,
         "capabilities": capabilities(),
         "serverInfo": server_info(),
         "instructions": server_instructions(user)
     })
+}
+
+/// Frappe legacy handshake validation: string protocolVersion, object
+/// capabilities, and clientInfo{name, version} strings are required.
+fn valid_initialize_params(params: &Value) -> bool {
+    let version_ok = params
+        .get("protocolVersion")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.is_empty());
+    let caps_ok = params.get("capabilities").is_some_and(|v| v.is_object());
+    let client_ok = params
+        .get("clientInfo")
+        .and_then(|v| v.as_object())
+        .is_some_and(|info| {
+            info.get("name").and_then(|v| v.as_str()).is_some()
+                && info.get("version").and_then(|v| v.as_str()).is_some()
+        });
+    version_ok && caps_ok && client_ok
 }
 
 fn discover_result(user: &UserContext) -> Value {
@@ -1191,6 +1259,7 @@ async fn call_tool(
 async fn handle(
     auth: authz::Authenticated,
     State(ctx): State<AppContext>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Response> {
     let user = authz::user_context(&ctx, &auth).await?;
@@ -1214,27 +1283,49 @@ async fn handle(
         // Notification (e.g. notifications/initialized): acknowledge silently.
         return format::empty_json();
     };
+    let version = request_version(&params, &headers);
     let response = match method {
-        "initialize" => rpc_result(&id, initialize_result(&params, &user)),
-        "ping" => rpc_result(&id, json!({})),
-        "server/discover" => rpc_result(&id, discover_result(&user)),
-        "resources/list" => rpc_result(&id, json!({"resources": []})),
+        "initialize" => {
+            if !valid_initialize_params(&params) {
+                rpc_error(
+                    &id,
+                    -32602,
+                    "initialize requires protocolVersion, capabilities and clientInfo",
+                )
+            } else {
+                let negotiated = if version == LATEST_VERSION {
+                    LATEST_VERSION
+                } else {
+                    LEGACY_VERSION
+                };
+                rpc_result_versioned(&id, initialize_result(negotiated, &user), &version)
+            }
+        }
+        "ping" => rpc_result_versioned(&id, json!({}), &version),
+        "server/discover" => {
+            if version != LATEST_VERSION {
+                rpc_error(&id, -32601, "Unknown MCP method: server/discover")
+            } else {
+                rpc_result_versioned(&id, discover_result(&user), &version)
+            }
+        }
+        "resources/list" => rpc_result_versioned(&id, json!({"resources": []}), &version),
         "skills/list" => {
             let catalog = crate::skills::SkillCatalog::discover();
             let cursor = params.get("cursor").and_then(|v| v.as_str());
-            skill_rpc(&id, catalog.list_skills(cursor))
+            skill_rpc(&id, catalog.list_skills(cursor), &version)
         }
         "skills/get" => {
             let catalog = crate::skills::SkillCatalog::discover();
             match params.get("uri").and_then(|v| v.as_str()) {
-                Some(uri) => skill_rpc(&id, catalog.get_skill(uri)),
+                Some(uri) => skill_rpc(&id, catalog.get_skill(uri), &version),
                 None => rpc_error(&id, -32602, "A skill URI is required"),
             }
         }
         "resources/read" => {
             let catalog = crate::skills::SkillCatalog::discover();
             match params.get("uri").and_then(|v| v.as_str()) {
-                Some(uri) => skill_rpc(&id, catalog.read_resource(uri)),
+                Some(uri) => skill_rpc(&id, catalog.read_resource(uri), &version),
                 None => rpc_error(&id, -32602, "A skill URI is required"),
             }
         }
@@ -1243,18 +1334,19 @@ async fn handle(
             match params.get("uri").and_then(|v| v.as_str()) {
                 Some(uri) => {
                     let cursor = params.get("cursor").and_then(|v| v.as_str());
-                    skill_rpc(&id, catalog.read_directory(uri, cursor))
+                    skill_rpc(&id, catalog.read_directory(uri, cursor), &version)
                 }
                 None => rpc_error(&id, -32602, "A skill URI is required"),
             }
         }
-        "tools/list" => rpc_result(
+        "tools/list" => rpc_result_versioned(
             &id,
             json!({
                 "tools": tools_catalog_for(&user),
                 "ttlMs": 3600000,
                 "cacheScope": "private"
             }),
+            &version,
         ),
         "tools/call" => {
             let tool_name = params
@@ -1267,20 +1359,22 @@ async fn handle(
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             match call_tool(&ctx, &user, &tool_name, &arguments).await {
-                Ok(value) => rpc_result(
+                Ok(value) => rpc_result_versioned(
                     &id,
                     json!({
                         "content": [{"type": "text", "text": serde_json::to_string(&value).unwrap_or_default()}],
                         "structuredContent": value,
                         "isError": false
                     }),
+                    &version,
                 ),
-                Err(message) => rpc_result(
+                Err(message) => rpc_result_versioned(
                     &id,
                     json!({
                         "content": [{"type": "text", "text": message}],
                         "isError": true
                     }),
+                    &version,
                 ),
             }
         }
@@ -1301,7 +1395,7 @@ async fn info() -> Result<Response> {
     format::json(json!({
         "name": "doktype",
         "transport": "MCP Streamable HTTP (stateless POST, JSON-RPC 2.0)",
-        "protocolVersion": "2025-03-26",
+        "protocolVersion": LEGACY_VERSION,
         "endpoint": "POST /mcp",
         "tools": tools
     }))
@@ -1334,13 +1428,45 @@ mod tests {
     #[test]
     fn initialize_result_shape() {
         let user = manager();
-        let result = initialize_result(&json!({"protocolVersion": "2025-06-18"}), &user);
+        let result = initialize_result("2025-06-18", &user);
         assert_eq!(result["protocolVersion"], "2025-06-18");
         assert_eq!(result["serverInfo"]["name"], "doktype");
         assert_eq!(result["capabilities"]["tools"]["listChanged"], false);
         assert_eq!(result["capabilities"]["resources"], json!({}));
-        let fallback = initialize_result(&json!({}), &user);
-        assert_eq!(fallback["protocolVersion"], "2025-03-26");
+        assert!(valid_initialize_params(&json!({
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "x", "version": "1"}
+        })));
+        assert!(!valid_initialize_params(&json!({"protocolVersion": "2025-11-25"})));
+        assert!(!valid_initialize_params(&json!({
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "x"}
+        })));
+    }
+
+    #[test]
+    fn versioned_envelope_latest_and_legacy() {
+        let latest = rpc_result_versioned(
+            &json!(1),
+            json!({"tools": [], "ttlMs": 5}),
+            LATEST_VERSION,
+        );
+        assert_eq!(latest["result"]["resultType"], json!("complete"));
+        assert_eq!(
+            latest["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+            json!("doktype")
+        );
+        assert_eq!(latest["result"]["ttlMs"], json!(5));
+        let legacy = rpc_result_versioned(
+            &json!(1),
+            json!({"tools": [], "ttlMs": 5, "cacheScope": "private"}),
+            LEGACY_VERSION,
+        );
+        assert!(legacy["result"].get("ttlMs").is_none());
+        assert!(legacy["result"].get("cacheScope").is_none());
+        assert!(legacy["result"].get("resultType").is_none());
     }
 
     #[test]
@@ -1455,6 +1581,16 @@ mod tests {
         assert!(!allows_mcp(&editor));
         // System Managers always pass.
         assert!(allows_mcp(&manager()));
+    }
+
+    #[test]
+    fn request_version_sniffing() {
+        let headers = HeaderMap::new();
+        let with_meta = json!({"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}});
+        assert_eq!(request_version(&with_meta, &headers), LATEST_VERSION);
+        let with_param = json!({"protocolVersion": "2025-11-25"});
+        assert_eq!(request_version(&with_param, &headers), LEGACY_VERSION);
+        assert_eq!(request_version(&json!({}), &headers), LEGACY_VERSION);
     }
 
     #[test]

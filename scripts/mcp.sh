@@ -95,8 +95,10 @@ def login(email, password):
 def rpc(token, method, params=None):
     global _rpc_id
     _rpc_id += 1
+    params = dict(params or {})
+    params.setdefault("_meta", {"io.modelcontextprotocol/protocolVersion": "2026-07-28"})
     st, body = request("POST", "/mcp", token=token, body={
-        "jsonrpc": "2.0", "id": _rpc_id, "method": method, "params": params or {},
+        "jsonrpc": "2.0", "id": _rpc_id, "method": method, "params": params,
     })
     return body.get("result") or {}, body.get("error")
 
@@ -374,6 +376,30 @@ check("traversal URI refused (-32602)", (error or {}).get("code") == -32602, err
 
 _, error = rpc(admin, "resources/read", {"uri": "skill://nope/demo-skill/SKILL.md"})
 check("unknown app URI refused (-32602)", (error or {}).get("code") == -32602, error)
+
+# --- version negotiation + strict initialize ----------------------------------
+_, error = rpc(admin, "initialize", {"protocolVersion": "2025-11-25", "capabilities": {}})
+check("initialize without clientInfo refused (-32602)",
+      (error or {}).get("code") == -32602 and "initialize requires" in str((error or {}).get("message") or ""), error)
+
+result, _ = rpc(admin, "tools/list")
+check("latest-version envelope carries resultType complete",
+      result.get("resultType") == "complete"
+      and ((result.get("_meta") or {}).get("io.modelcontextprotocol/serverInfo") or {}).get("name") == "doktype",
+      result)
+
+st, body = request("POST", "/mcp", token=admin, body={
+    "jsonrpc": "2.0", "id": 950, "method": "tools/list", "params": {}})
+legacy_result = body.get("result") or {}
+check("legacy envelope strips ttlMs/cacheScope/resultType",
+      "ttlMs" not in legacy_result and "resultType" not in legacy_result, legacy_result.keys() if isinstance(legacy_result, dict) else legacy_result)
+
+_, error = rpc(admin, "server/discover")
+check("server/discover works on latest version", error is None, error)
+st, body = request("POST", "/mcp", token=admin, body={
+    "jsonrpc": "2.0", "id": 951, "method": "server/discover", "params": {}})
+check("server/discover refused on legacy version (-32601)",
+      (body.get("error") or {}).get("code") == -32601, body)
 
 print(f"mcp: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
