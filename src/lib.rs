@@ -19,6 +19,7 @@ pub mod document_service;
 pub mod error;
 pub mod feature_flags;
 pub mod frappe_errors;
+pub mod flow;
 pub mod frontend;
 pub mod initializers;
 pub mod integrations;

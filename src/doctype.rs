@@ -2290,7 +2290,200 @@ pub fn seed_doctypes() -> Vec<DocType> {
     integration_request.fields[7].in_list_view = true;
     integration_request.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
-    let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
+    // Flow agent harness subset (Frappe frappe/flow): agent definitions,
+    // sessions with tool-call transcripts, runs, models/providers, tools
+    // and triggers. The LLM daemon is external: doktype calls an
+    // OpenAI-compatible chat endpoint configured on Flow Provider/Model.
+    let mut flow_provider = DocType::new("Flow Provider", "Flow");
+    flow_provider.autoname = "field:provider".into();
+    flow_provider.fields = vec![
+        field("provider", "Data", "Provider"),
+        field("enabled", "Check", "Enabled"),
+        field("api_key", "Password", "API Key"),
+        field("base_url", "Data", "Base URL"),
+    ];
+    flow_provider.fields[0].reqd = true;
+    flow_provider.fields[0].unique = true;
+    flow_provider.fields[1].default = Some(json!(1));
+    flow_provider.permissions = vec![full_perm("System Manager")];
+
+    let mut flow_model = DocType::new("Flow Model", "Flow");
+    flow_model.autoname = "field:title".into();
+    flow_model.fields = vec![
+        field("title", "Data", "Title"),
+        field("enabled", "Check", "Enabled"),
+        field("embedding", "Check", "Embedding"),
+        field("provider", "Link", "Provider"),
+        field("model_id", "Data", "Model ID"),
+        field("context_window", "Int", "Context Window"),
+        field("api_key", "Password", "API Key"),
+        field("base_url", "Data", "Base URL"),
+        field("extra_params", "JSON", "Extra Params"),
+    ];
+    flow_model.fields[0].reqd = true;
+    flow_model.fields[1].default = Some(json!(1));
+    flow_model.fields[3].options = "Flow Provider".into();
+    flow_model.fields[4].reqd = true;
+    flow_model.fields[6].default = Some(json!(128000));
+    flow_model.permissions = vec![full_perm("System Manager")];
+
+    let mut flow_tool = DocType::new("Flow Tool", "Flow");
+    flow_tool.autoname = "format:FT-{#####}".into();
+    flow_tool.allow_rename = false;
+    flow_tool.fields = vec![
+        field("title", "Data", "Title"),
+        field("slug", "Data", "Slug"),
+        field("type", "Select", "Type"),
+        field("enabled", "Check", "Enabled"),
+        field("requires_confirmation", "Check", "Requires Confirmation"),
+        field("background", "Check", "Background"),
+        field("is_system_generated", "Check", "Is System Generated"),
+        field("description", "Long Text", "Description"),
+        field("summary", "Small Text", "Summary"),
+        field("import_path", "Data", "Import Path"),
+        field("code", "Code", "Code"),
+    ];
+    flow_tool.fields[0].reqd = true;
+    flow_tool.fields[1].unique = true;
+    flow_tool.fields[1].in_list_view = true;
+    flow_tool.fields[2].options = "Imported\nServer Script\nAPI Method\nMCP Tool".into();
+    flow_tool.fields[2].default = Some(json!("MCP Tool"));
+    flow_tool.fields[3].default = Some(json!(1));
+    flow_tool.permissions = vec![full_perm("System Manager")];
+
+    let mut flow_agent_tool = DocType::new("Flow Agent Tool", "Flow");
+    flow_agent_tool.istable = true;
+    flow_agent_tool.fields = vec![field("tool", "Link", "Tool")];
+    flow_agent_tool.fields[0].options = "Flow Tool".into();
+    flow_agent_tool.permissions = vec![full_perm("System Manager")];
+
+    let mut flow_agent_sub = DocType::new("Flow Agent Sub Agent", "Flow");
+    flow_agent_sub.istable = true;
+    flow_agent_sub.fields = vec![field("sub_agent", "Link", "Sub Agent")];
+    flow_agent_sub.fields[0].options = "Flow Agent".into();
+    flow_agent_sub.permissions = vec![full_perm("System Manager")];
+
+    let mut flow_agent = DocType::new("Flow Agent", "Flow");
+    flow_agent.autoname = "field:title".into();
+    flow_agent.fields = vec![
+        field("title", "Data", "Title"),
+        field("description", "Small Text", "Description"),
+        field("enabled", "Check", "Enabled"),
+        field("is_system_generated", "Check", "Is System Generated"),
+        field("app", "Data", "App"),
+        field("model", "Link", "Model"),
+        field("max_iterations", "Int", "Max Iterations"),
+        field("token_budget", "Int", "Token Budget"),
+        field("session_retention_days", "Int", "Session Retention Days"),
+        field("instructions", "Long Text", "Instructions"),
+        field("tools", "Table MultiSelect", "Tools"),
+        field("sub_agents", "Table MultiSelect", "Sub Agents"),
+        field("public", "Check", "Public"),
+    ];
+    flow_agent.fields[0].reqd = true;
+    flow_agent.fields[0].unique = true;
+    flow_agent.fields[2].default = Some(json!(1));
+    flow_agent.fields[5].options = "Flow Model".into();
+    flow_agent.fields[6].default = Some(json!(100));
+    flow_agent.fields[10].options = "Flow Agent Tool".into();
+    flow_agent.fields[11].options = "Flow Agent Sub Agent".into();
+    flow_agent.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
+    let mut flow_session_message = DocType::new("Flow Session Message", "Flow");
+    flow_session_message.istable = true;
+    flow_session_message.fields = vec![
+        field("role", "Data", "Role"),
+        field("content", "Long Text", "Content"),
+        field("tool_call_id", "Long Text", "Tool Call ID"),
+        field("tool_calls", "JSON", "Tool Calls"),
+        field("seq", "Int", "Seq"),
+    ];
+    flow_session_message.permissions = vec![read_perm("System Manager")];
+
+    let mut flow_run = DocType::new("Flow Run", "Flow");
+    flow_run.autoname = "format:FR-{#####}".into();
+    flow_run.allow_rename = false;
+    flow_run.fields = vec![
+        field("session", "Link", "Session"),
+        field("source", "Select", "Source"),
+        field("trigger", "Link", "Trigger"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("reference_name", "Dynamic Link", "Reference Name"),
+        field("status", "Select", "Status"),
+        field("iterations", "Int", "Iterations"),
+        field("input", "Long Text", "Input"),
+        field("output", "Long Text", "Output"),
+    ];
+    flow_run.fields[1].options = "Manual\nTrigger\nChat".into();
+    flow_run.fields[3].options = "DocType".into();
+    flow_run.fields[4].options = "reference_doctype".into();
+    flow_run.fields[5].options = "Running\nSuccess\nFailed\nWaiting".into();
+    flow_run.fields[5].default = Some(json!("Running"));
+    flow_run.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
+    let mut flow_session = DocType::new("Flow Session", "Flow");
+    flow_session.autoname = "format:FS-{#####}".into();
+    flow_session.allow_rename = false;
+    flow_session.fields = vec![
+        field("title", "Data", "Title"),
+        field("agent", "Link", "Agent"),
+        field("model", "Link", "Model"),
+        field("source", "Select", "Source"),
+        field("personal_trigger", "Check", "Personal Trigger"),
+        field("approval_mode", "Select", "Approval Mode"),
+        field("general_access", "Select", "General Access"),
+        field("last_synced_seq", "Int", "Last Synced Seq"),
+        field("guest_token", "Data", "Guest Token"),
+        field("messages", "Table", "Messages"),
+    ];
+    flow_session.fields[1].options = "Flow Agent".into();
+    flow_session.fields[2].options = "Flow Model".into();
+    flow_session.fields[3].options = "Manual\nTrigger\nChat".into();
+    flow_session.fields[3].default = Some(json!("Manual"));
+    flow_session.fields[5].options = "Auto\nAuto-approve\nConfirm".into();
+    flow_session.fields[9].options = "Flow Session Message".into();
+    flow_session.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
+    let mut flow_trigger = DocType::new("Flow Trigger", "Flow");
+    flow_trigger.autoname = "format:FTR-{#####}".into();
+    flow_trigger.allow_rename = false;
+    flow_trigger.fields = vec![
+        field("title", "Data", "Title"),
+        field("enabled", "Check", "Enabled"),
+        field("is_system_generated", "Check", "Is System Generated"),
+        field("app", "Data", "App"),
+        field("agent", "Link", "Agent"),
+        field("event", "Select", "Event"),
+        field("run_as", "Link", "Run As"),
+        field("target_doctype", "Link", "Target DocType"),
+        field("doc_event", "Select", "Doc Event"),
+        field("cron_expression", "Data", "Cron Expression"),
+        field("last_fired_at", "Datetime", "Last Fired At"),
+        field("condition", "Code", "Condition"),
+    ];
+    flow_trigger.fields[0].reqd = true;
+    flow_trigger.fields[4].options = "Flow Agent".into();
+    flow_trigger.fields[5].options = "Doc Event\nCron\nManual\nWebhook\nCustom Event".into();
+    flow_trigger.fields[5].default = Some(json!("Manual"));
+    flow_trigger.fields[7].options = "DocType".into();
+    flow_trigger.fields[8].options = "\nNew\nSave\nDelete\nSubmit\nCancel".into();
+    flow_trigger.fields[11].default = Some(json!(1));
+    flow_trigger.permissions = vec![full_perm("System Manager")];
+
+    let mut flow_settings = DocType::new("Flow Settings", "Flow");
+    flow_settings.issingle = true;
+    flow_settings.fields = vec![
+        field("small_model", "Link", "Small Model"),
+        field("search_provider", "Select", "Search Provider"),
+        field("search_api_key", "Password", "Search API Key"),
+        field("guest_messages_per_hour", "Int", "Guest Messages Per Hour"),
+    ];
+    flow_settings.fields[0].options = "Flow Model".into();
+    flow_settings.fields[1].options = "\nTavily\nExa".into();
+    flow_settings.fields[3].default = Some(json!(20));
+    flow_settings.permissions = vec![full_perm("System Manager")];
+
+        let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
     form_tour_step.fields = vec![
         field("title", "Data", "Title"),
@@ -3348,6 +3541,17 @@ pub fn seed_doctypes() -> Vec<DocType> {
         ldap_group_mapping,
         geolocation_settings,
         integration_request,
+        flow_provider,
+        flow_model,
+        flow_tool,
+        flow_agent_tool,
+        flow_agent_sub,
+        flow_agent,
+        flow_session_message,
+        flow_run,
+        flow_session,
+        flow_trigger,
+        flow_settings,
         auto_repeat,
         feature_flag,
         document_naming_rule,

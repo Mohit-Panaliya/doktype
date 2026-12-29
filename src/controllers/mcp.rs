@@ -930,6 +930,17 @@ async fn dispatch_call_method(
             }
 }
 
+/// Tool dispatch entry point for the Flow harness (same validation,
+/// gating and document service as tools/call).
+pub async fn call_tool_for_flow(
+    ctx: &AppContext,
+    user: &UserContext,
+    name: &str,
+    args: &Value,
+) -> Result<Value, String> {
+    call_tool(ctx, user, name, args).await
+}
+
 async fn call_tool(
     ctx: &AppContext,
     user: &UserContext,

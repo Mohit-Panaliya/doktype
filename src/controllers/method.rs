@@ -1624,6 +1624,40 @@ async fn call(
             message(crate::integrations::capabilities())
         }
 
+        "doktype.flow.new_session" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let agent = args.str("agent").ok_or_else(|| missing("agent"))?.to_string();
+            let result = crate::flow::new_session(
+                &ctx,
+                db.connection(),
+                &registry,
+                &agent,
+                args.str("model"),
+                args.str("title"),
+                args.str("source").unwrap_or("Manual"),
+                &user,
+            )
+            .await
+            .map_err(|err| Error::BadRequest(err))?;
+            message(result)
+        }
+
+        "doktype.flow.chat" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let session = args.str("session").ok_or_else(|| missing("session"))?.to_string();
+            let text = args.str("message").ok_or_else(|| missing("message"))?.to_string();
+            let result = crate::flow::chat(&ctx, db.connection(), &registry, &session, &text, &user)
+                .await
+                .map_err(|err| Error::BadRequest(err))?;
+            message(result)
+        }
+
+        "doktype.flow.enabled" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let _ = user;
+            message(json!({ "enabled": crate::flow::enabled() }))
+        }
+
         // Mail-to-doc (Frappe email account append_to + receive.py
         // _create_reference_document): an inbound email creates a document of
         // an `email_append_to` DocType, deriving subject/sender/account
