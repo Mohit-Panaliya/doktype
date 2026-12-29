@@ -2,17 +2,27 @@
 //! server-rendered pages for signed-in users.
 //!
 //! v1 scope, documented: `/me` lists the Portal Settings menu entries with
-//! per-DocType counts; `/portal/<route>` lists the user's readable documents
-//! (search + pagination); `/portal/<route>/<name>` shows one document with
-//! its comments. Routes live under `/portal` (Frappe mounts bare DocType
+//! per-DocType counts plus the account section (avatar/name/roles with
+//! links to profile, password and connected apps); `/me/profile` edits
+//! the user's own first/last name, image and language; `/me/password`
+//! changes the password after verifying the current one; `/me/apps`
+//! lists OAuth clients holding refresh tokens for the user with
+//! per-app revoke. Form posts use double-submit CSRF (cookie vs hidden
+//! field, mirroring the API header check). `/portal/<route>` lists the
+//! user's readable documents (search + pagination);
+//! `/portal/<route>/<name>` shows one document with its comments.
+//! Routes live under `/portal` (Frappe mounts bare DocType
 //! routes; a dynamic catch-all would collide with the API surface here), and
 //! unauthenticated visitors are redirected to the Desk login.
 
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use std::collections::HashMap;
+
+use axum::extract::{Form, Path, Query, State};
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use loco_rs::prelude::*;
+use sea_orm::{ConnectionTrait, DbBackend, IntoActiveModel, Statement, Value as SqlValue};
 use serde_json::{json, Value as Json};
 
 use crate::doctype::Document;
@@ -104,6 +114,17 @@ fn layout(title: &str, body: &str, user: Option<&UserContext>) -> String {
   .comment {{ background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; }}
   .comment .meta {{ color: #737373; font-size: 12px; margin-bottom: 4px; }}
   .empty {{ color: #737373; font-size: 14px; }}
+  .account {{ display: flex; align-items: center; gap: 14px; background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 16px; margin-bottom: 18px; }}
+  .avatar {{ width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: #e5e5e5; }}
+  .avatar-fallback {{ width: 52px; height: 52px; border-radius: 50%; background: #2563eb; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }}
+  .account .who-name {{ font-size: 16px; font-weight: 600; }}
+  .account .roles {{ color: #737373; font-size: 12.5px; }}
+  .account nav {{ margin-left: auto; display: flex; gap: 14px; font-size: 13.5px; }}
+  form.portal-form {{ background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 18px; display: grid; gap: 12px; max-width: 520px; }}
+  form.portal-form label {{ font-size: 13px; color: #404040; display: grid; gap: 4px; }}
+  form.portal-form input, form.portal-form select {{ padding: 8px 10px; border: 1px solid #d4d4d4; border-radius: 7px; font-size: 14px; }}
+  form.portal-form button {{ justify-self: start; padding: 8px 16px; border-radius: 7px; border: 1px solid #d4d4d4; background: #fff; font-size: 14px; cursor: pointer; }}
+  .ok {{ color: #15803d; font-size: 13.5px; }}
 </style></head>
 <body>{}{}
 </body></html>"#,
@@ -111,6 +132,78 @@ fn layout(title: &str, body: &str, user: Option<&UserContext>) -> String {
         header,
         body
     )
+}
+
+fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .find_map(|part| {
+            let (key, value) = part.trim().split_once('=')?;
+            (key == name).then(|| value.to_string())
+        })
+}
+
+/// Double-submit CSRF for portal forms: the hidden field must equal the
+/// csrf_token cookie (Bearer/API-key clients without the cookie pass).
+fn csrf_ok(headers: &HeaderMap, form: &HashMap<String, String>) -> bool {
+    match cookie_value(headers, "csrf_token") {
+        Some(expected) => form.get("csrf_token").map(|v| v == &expected).unwrap_or(false),
+        None => true,
+    }
+}
+
+fn csrf_input(headers: &HeaderMap) -> String {
+    match cookie_value(headers, "csrf_token") {
+        Some(value) => format!(
+            r#"<input type="hidden" name="csrf_token" value="{}">"#,
+            escape(&value)
+        ),
+        None => String::new(),
+    }
+}
+
+fn csrf_forbidden() -> Error {
+    Error::CustomError(
+        StatusCode::FORBIDDEN,
+        loco_rs::controller::ErrorDetail::with_reason("CSRF token missing or incorrect"),
+    )
+}
+
+async fn own_user_doc(ctx: &AppContext, user: &UserContext) -> Option<Document> {
+    let db = shared::turso_db(ctx).ok()?;
+    let registry = shared::registry(ctx).ok()?;
+    document_service::get_with_ctx(
+        db.connection(),
+        &registry,
+        "User",
+        &user.email,
+        user,
+        Some(ctx),
+    )
+    .await
+    .ok()
+}
+
+fn display_name(doc: Option<&Document>, email: &str) -> String {
+    if let Some(doc) = doc {
+        let full = doc.get_str("full_name").unwrap_or("").trim();
+        if !full.is_empty() {
+            return full.to_string();
+        }
+        let joined = [doc.get_str("first_name").unwrap_or("").trim(), doc.get_str("last_name").unwrap_or("").trim()]
+            .iter()
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !joined.is_empty() {
+            return joined;
+        }
+    }
+    email.split('@').next().unwrap_or(email).to_string()
 }
 
 /// Portal Settings menu entries visible to the user (role gate when set).
@@ -193,10 +286,38 @@ async fn me_page(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<Re
     if cards.is_empty() {
         cards = r#"<p class="empty">No portal items yet. Add them in Portal Settings from the Desk.</p>"#.to_string();
     }
+    let own = own_user_doc(&ctx, &user).await;
+    let display = display_name(own.as_ref(), &user.email);
+    let image = own
+        .as_ref()
+        .and_then(|d| d.get_str("user_image"))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let avatar = if !image.is_empty() {
+        format!(r#"<img class="avatar" src="{}" alt="">"#, escape(&image))
+    } else {
+        format!(
+            r#"<span class="avatar-fallback">{}</span>"#,
+            escape(
+                &display
+                    .chars()
+                    .next()
+                    .map(|c| c.to_string())
+                    .unwrap_or_default()
+            )
+        )
+    };
+    let account = format!(
+        r#"<section class="account">{avatar}<div><div class="who-name">{}</div><div class="roles">{} · {}</div></div><nav><a href="/me/profile">Edit Profile</a><a href="/me/password">Reset Password</a><a href="/me/apps">Third-party Apps</a></nav></section>"#,
+        escape(&display),
+        escape(&user.email),
+        escape(&user.roles.join(", "))
+    );
     let body = format!(
-        r#"<main><h1>Hello, {}</h1><p class="sub">Your documents, grouped by type.</p>
+        r#"<main>{account}<h1>Hello, {}</h1><p class="sub">Your documents, grouped by type.</p>
     <div class="cards">{cards}</div></main>"#,
-        escape(user.email.split('@').next().unwrap_or(&user.email))
+        escape(&display)
     );
     html_response(layout("Home", &body, Some(&user)))
 }
@@ -411,9 +532,281 @@ async fn detail_page(
     html_response(layout(&name, &body, Some(&user)))
 }
 
+
+async fn profile_page(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Response> {
+    let Some(user) = auth_user(&ctx, &headers).await else {
+        return redirect("/admin/login?next=/me/profile");
+    };
+    let own = own_user_doc(&ctx, &user).await;
+    let saved = if params.contains_key("saved") {
+        r#"<p class="ok">Profile saved.</p>"#
+    } else {
+        ""
+    };
+    let mut options_html = String::new();
+    if let (Ok(db), Ok(registry)) = (shared::turso_db(&ctx), shared::registry(&ctx)) {
+        let opts = ListOptions {
+            limit: 200,
+            fields: vec!["name".into(), "language_name".into()],
+            ..Default::default()
+        };
+        if let Ok((rows, _)) = document_service::list_with_ctx(
+            db.connection(),
+            &registry,
+            "Language",
+            &user,
+            &opts,
+            Some(&ctx),
+        )
+        .await
+        {
+            let current = own
+                .as_ref()
+                .and_then(|d| d.get_str("language"))
+                .unwrap_or("");
+            for row in rows {
+                let code = row.get("name").and_then(Json::as_str).unwrap_or("");
+                let label = row
+                    .get("language_name")
+                    .and_then(Json::as_str)
+                    .unwrap_or(code);
+                let selected = if code == current { " selected" } else { "" };
+                options_html.push_str(&format!(
+                    r#"<option value="{}"{}>{}</option>"#,
+                    escape(code),
+                    selected,
+                    escape(label)
+                ));
+            }
+        }
+    }
+    let field = |name: &str| {
+        own.as_ref()
+            .and_then(|d| d.get_str(name))
+            .unwrap_or("")
+            .to_string()
+    };
+    let body = format!(
+        r#"<main><h1>Edit Profile</h1>{saved}<form class="portal-form" method="post" action="/me/profile">{csrf}
+    <label>Email<input type="text" value="{}" readonly></label>
+    <label>First name<input name="first_name" value="{}"></label>
+    <label>Last name<input name="last_name" value="{}"></label>
+    <label>Profile image URL<input name="user_image" value="{}" placeholder="/files/..."></label>
+    <label>Language<select name="language">{options}</select></label>
+    <button type="submit">Save Profile</button></form></main>"#,
+        escape(&user.email),
+        escape(&field("first_name")),
+        escape(&field("last_name")),
+        escape(&field("user_image")),
+        csrf = csrf_input(&headers),
+        options = options_html,
+        saved = saved
+    );
+    html_response(layout("Edit Profile", &body, Some(&user)))
+}
+
+async fn profile_submit(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Result<Response> {
+    let Some(user) = auth_user(&ctx, &headers).await else {
+        return redirect("/admin/login?next=/me/profile");
+    };
+    if !csrf_ok(&headers, &form) {
+        return Err(csrf_forbidden());
+    }
+    let db = shared::turso_db(&ctx)?;
+    let registry = shared::registry(&ctx)?;
+    let sys = crate::app_bundle::system_user();
+    // finish_update expects the submitted values (it derives the profile
+    // full name from them and writes it back), like the Desk save flow.
+    let mut patch = Document::new();
+    for field in ["first_name", "last_name", "user_image", "language"] {
+        if let Some(value) = form.get(field) {
+            patch.set(field, value.clone());
+        }
+    }
+    let submitted = patch.clone();
+    document_service::update(
+        &ctx,
+        db.connection(),
+        &registry,
+        "User",
+        &user.email,
+        patch,
+        &sys,
+    )
+    .await
+    .map_err(engine_error)?;
+    crate::users_sync::finish_update(&ctx, &user.email, &submitted).await?;
+    redirect("/me/profile?saved=1")
+}
+
+async fn password_page(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<Response> {
+    let Some(user) = auth_user(&ctx, &headers).await else {
+        return redirect("/admin/login?next=/me/password");
+    };
+    let body = format!(
+        r#"<main><h1>Reset Password</h1><form class="portal-form" method="post" action="/me/password">{csrf}
+    <label>Current password<input type="password" name="current_password" autocomplete="current-password"></label>
+    <label>New password<input type="password" name="new_password" autocomplete="new-password"></label>
+    <label>Confirm new password<input type="password" name="confirm_password" autocomplete="new-password"></label>
+    <button type="submit">Update Password</button></form></main>"#,
+        csrf = csrf_input(&headers)
+    );
+    html_response(layout("Reset Password", &body, Some(&user)))
+}
+
+async fn password_submit(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Result<Response> {
+    let Some(user) = auth_user(&ctx, &headers).await else {
+        return redirect("/admin/login?next=/me/password");
+    };
+    if !csrf_ok(&headers, &form) {
+        return Err(csrf_forbidden());
+    }
+    let new_password = form
+        .get("new_password")
+        .cloned()
+        .unwrap_or_default();
+    if new_password.chars().count() < 8 {
+        return Err(Error::BadRequest(
+            "Password must be at least 8 characters".into(),
+        ));
+    }
+    if form.get("confirm_password").cloned().unwrap_or_default() != new_password {
+        return Err(Error::BadRequest("Passwords do not match".into()));
+    }
+    let model = crate::models::users::Model::find_by_email(&ctx.db, &user.email)
+        .await
+        .map_err(|_| Error::Unauthorized("Invalid session".into()))?;
+    let current = form.get("current_password").cloned().unwrap_or_default();
+    if !model.verify_password(&current) {
+        return Err(Error::BadRequest("Current password is incorrect".into()));
+    }
+    model
+        .into_active_model()
+        .reset_password(&ctx.db, &new_password)
+        .await?;
+    redirect("/me?password=changed")
+}
+
+async fn apps_page(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<Response> {
+    let Some(user) = auth_user(&ctx, &headers).await else {
+        return redirect("/admin/login?next=/me/apps");
+    };
+    let db = shared::turso_db(&ctx)?;
+    let registry = shared::registry(&ctx)?;
+    let sys = crate::app_bundle::system_user();
+    let mut names: HashMap<String, String> = HashMap::new();
+    let opts = ListOptions {
+        limit: 500,
+        fields: vec!["client_id".into(), "app_name".into()],
+        ..Default::default()
+    };
+    if let Ok((rows, _)) = document_service::list_with_ctx(
+        db.connection(),
+        &registry,
+        "OAuth Client",
+        &sys,
+        &opts,
+        Some(&ctx),
+    )
+    .await
+    {
+        for row in rows {
+            if let (Some(cid), Some(app)) = (
+                row.get("client_id").and_then(Json::as_str),
+                row.get("app_name").and_then(Json::as_str),
+            ) {
+                names.insert(cid.to_string(), app.to_string());
+            }
+        }
+    }
+    let rows = db
+        .connection()
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT DISTINCT \"client_id\" FROM \"__doktype_oauth_refresh\" WHERE \"email\" = ? AND COALESCE(\"revoked\", 0) = 0 AND COALESCE(\"client_id\", '') <> '' ORDER BY \"client_id\"",
+            [SqlValue::String(Some(user.email.clone()))],
+        ))
+        .await
+        .unwrap_or_default();
+    let csrf = csrf_input(&headers);
+    let mut items = String::new();
+    for row in &rows {
+        let cid = row
+            .try_get::<Option<String>>("", "client_id")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        if cid.is_empty() {
+            continue;
+        }
+        let label = names.get(&cid).cloned().unwrap_or_else(|| cid.clone());
+        items.push_str(&format!(
+            r#"<div class="card"><div class="label">{}</div><form method="post" action="/me/apps/revoke">{csrf}<input type="hidden" name="client_id" value="{}"><button type="submit">Revoke</button></form></div>"#,
+            escape(&label),
+            escape(&cid)
+        ));
+    }
+    if items.is_empty() {
+        items = r#"<p class="empty">No third-party apps connected.</p>"#.to_string();
+    }
+    let body = format!(
+        r#"<main><h1>Third-party Apps</h1><p class="sub">Apps holding refresh tokens for your account. Revoking signs them out.</p><div class="cards">{items}</div></main>"#
+    );
+    html_response(layout("Third-party Apps", &body, Some(&user)))
+}
+
+async fn apps_revoke(
+    State(ctx): State<AppContext>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Result<Response> {
+    let Some(user) = auth_user(&ctx, &headers).await else {
+        return redirect("/admin/login?next=/me/apps");
+    };
+    if !csrf_ok(&headers, &form) {
+        return Err(csrf_forbidden());
+    }
+    let client_id = form
+        .get("client_id")
+        .cloned()
+        .unwrap_or_default();
+    if client_id.is_empty() {
+        return Err(Error::BadRequest("client_id is required".into()));
+    }
+    let db = shared::turso_db(&ctx)?;
+    db.connection()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "UPDATE \"__doktype_oauth_refresh\" SET \"revoked\" = 1 WHERE \"email\" = ? AND \"client_id\" = ?",
+            [
+                SqlValue::String(Some(user.email.clone())),
+                SqlValue::String(Some(client_id)),
+            ],
+        ))
+        .await
+        .map_err(|err| Error::Message(format!("revoke connected app: {err}")))?;
+    redirect("/me/apps")
+}
+
 pub fn routes() -> Routes {
     Routes::new()
         .add("/me", get(me_page))
+        .add("/me/profile", get(profile_page).post(profile_submit))
+        .add("/me/password", get(password_page).post(password_submit))
+        .add("/me/apps", get(apps_page))
+        .add("/me/apps/revoke", post(apps_revoke))
         .add("/portal/{route}", get(list_page))
         .add("/portal/{route}/{name}", get(detail_page))
 }

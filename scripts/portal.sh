@@ -128,6 +128,115 @@ check("anonymous visitors redirect to login", st == 302
 st, _, _ = get_page("/portal/unknown-route", token)
 check("unknown portal route 404s", st == 404, st)
 
+# --- account pages: profile, password, connected apps ---------------------
+def post_form(path, data, token=None, opener=None):
+    req = urllib.request.Request(base + path,
+        data=urllib.parse.urlencode(data).encode(), method="POST")
+    req.add_header("Content-Type", "application/x-www-form-urlencoded")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    open_fn = (opener or no_redirect).open
+    try:
+        with open_fn(req) as resp:
+            return resp.status, dict(resp.headers), resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as err:
+        return err.code, dict(err.headers), err.read().decode("utf-8", "replace")
+
+st, _, page = get_page("/me/profile", token)
+check("profile page renders the account form",
+      st == 200 and 'name="first_name"' in page and "Edit Profile" in page, f"{st} {page[:300]}")
+
+st, headers, _ = post_form("/me/profile", {
+    "first_name": "Portal", "last_name": "Tester",
+    "user_image": "/files/me.png", "language": "en"}, token=token)
+check("profile POST saves and redirects", st == 302 and "saved=1" in headers.get("location", ""),
+      f"{st} {headers.get('location')}")
+
+st, _, body = call("GET", "/api/resource/User/admin%40example.com", token)
+user_doc = json.loads(body).get("data") or {}
+check("profile fields persisted on the User doc",
+      user_doc.get("first_name") == "Portal" and user_doc.get("user_image") == "/files/me.png", str(user_doc)[:300])
+
+st, _, page = get_page("/me", token)
+check("/me shows account section with name + links",
+      "Portal Tester" in page and "/me/profile" in page and "/me/password" in page and "/me/apps" in page,
+      page[:400])
+
+# Connected apps: OAuth client + code flow, then revoke from /me/apps.
+st, _, body = call("POST", "/api/resource/OAuth%20Client", token, {
+    "app_name": "Portal App", "client_id": "portal-app", "client_secret": "portal-secret",
+    "user": "admin@example.com", "redirect_uris": "http://localhost:9999/portal-cb", "scopes": "all"})
+check("OAuth client for apps test created", st in (200, 201), f"{st} {body[:250]}")
+
+qs = urllib.parse.urlencode({"client_id": "portal-app", "response_type": "code",
+                             "redirect_uri": "http://localhost:9999/portal-cb"})
+st, headers, _ = get_page(f"/oauth2/authorize?{qs}", token)
+app_code = urllib.parse.parse_qs(urllib.parse.urlparse(headers.get("location", "")).query).get("code", [""])[0]
+check("authorize issued a code for the app", st == 302 and bool(app_code), f"{st} {headers.get('location','')}")
+
+import base64 as _b64
+basic = _b64.b64encode(b"portal-app:portal-secret").decode()
+req = urllib.request.Request(base + "/oauth2/token",
+    data=urllib.parse.urlencode({"grant_type": "authorization_code", "code": app_code,
+                                  "redirect_uri": "http://localhost:9999/portal-cb"}).encode(),
+    method="POST", headers={"Authorization": "Basic " + basic,
+                            "Content-Type": "application/x-www-form-urlencoded"})
+try:
+    with urllib.request.urlopen(req) as resp:
+        token_body = json.loads(resp.read())
+except urllib.error.HTTPError as err:
+    token_body = json.loads(err.read() or b"{}")
+app_refresh = token_body.get("refresh_token") or ""
+check("code exchange issued a refresh token", bool(app_refresh), str(token_body)[:250])
+
+st, _, page = get_page("/me/apps", token)
+check("connected apps lists the authorized app", st == 200 and "Portal App" in page, f"{st} {page[:300]}")
+
+st, headers, _ = post_form("/me/apps/revoke", {"client_id": "portal-app"}, token=token)
+check("revoke redirects back to apps", st == 302 and headers.get("location", "").endswith("/me/apps"),
+      f"{st} {headers.get('location')}")
+
+req = urllib.request.Request(base + "/oauth2/token",
+    data=urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": app_refresh}).encode(),
+    method="POST", headers={"Authorization": "Basic " + basic,
+                            "Content-Type": "application/x-www-form-urlencoded"})
+try:
+    with urllib.request.urlopen(req) as resp:
+        refresh_st = resp.status
+except urllib.error.HTTPError as err:
+    refresh_st = err.code
+check("revoked app refresh token now fails", refresh_st == 400, refresh_st)
+
+# CSRF: cookie-session form posts need the double-submit token.
+import http.cookiejar, re
+jar = http.cookiejar.CookieJar()
+cookie_opener = urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(jar), NoRedirect)
+login_req = urllib.request.Request(base + "/api/auth/login",
+    data=json.dumps({"email": "admin@example.com", "password": "admin"}).encode(),
+    headers={"Content-Type": "application/json"}, method="POST")
+with cookie_opener.open(login_req) as resp:
+    resp.read()
+st, _, _ = post_form("/me/profile", {"first_name": "NoCsrf"}, opener=cookie_opener)
+check("profile POST without CSRF token refused (403)", st == 403, st)
+st, _, page = (lambda: (lambda r: (r.status, dict(r.headers), r.read().decode("utf-8", "replace")))(cookie_opener.open(base + "/me/profile")))()
+csrf_value = (re.search(r'name="csrf_token" value="([^"]+)"', page) or [None, ""])[1]
+st, headers, _ = post_form("/me/profile", {"first_name": "Portal", "csrf_token": csrf_value}, opener=cookie_opener)
+check("profile POST with CSRF token succeeds", st == 302, f"{st} {headers.get('location')}")
+
+# Password change: wrong current refused, correct rotates the password.
+st, _, body = post_form("/me/password", {
+    "current_password": "wrong", "new_password": "newpass123", "confirm_password": "newpass123"}, token=token)
+check("password change with wrong current refused", st == 400, f"{st} {body[:200]}")
+
+st, headers, _ = post_form("/me/password", {
+    "current_password": "admin", "new_password": "newpass123", "confirm_password": "newpass123"}, token=token)
+check("password change succeeds", st == 302 and "password=changed" in headers.get("location", ""),
+      f"{st} {headers.get('location')}")
+
+st, _, body = call("POST", "/api/auth/login", body={"email": "admin@example.com", "password": "newpass123"})
+check("login works with the new password", st == 200 and bool(json.loads(body).get("token")), f"{st} {body[:160]}")
+
 print(f"portal: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

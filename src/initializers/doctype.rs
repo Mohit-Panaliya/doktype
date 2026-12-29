@@ -451,6 +451,23 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ))
             .await;
     }
+    // Upgraded databases: User gained `user_image` with the portal account pages.
+    if defs
+        .iter()
+        .any(|d| d.name == "User" && d.field("user_image").is_none())
+    {
+        let now_ui = crate::naming::now_str();
+        let _ = conn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT OR IGNORE INTO \"tabCustom Field\" (\"name\", \"dt\", \"fieldname\", \"label\", \"fieldtype\", \"options\", \"owner\", \"creation\", \"modified\", \"modified_by\", \"docstatus\", \"idx\") VALUES ('User-user_image', 'User', 'user_image', 'User Image', 'Attach', '', 'Administrator', ?, ?, 'Administrator', 0, 0)",
+                [
+                    SqlValue::String(Some(now_ui.clone())),
+                    SqlValue::String(Some(now_ui.clone())),
+                ],
+            ))
+            .await;
+    }
     // Upgraded databases: Print Format gained HTML/Jinja fields.
     if defs
         .iter()

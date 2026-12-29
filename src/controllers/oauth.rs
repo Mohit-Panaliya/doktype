@@ -296,7 +296,7 @@ async fn issue_tokens(
         .map_err(|err| Error::Message(format!("issue access token: {err}")))?;
     let refresh = loco_rs::hash::random_string(48);
     let expires = ctx.config.get_jwt_config()?.expiration as i64;
-    store_refresh(ctx, &sha256_hex(&refresh), &user.email, scope).await?;
+    store_refresh(ctx, &sha256_hex(&refresh), &user.email, scope, client_id).await?;
     let id_token = mint_id_token(ctx, user, client_id, scope, nonce, issuer).await?;
     Ok((access, refresh, expires, id_token))
 }
@@ -306,6 +306,7 @@ async fn store_refresh(
     hash: &str,
     email: &str,
     scope: &str,
+    client_id: &str,
 ) -> Result<(), Error> {
     let db = shared::turso_db(ctx)?;
     db.connection()
@@ -317,6 +318,12 @@ async fn store_refresh(
         .map_err(|err| Error::Message(format!("oauth store: {err}")))?;
     // PKCE columns for stores created before PKCE support (duplicate-column
     // errors on fresh tables are expected and ignored).
+    let _ = db
+        .connection()
+        .execute_unprepared(
+            "ALTER TABLE \"__doktype_oauth_refresh\" ADD COLUMN \"client_id\" TEXT",
+        )
+        .await;
     for column in ["code_challenge", "code_challenge_method", "nonce"] {
         let _ = db
             .connection()
@@ -328,14 +335,14 @@ async fn store_refresh(
     db.connection()
         .execute_unprepared(
             "CREATE TABLE IF NOT EXISTS \"__doktype_oauth_refresh\" \
-             (hash TEXT PRIMARY KEY, email TEXT, scope TEXT, created TEXT, expires_at TEXT, revoked INTEGER DEFAULT 0)",
+             (hash TEXT PRIMARY KEY, email TEXT, scope TEXT, created TEXT, expires_at TEXT, revoked INTEGER DEFAULT 0, client_id TEXT)",
         )
         .await
         .map_err(|err| Error::Message(format!("oauth store: {err}")))?;
     db.connection()
         .execute_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DbBackend::Sqlite,
-            "INSERT INTO \"__doktype_oauth_refresh\" (\"hash\", \"email\", \"scope\", \"created\", \"expires_at\", \"revoked\") VALUES (?, ?, ?, ?, ?, 0)",
+            "INSERT INTO \"__doktype_oauth_refresh\" (\"hash\", \"email\", \"scope\", \"created\", \"expires_at\", \"revoked\", \"client_id\") VALUES (?, ?, ?, ?, ?, 0, ?)",
             [
                 sea_orm::Value::String(Some(hash.to_string())),
                 sea_orm::Value::String(Some(email.to_string())),
@@ -345,6 +352,7 @@ async fn store_refresh(
                     + chrono::Duration::seconds(REFRESH_TTL_SECS))
                 .format("%Y-%m-%d %H:%M:%S")
                 .to_string())),
+                sea_orm::Value::String(Some(client_id.to_string())),
             ],
         ))
         .await
@@ -521,7 +529,7 @@ async fn authorize(
     }
     let code = loco_rs::hash::random_string(32);
     let db = shared::turso_db(&ctx)?;
-    let _ = store_refresh(&ctx, "", "", "").await; // ensures tables exist
+    let _ = store_refresh(&ctx, "", "", "", "").await; // ensures tables exist
     db.connection()
         .execute_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DbBackend::Sqlite,

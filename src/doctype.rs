@@ -1547,6 +1547,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("role_profile", "Link", "Role Profile"),
         field("roles", "Table", "Roles"),
         field("language", "Link", "Language"),
+        field("user_image", "Attach", "User Image"),
     ];
     user.fields[8].options = "Language".into();
     user.fields[8].default = Some(json!("en"));
