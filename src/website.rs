@@ -15,7 +15,9 @@
 //! `context_script` (evaluated in the script sandbox with the doc as
 //! args, returned object merged into the template context), custom
 //! `javascript`, and `content_type = Slideshow` rendering a linked
-//! `Website Slideshow`. Theme SCSS compilation is not implemented.
+//! `Website Slideshow`. Theme `custom_scss` is compiled with the SCSS
+//! subset compiler (`src/scss.rs`: variables, nesting, media bubbling)
+//! and prepended to the theme's custom CSS.
 
 use axum::body::Body;
 use axum::extract::{Path, State};
@@ -127,12 +129,51 @@ async fn theme_css(ctx: &AppContext, user: Option<&UserContext>) -> String {
             row.get("is_default"),
             Some(Json::Number(n)) if n.as_i64() == Some(1)
         ) || matches!(row.get("is_default"), Some(Json::Bool(true)));
-        let css = row
+        let custom_css = row
             .get("custom_css")
             .and_then(Json::as_str)
             .filter(|s| !s.trim().is_empty())
             .map(sanitize_css)
             .unwrap_or_default();
+        let scss = row
+            .get("custom_scss")
+            .and_then(Json::as_str)
+            .unwrap_or("");
+        let compiled = if scss.trim().is_empty() {
+            String::new()
+        } else {
+            let mut vars: Vec<(String, String)> = Vec::new();
+            for (field, var) in [
+                ("primary_color", "primary-color"),
+                ("text_color", "text-color"),
+                ("background_color", "background-color"),
+                ("font_size", "font-size"),
+            ] {
+                if let Some(value) = row
+                    .get(field)
+                    .and_then(Json::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    vars.push((var.to_string(), value.to_string()));
+                }
+            }
+            match crate::scss::compile_scss(scss, &vars) {
+                Ok(css) => sanitize_css(&css),
+                Err(err) => {
+                    tracing::warn!(
+                        theme = row.get("theme").and_then(Json::as_str).unwrap_or(""),
+                        error = %err,
+                        "custom_scss failed to compile; serving custom_css only"
+                    );
+                    String::new()
+                }
+            }
+        };
+        let css = [compiled, custom_css]
+            .into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
         if css.is_empty() {
             continue;
         }

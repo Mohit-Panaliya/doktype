@@ -36,6 +36,7 @@ pub mod rate_limit;
 pub mod realtime;
 pub mod scheduler;
 pub mod schema_migrations;
+pub mod scss;
 pub mod scripts;
 pub mod search;
 pub mod sentry;

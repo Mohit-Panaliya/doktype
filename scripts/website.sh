@@ -221,6 +221,25 @@ st, _, page = get_page("/webpages/contextual")
 check("context_script merges into template context", st == 200 and "from context script" in page, f"{st} {page[:400]}")
 check("custom javascript included on the page", "window.__landing = true;" in page, page[:400])
 
+# --- SCSS theme compilation ---------------------------------------------------
+st, body = call("PUT", "/api/resource/Website%20Theme/Test%20Theme", token, {
+    "custom_scss": "$brand: rgb(9, 9, 9);\n.hero { color: $brand; .title { color: $primary-color; } &:hover { color: red; } }",
+    "primary_color": "rgb(7, 7, 7)",
+})
+check("theme custom_scss saved", st == 200, f"{st} {str(body)[:200]}")
+
+st, body = call("POST", "/api/resource/Web%20Page", token, {
+    "title": "Scss Page", "route": "scsspage", "published": 1,
+    "main_section": "<p>scss</p>",
+})
+check("SCSS test Web Page created", st in (200, 201), f"{st} {str(body)[:200]}")
+
+st, _, page = get_page("/webpages/scsspage")
+check("theme SCSS compiled into pages (vars, nesting, &, theme color)",
+      st == 200 and ".hero { color: rgb(9, 9, 9); }" in page
+      and ".hero .title { color: rgb(7, 7, 7); }" in page
+      and ".hero:hover { color: red; }" in page, f"{st} {page[:600]}")
+
 print(f"website: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY
