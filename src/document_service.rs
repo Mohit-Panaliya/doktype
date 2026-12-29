@@ -487,7 +487,15 @@ pub async fn update_with_options(
         match result {
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
-                    let saved = get(db, registry, doctype, name, user).await?;
+                    // The write already committed; re-reading under the
+                    // caller's permissions would 403 trusted callers
+                    // (ignore_permissions imports, web forms) who may
+                    // write but cannot read.
+                    let saved = if options.ignore_permissions {
+                        get_unchecked(db, registry, doctype, name).await?
+                    } else {
+                        get(db, registry, doctype, name, user).await?
+                    };
                     audit::record(db, registry, &user.email, "Update", &dt.name, name, "").await;
                     crate::scripts::after(ctx, &dt.name, "on_update", &saved);
                     if dt.name.eq_ignore_ascii_case("Server Script") {
