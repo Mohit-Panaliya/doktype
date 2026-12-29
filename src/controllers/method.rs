@@ -1504,6 +1504,74 @@ async fn call(
             }))
         }
 
+        "doktype.automation.run_flow" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Running automation flows requires an administrator"));
+            }
+            let flow_name = args.str("flow").ok_or_else(|| missing("flow"))?.to_string();
+            let doc_type = args.str("doctype").ok_or_else(|| missing("doctype"))?;
+            let doc_name = args.str("name").ok_or_else(|| missing("name"))?;
+            let doc = document_service::get(db.connection(), &registry, doc_type, doc_name, &user)
+                .await
+                .map_err(engine_error)?;
+            let result = crate::automation_engine::run_flow_now(
+                &ctx,
+                db.connection(),
+                &registry,
+                &flow_name,
+                &doc.as_json(),
+                &user.email,
+            )
+            .await
+            .map_err(Error::BadRequest)?;
+            message(result)
+        }
+
+        "doktype.automation.emit" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Emitting automation events requires an administrator"));
+            }
+            let event = args.str("event").ok_or_else(|| missing("event"))?.to_string();
+            let payload = args.json("payload").unwrap_or_else(|| json!({}));
+            let result = crate::automation_engine::emit_event(
+                &ctx,
+                db.connection(),
+                &registry,
+                &event,
+                &payload,
+                &user.email,
+            )
+            .await
+            .map_err(Error::BadRequest)?;
+            message(result)
+        }
+
+        "doktype.automation.capabilities" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Automation capabilities require an administrator"));
+            }
+            message(json!({
+                "triggers": [
+                    "Doc Created", "Doc Updated", "Field Value Changed",
+                    "Doc Deleted", "Doc Submitted", "Doc Cancelled",
+                    "Date Based", "Scheduled", "Custom Event", "Manual",
+                ],
+                "actions": [
+                    {"action_type": "SetFieldValue", "label": "Set Field Value"},
+                    {"action_type": "CreateDocument", "label": "Create Document"},
+                    {"action_type": "IncrementFieldValue", "label": "Increment Field Value"},
+                    {"action_type": "SendNotification", "label": "Send Notification"},
+                    {"action_type": "AssignToUser", "label": "Assign To User"},
+                    {"action_type": "CallWebhook", "label": "Call Webhook"},
+                    {"action_type": "RunScript", "label": "Run Script"},
+                ],
+                "step_types": ["Action", "Wait", "WaitForEvent", "If"],
+            }))
+        }
+
         // Mail-to-doc (Frappe email account append_to + receive.py
         // _create_reference_document): an inbound email creates a document of
         // an `email_append_to` DocType, deriving subject/sender/account

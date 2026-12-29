@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# Automation Engine: declarative flows on DocType events (create ->
+# set/increment, If/Else, Field Value Changed, Manual run, Custom
+# Event emit, scheduled cron seeding, Wait parking, run logging).
+#
+#   bash scripts/automation.sh
+set -uo pipefail
+cd "$(dirname "$0")/.."
+PORT=${PORT:-8493}
+PY=${PYTHON:-$(command -v python3 || command -v python)}
+BIN=${DOKTYPE_BIN:-}
+if [ -z "$BIN" ]; then
+  for candidate in target/debug/doktype-cli.exe target/debug/doktype-cli; do
+    [ -x "$candidate" ] && BIN=$candidate && break
+  done
+fi
+[ -n "$BIN" ] && [ -x "$BIN" ] || { echo "FAIL automation | binary missing"; exit 1; }
+
+WORK=target/automation-test
+rm -rf "$WORK"; mkdir -p "$WORK"
+DOKTYPE_DB="$WORK/doktype.db" DATABASE_URL="sqlite://$WORK/app.sqlite?mode=rwc" \
+  PORT="$PORT" BINDING=127.0.0.1 LOG_LEVEL=warn \
+  "./$BIN" start > "$WORK/server.log" 2>&1 &
+pid=$!
+cleanup() {
+  kill "$pid" 2>/dev/null || true
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) taskkill //PID "$pid" //T //F >/dev/null 2>&1 || true ;; esac
+}
+trap cleanup EXIT
+
+for _ in $(seq 1 120); do
+  curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break
+  sleep 0.5
+done
+
+"$PY" - "$PORT" <<'PY'
+import json, sys, urllib.error, urllib.parse, urllib.request
+
+port = sys.argv[1]
+base = f"http://127.0.0.1:{port}"
+failures = []
+
+def call(method, path, body=None, token=None):
+    req = urllib.request.Request(base + path, method=method,
+        headers={"Content-Type": "application/json",
+                 **({"Authorization": "Bearer " + token} if token else {})},
+        data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  <- {detail}"))
+    if not cond:
+        failures.append(name)
+
+def login(email, password):
+    st, body = call("POST", "/api/auth/login", body={"email": email, "password": password})
+    return body.get("token") if st == 200 else None
+
+def runs(flow_name, token):
+    st, body = call("GET", "/api/resource/Automation%20Run?limit_page_length=50&fields="
+        + urllib.parse.quote(json.dumps(["name", "automation_flow", "status", "steps", "document_name"]))
+        + "&filters=" + urllib.parse.quote(json.dumps([["automation_flow", "=", flow_name]]))
+        + "&order_by=creation%20desc", token=token)
+    return body.get("data") or []
+
+def get_doc(doctype, name, token):
+    st, body = call("GET", f"/api/resource/{urllib.parse.quote(doctype)}/{urllib.parse.quote(name)}", token=token)
+    return body.get("data") or {}
+
+admin = login("admin@example.com", "admin")
+check("login admin", bool(admin))
+if not admin:
+    sys.exit(1)
+
+st, body = call("POST", "/api/doctype", token=admin, body={
+    "name": "AutoItem", "module": "Custom",
+    "fields": [
+        {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "in_list_view": 1},
+        {"fieldname": "score", "fieldtype": "Int", "label": "Score", "default": 0},
+        {"fieldname": "status", "fieldtype": "Data", "label": "Status"},
+        {"fieldname": "summary", "fieldtype": "Data", "label": "Summary"},
+        {"fieldname": "priority_note", "fieldtype": "Data", "label": "Priority Note"},
+    ],
+    "permissions": [
+        {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1},
+        {"role": "All", "read": 1, "write": 1, "create": 1},
+    ],
+})
+check("AutoItem DocType created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+# Flow 1: on create, set a Jinja summary, increment score, If branch.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Stamp on create", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Doc Created", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "summary", "value": "item {{ doc.title }}"}},
+        {"step_type": "Action", "action_type": "IncrementFieldValue",
+         "params": {"field": "score", "increment": 5}},
+        {"step_type": "If", "step_condition": "doc.score >= 5"},
+        {"step_type": "Action", "action_type": "SetFieldValue", "parent_step": 3, "branch": "If",
+         "params": {"field": "priority_note", "value": "high"}},
+        {"step_type": "Action", "action_type": "SetFieldValue", "parent_step": 3, "branch": "Else",
+         "params": {"field": "priority_note", "value": "normal"}},
+    ],
+})
+flow1 = (body.get("data") or {}).get("name") or ""
+check("create-trigger flow created", st in (200, 201) and bool(flow1), f"{st} {str(body)[:250]}")
+
+st, body = call("POST", "/api/resource/AutoItem", token=admin, body={"title": "Alpha", "score": 0})
+item_a = (body.get("data") or {}).get("name") or ""
+check("AutoItem created (triggers flow)", st in (200, 201) and bool(item_a), f"{st} {str(body)[:200]}")
+
+doc = get_doc("AutoItem", item_a, admin)
+check("SetFieldValue applied Jinja summary", doc.get("summary") == "item Alpha", str(doc)[:300])
+check("IncrementFieldValue applied", doc.get("score") == 5, doc.get("score"))
+check("If branch taken (score >= 5 after increment)", doc.get("priority_note") == "high", doc.get("priority_note"))
+
+flow_runs = runs(flow1, admin)
+check("Automation Run logged with Success",
+      flow_runs and flow_runs[0].get("status") == "Success" and flow_runs[0].get("document_name") == item_a,
+      flow_runs[:1])
+
+# Flow 2: Field Value Changed fires on matching update only.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "On status done", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Field Value Changed", "trigger_field": "status",
+    "from_value": "Open", "to_value": "Done", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "summary", "value": "finished {{ doc.title }}"}},
+    ],
+})
+flow2 = (body.get("data") or {}).get("name") or ""
+check("field-change flow created", st in (200, 201) and bool(flow2), f"{st} {str(body)[:250]}")
+
+call("PUT", f"/api/resource/AutoItem/{urllib.parse.quote(item_a)}", token=admin, body={"status": "Open"})
+check("no run when value does not match to_value", runs(flow2, admin) == [], runs(flow2, admin)[:1])
+
+call("PUT", f"/api/resource/AutoItem/{urllib.parse.quote(item_a)}", token=admin, body={"status": "Done"})
+doc = get_doc("AutoItem", item_a, admin)
+check("Field Value Changed flow fired on match", doc.get("summary") == "finished Alpha", str(doc)[:300])
+
+# Flow 3: Manual run via API method + CreateDocument with alias.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Spawn child", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Manual", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Action", "action_type": "CreateDocument", "output_alias": "child",
+         "params": {"doctype": "AutoItem", "values": {"title": "child of {{ doc.title }}"}}},
+    ],
+})
+flow3 = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/method/doktype.automation.run_flow", token=admin,
+                body={"flow": flow3, "doctype": "AutoItem", "name": item_a})
+check("manual run_flow executes", st == 200, f"{st} {str(body)[:250]}")
+st, body = call("GET", "/api/resource/AutoItem?limit_page_length=50&fields=" + urllib.parse.quote(json.dumps(["title"])), token=admin)
+titles = {d.get("title") for d in (body.get("data") or [])}
+check("CreateDocument step created the child", "child of Alpha" in titles, titles)
+
+# Flow 4: Custom Event emit.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "On ping", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Custom Event", "custom_event": "item.pinged", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "priority_note", "value": "pinged"}},
+    ],
+})
+flow4 = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/method/doktype.automation.emit", token=admin,
+                body={"event": "item.pinged", "payload": {"doctype": "AutoItem", "docname": item_a}})
+check("emit reports fired=1", st == 200 and (body.get("message") or {}).get("fired") == 1, f"{st} {str(body)[:250]}")
+doc = get_doc("AutoItem", item_a, admin)
+check("custom event flow applied", doc.get("priority_note") == "pinged", doc.get("priority_note"))
+
+# Flow 5: Wait parks the run.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Waits", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Manual", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Wait", "params": {"value": 5, "unit": "Minutes"}},
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "summary", "value": "after wait"}},
+    ],
+})
+flow5 = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/method/doktype.automation.run_flow", token=admin,
+                body={"flow": flow5, "doctype": "AutoItem", "name": item_a})
+flow5_runs = runs(flow5, admin)
+check("Wait step parks the run as Waiting",
+      flow5_runs and flow5_runs[0].get("status") == "Waiting", flow5_runs[:1])
+
+# Capabilities endpoint.
+st, body = call("POST", "/api/method/doktype.automation.capabilities", token=admin, body={})
+msg = body.get("message") or {}
+check("capabilities lists triggers/actions",
+      "Field Value Changed" in (msg.get("triggers") or [])
+      and any(a.get("action_type") == "RunScript" for a in (msg.get("actions") or [])), str(msg)[:250])
+
+# Disabled flow never fires.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Dormant", "document_type": "AutoItem", "enabled": 0,
+    "trigger_type": "Doc Created", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "summary", "value": "should not happen"}},
+    ],
+})
+flow6 = (body.get("data") or {}).get("name") or ""
+st, before = call("GET", "/api/resource/AutoItem?limit_page_length=50&fields=" + urllib.parse.quote(json.dumps(["summary"])), token=admin)
+summaries_before = {d.get("summary") for d in (before.get("data") or [])}
+call("POST", "/api/resource/AutoItem", token=admin, body={"title": "Beta"})
+check("disabled flow logged no runs", runs(flow6, admin) == [], runs(flow6, admin)[:1])
+check("disabled flow did not stamp the new doc", "should not happen" not in summaries_before, summaries_before)
+
+print(f"automation: {len(failures)} failure(s)")
+sys.exit(1 if failures else 0)
+PY

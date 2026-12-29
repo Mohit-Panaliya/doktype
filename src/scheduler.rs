@@ -44,6 +44,13 @@ pub fn spawn(ctx: AppContext) {
             if let Err(err) = tick(&ctx).await {
                 tracing::warn!("scheduler tick failed: {err}");
             }
+            if let (Ok(db), Ok(registry)) = (shared::turso_db(&ctx), shared::registry(&ctx)) {
+                if let Err(err) =
+                    crate::automation_engine::tick_scheduled(&ctx, db.connection(), &registry).await
+                {
+                    tracing::warn!("automation scheduled tick failed: {err}");
+                }
+            }
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
     });

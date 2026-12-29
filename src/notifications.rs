@@ -215,6 +215,35 @@ async fn resolve_recipients(
     out
 }
 
+/// Fire one named Notification against a document (Automation Engine
+/// `SendNotification` action). Returns false when no enabled
+/// Notification with that name exists. Event matching is skipped: the
+/// caller (the automation step) is the dispatch decision.
+pub async fn fire_named(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    name: &str,
+    doctype: &str,
+    doc: &Json,
+    actor: &str,
+) -> bool {
+    let Some(n) = list_full_docs(db, registry, "Notification", "document_type", doctype)
+        .await
+        .into_iter()
+        .find(|row| row.get("name").and_then(|v| v.as_str()) == Some(name))
+    else {
+        return false;
+    };
+    match handle_notification(ctx, db, registry, &n, doctype, "Save", doc, actor).await {
+        Ok(()) => true,
+        Err(err) => {
+            tracing::warn!(error = %err, notification = name, "named notification failed");
+            false
+        }
+    }
+}
+
 /// Entry point called (best-effort) from document_service wrappers after
 /// a successful create/update/submit/cancel/delete commit.
 pub async fn on_event(
@@ -242,6 +271,7 @@ pub async fn on_event(
     for w in list_full_docs(db, registry, "Webhook", "webhook_doctype", doctype).await {
         dispatch_webhook(&w, doctype, event, doc);
     }
+    crate::automation_engine::on_event(ctx, db, registry, doctype, event, doc, actor).await;
 }
 
 #[allow(clippy::too_many_arguments)]

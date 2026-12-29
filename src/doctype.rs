@@ -2093,6 +2093,99 @@ pub fn seed_doctypes() -> Vec<DocType> {
     assignment_rule_user.fields[0].in_list_view = true;
     assignment_rule_user.permissions = vec![full_perm("System Manager")];
 
+    // Automation Engine (Frappe automation_engine subset): declared
+    // flows of steps (actions / If / Wait) triggered by DocType events.
+    let mut automation_action = DocType::new("Automation Action", "Automation");
+    automation_action.istable = true;
+    automation_action.fields = vec![
+        field("step_key", "Data", "Step Key"),
+        field("step_type", "Select", "Step Type"),
+        field("action_type", "Select", "Action Type"),
+        field("target", "Data", "Target"),
+        field("output_alias", "Data", "Output Alias"),
+        field("params", "JSON", "Params"),
+        field("step_condition", "Code", "Step Condition"),
+        field("related_condition", "JSON", "Related Condition"),
+        field("parent_step", "Int", "Parent Step"),
+        field("branch", "Select", "Branch"),
+    ];
+    automation_action.fields[1].options = "Action\nWait\nWaitForEvent\nIf".into();
+    automation_action.fields[1].default = Some(json!("Action"));
+    automation_action.fields[2].options = "SetFieldValue\nCreateDocument\nIncrementFieldValue\nSendNotification\nAssignToUser\nCallWebhook\nRunScript".into();
+    automation_action.fields[9].options = "\nIf\nElse".into();
+    automation_action.permissions = vec![full_perm("System Manager")];
+
+    let mut automation_flow = DocType::new("Automation Flow", "Automation");
+    automation_flow.autoname = "format:AUTO-{#####}".into();
+    automation_flow.allow_rename = false;
+    automation_flow.fields = vec![
+        field("title", "Data", "Title"),
+        field("document_type", "Link", "Document Type"),
+        field("enabled", "Check", "Enabled"),
+        field("disabled_reason", "Small Text", "Disabled Reason"),
+        field("trigger_type", "Select", "Trigger Type"),
+        field("trigger_field", "Select", "Trigger Field"),
+        field("from_value", "Data", "From Value"),
+        field("to_value", "Data", "To Value"),
+        field("custom_event", "Data", "Custom Event"),
+        field("date_field", "Select", "Date Field"),
+        field("date_offset", "Int", "Date Offset"),
+        field("date_direction", "Select", "Date Direction"),
+        field("cron_expression", "Data", "Cron Expression"),
+        field("next_run", "Datetime", "Next Run"),
+        field("filters", "Code", "Filters"),
+        field("condition", "Code", "Condition"),
+        field("actions", "Table", "Actions"),
+        field("run_as", "Select", "Run As"),
+        field("automation_user", "Link", "Automation User"),
+        field("stop_on_error", "Check", "Stop On Error"),
+    ];
+    automation_flow.fields[0].reqd = true;
+    automation_flow.fields[0].in_list_view = true;
+    automation_flow.fields[1].options = "DocType".into();
+    automation_flow.fields[1].in_list_view = true;
+    automation_flow.fields[2].default = Some(json!(1));
+    automation_flow.fields[4].options = "Doc Created\nDoc Updated\nField Value Changed\nDoc Deleted\nDoc Submitted\nDoc Cancelled\nDate Based\nScheduled\nCustom Event\nManual".into();
+    automation_flow.fields[4].default = Some(json!("Doc Created"));
+    automation_flow.fields[4].reqd = true;
+    automation_flow.fields[4].in_list_view = true;
+    automation_flow.fields[5].in_list_view = true;
+    automation_flow.fields[11].options = "Before\nAfter".into();
+    automation_flow.fields[11].default = Some(json!("After"));
+    automation_flow.fields[16].options = "Automation Action".into();
+    automation_flow.fields[17].options = "Triggering User\nDocument Owner\nAutomation User".into();
+    automation_flow.fields[17].default = Some(json!("Automation User"));
+    automation_flow.fields[18].options = "User".into();
+    automation_flow.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
+    let mut automation_run_step = DocType::new("Automation Run Step", "Automation");
+    automation_run_step.istable = true;
+    automation_run_step.fields = vec![
+        field("step_key", "Data", "Step Key"),
+        field("status", "Select", "Status"),
+        field("detail", "Small Text", "Detail"),
+        field("duration_ms", "Int", "Duration (ms)"),
+    ];
+    automation_run_step.fields[1].options = "Success\nFailed\nSkipped\nWaiting".into();
+    automation_run_step.permissions = vec![full_perm("System Manager")];
+
+    let mut automation_run = DocType::new("Automation Run", "Automation");
+    automation_run.autoname = "format:AUTO-RUN-{#####}".into();
+    automation_run.allow_rename = false;
+    automation_run.fields = vec![
+        field("automation_flow", "Link", "Automation Flow"),
+        field("document_type", "Data", "Document Type"),
+        field("document_name", "Data", "Document Name"),
+        field("status", "Select", "Status"),
+        field("steps", "Table", "Run Steps"),
+        field("detail", "Small Text", "Detail"),
+    ];
+    automation_run.fields[1].options = "Automation Flow".into();
+    automation_run.fields[1].reqd = true;
+    automation_run.fields[3].options = "Success\nFailed\nPartially Failed\nWaiting".into();
+    automation_run.fields[4].options = "Automation Run Step".into();
+    automation_run.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
     let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
     form_tour_step.fields = vec![
@@ -3142,6 +3235,10 @@ pub fn seed_doctypes() -> Vec<DocType> {
         client_script,
         assignment_rule,
         assignment_rule_user,
+        automation_action,
+        automation_flow,
+        automation_run_step,
+        automation_run,
         auto_repeat,
         feature_flag,
         document_naming_rule,
