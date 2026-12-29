@@ -1248,6 +1248,48 @@ portal account depth, remaining UI strings, plus by-design rows
 signing. The ❌ rows remain deliberate scope-outs (multi-site, crate
 split, marketplace, Flow, Studio, Automation Engine, integrations).
 
+
+**Remaining-partials completion pass (2026-12-28, batch 2 of the parity
+completion):** (1) *MCP Skills extension*: `src/skills.rs` mirrors
+`frappe/mcp/skills.py`+`skill_files.py` — roots discovered under
+`DOKTYPE_SKILLS_DIR` (`<app>/skills` or the app dir), SKILL.md
+frontmatter validated (name==directory, description limits, metadata
+string map), 512-file/16MiB limits, symlink/hidden refusal, canonical
+`skill://` URIs, sha256+size records, base64 `scope\nuri` cursor
+pagination; `skills/list|get`, `resources/read|directory/read` with
+-32602 RPC errors; extension advertised in capabilities.
+`scripts/mcp.sh` now 61 checks. (2) *OIDC id_token*: openid-scope JWTs
+(userinfo claims + iss/aud/auth_time/nonce through the code), discovery
+document at `/.well-known/openid-configuration` (no JWKS — symmetric
+site secret unpublished); `scripts/oauth.sh` 33/33. OAuth row flips ✅.
+(3) *call_method depth*: `frappe.client.*` CRUD/lifecycle + session
+helpers dispatched through `document_service` as the caller, with
+argument schemas in `get_method_schema`. (4) *Portal account*:
+`/me` account section, `/me/profile` (name/image/language, submitted-
+values `finish_update` — passing the pre-update doc here originally
+clobbered the new name, found by the smoke), `/me/password`
+(current-verified rotation), `/me/apps` connected-apps from
+client-tracked refresh rows with per-app revoke; double-submit CSRF on
+portal forms; `user_image` on User (seed+shim). Website portal row
+flips ✅. (5) *SCSS subset compiler* (`src/scss.rs`: variables,
+interpolation, nesting/`&`, media bubbling, `@import` passthrough,
+loud errors; interpolation-brace parser bug found by unit test);
+Website Theme `custom_scss` compiles at serve time with theme fields
+as variables. `scripts/website.sh` 31/31. (6) *Patches rollback*:
+`patches:run rollback:1` snapshots DB files and restores on failure
+(task-context only; boot never rolls back — documented).
+`scripts/patches.sh` 31/31. Compat doc stale rows corrected
+(Dashboard Chart, Auto Repeat, Assignment Rules, Web Page/portal,
+Fixtures were all shipped but still marked missing). Computed recount:
+**120 ✅ / 7 🟡 / 7 ❌ of 134**. Remaining partials: full Sass,
+Web Page dynamic routes, arbitrary controller doc-methods + strict
+initialize negotiation, boot-time patch rollback, remaining UI strings,
+vendored-Desk reference status, Typst-only server PDF (by design),
+certificate-blocked signing. A pre-existing boot warning (duplicate
+`options` key in two stored definitions, present since long before
+this pass — verified at the pre-pass commit) is non-fatal: the loader
+falls back to the seed definition.
+
 Local reference checkout used for parity verification:
 `~/frappe/frappe-bench/apps/frappe` (Frappe Framework **16.62.0**,
 commit `3a3434b`) — framework only, not ERPNext/HRMS/other bench apps.

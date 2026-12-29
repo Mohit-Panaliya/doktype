@@ -42,10 +42,10 @@ for the capability matrix per edition.
 | Realtime | SSE `doc_update` + `list_update` on every mutation, targeted `notification` events, progress/custom broadcasts, permission-filtered per subscriber | ✅ Full | In-sandbox `frappe.publish_realtime` via the db bridge |
 | Cache | TTL cache, per-user namespaces, tag invalidation, size cap | ✅ Full | Bootinfo payload completeness |
 | Ops: migrate, backup, CLI, health | online schema sync (no rebuild), `db:backup/restore/checkpoint/vacuum`, scheduled backups (`doktype.db.backup` job), console/config/logs tasks, `/api/health` | 🟡 Partial | Column rename/drop, no bench site management (single-site by design) |
-| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner, MCP (all 13 Frappe tools, method tools System-Manager-gated) | 🟡 Partial | Bench app ecosystem; MCP Skills extension + call_method depth; per-patch rollback |
+| Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner, MCP (all 13 Frappe tools, method tools System-Manager-gated) | 🟡 Partial | Bench app ecosystem; arbitrary controller doc-methods over MCP; boot-time patch rollback (task rollback shipped) |
 | Translations | `Language`/`Translation` doctypes, `frappe.translate.*` methods, Desk `__()`, `.po` import/export (contexts + plurals) via `doktype.translate.import_po`/`export_po` | 🟡 Partial | Remaining UI string coverage |
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
-| Websites / portals / web forms | static web edition serves a prebuilt site | 🟡 Partial | No web-form/portal engine |
+| Websites / portals / web forms | Web Forms engine (published gate, whitelisted fields), portal (`/me` account + `/portal/<route>` lists/details), bare web-view routes (incl. dynamic `<field>` templates), published Web Pages, Website Themes with SCSS-subset compilation | 🟡 Partial | Full Sass functions/partials; Web Page dynamic routes |
 
 Counted across the exact + detailed tables below: **79 ✅ done · 25 🟡 partial · 8 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
@@ -114,14 +114,14 @@ feature-level roll-up.
 | Visual report builder | ❌ Missing | — |
 | Script Reports / Custom Reports / graph reports | ✅ Full | Script Reports ✅ (Server Script API methods returning {columns,result} or [columns,rows] + trailing chart/message tuple elements, filters passthrough, report-perm gated); Custom Reports ✅ (reference chain, column selection, lookup columns, `save_report`, `scripts/customreport.sh`, Desk builder dialog); graph/chart reports ✅ (script chart passthrough + Add Chart dialog with per-user persisted {type,X,Y}, Bar/Line/Percentage/Pie/Donut rendering) |
 | Letter Head | ✅ Full | `Letter Head` doctype seeded; applied in `download_pdf` (format-pinned or `is_default`), HTML content converted to text, Typst markup supported, disabled skipped; header/footer images pending |
-| Patches & bench app ecosystem (apps, marketplace) | 🟡 Partial | `patches.txt` runner + `Patch Log` shipped (INI/legacy formats, `execute:` snippets, `Patch` Server Scripts, boot + `patches:run` task, skip-failing/never-skip, multi-file aggregation via `./patches.d/`; `scripts/patches.sh` 27/27); per-patch rollback pending. App bundles (export/import/watch) + online migration are the shipped equivalents for the rest |
+| Patches & bench app ecosystem (apps, marketplace) | 🟡 Partial | `patches.txt` runner + `Patch Log` shipped (INI/legacy formats, `execute:` snippets, `Patch` Server Scripts, boot + `patches:run` task, skip-failing/never-skip, multi-file aggregation via `./patches.d/`, opt-in task rollback; `scripts/patches.sh` 31/31); boot-time per-patch rollback pending. App bundles (export/import/watch) + online migration are the shipped equivalents for the rest |
 | Multi-site | ❌ Missing (intentional) | One site per binary by design; see the summary above |
 | Kanban board view | 🟡 Partial | Native Desk list page gains a Kanban view grouped by a Select field (or docstatus), drag cards to move (update via API), click to open; group field is auto-picked (status-like Select first), no per-DocType board config yet |
 | Calendar & Gantt views | 🟡 Partial | Native Desk gains Calendar (month grid over a Date/Datetime field or Creation, server-side range filters) and Gantt (month-window bars over start/end date fields, clipped, click-through) views; vendored boot payload `calendars: []` unchanged |
-| Dashboard Chart & Number Card | ❌ Missing | Boot/meta stubs are empty (`number_cards: {items: []}`) |
-| Auto Repeat | ❌ Missing | `allow_auto_repeat` parsed only; no recurrence engine |
-| Assignment Rule (auto-assign on create) | ❌ Missing | Manual `assign_to` ✅; rule-based auto-assignment ❌ |
-| Web Page / portal | ❌ Missing | Static web edition serves prebuilt sites; no portal engine |
+| Dashboard Chart & Number Card | ✅ Shipped | Number Cards + Dashboard Charts seeded and rendered on Workspaces (group-by bars over the list API); see the parity matrix |
+| Auto Repeat | ✅ Shipped | `Auto Repeat` doctype + scheduler tick copies the reference doc on schedule (frequency/repeat_on_day honoured, optional submit) |
+| Assignment Rule (auto-assign on create) | ✅ Shipped | `Assignment Rule` + users child seeded; save hooks unassign→assign (round robin/load balancing/based-on-field) |
+| Web Page / portal | 🟡 Partial | Published Web Pages (`/webpages/<route>`, MiniJinja, blocks, date windows), portal (`/me` account section + profile/password/connected-apps, `/portal/<route>` lists/details with timeline), slideshows, context scripts; full Sass + Web Page dynamic routes pending |
 | Web Forms | 🟡 Partial | `Web Form`/`Web Form Field` seeded; public page at `/admin/webform/<name>` (published gate, whitelisted fields, read-only stripping, `login_required`, `apply_document_permissions` honoured); allow_edit/multiple/print/comments/attachments pending |
 
 ## Desk UI (Frappe's own frontend)
@@ -200,10 +200,10 @@ feature-level roll-up.
 | Error log / Activity log / Access log | ✅ `Activity Log`, `Access Log`, `Error Log` DocTypes written by the engine (CRUD lifecycle, login/logout/failures, 5xx, `frappe.utils.log_error`), readable in the Desk; RQ Job/Scheduled Job Log retention capped on the scheduler tick | — |
 | Rate limiting | ✅ `DOKTYPE_RATE_LIMIT` / `DOKTYPE_RATE_LIMIT_WINDOW` sliding window on `/api/*` and `/admin/api/*`, Frappe-shaped 429 + `Retry-After` | per-user tuning |
 | Backup / restore | ✅ `db:backup` + `db:restore` (main file and MVCC sidecars, `force:1` overwrite guard) | scheduled backups |
-| Bench CLI (migrate, console, set-config) | ✅ `start`, `task`, `db:console` (SQL arg or stdin), `db:backup`/`db:restore`/`db:checkpoint`/`db:vacuum`, `config:get`/`config:set`, `logs` | bench site/app management |
+| Bench CLI (migrate, console, set-config) | ✅ `start`, `task` (incl. `patches:run` with rollback, `app:export/import/watch`, db tasks), `db:console` (SQL arg or stdin), `db:backup`/`db:restore`/`db:checkpoint`/`db:vacuum`, scheduled backups via job, `config:get`/`config:set`, `logs` | bench site/app management (single-site by design) |
 | Health & metrics | ✅ `/api/health`: version, pid, uptime, db status, pool/journal, request counters, supervised process counts (full) | — |
-| Web forms / portal / website | 🟡 static web variant | later |
-| Fixtures sync | 🟡 boot-time import | export side, #38 |
+| Web forms / portal / website | 🟡 Web Forms + portal + website engines shipped (see parity matrix Tier 4) | full Sass, Web Page dynamic routes |
+| Fixtures sync | ✅ bundle `fixtures` specs export/import both ways (identity-matched, fail/skip/overwrite) | — |
 
 ## Loco building blocks → Frappe equivalents
 
