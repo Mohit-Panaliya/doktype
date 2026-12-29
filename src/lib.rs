@@ -21,6 +21,7 @@ pub mod feature_flags;
 pub mod frappe_errors;
 pub mod frontend;
 pub mod initializers;
+pub mod integrations;
 pub mod mail;
 pub mod mailers;
 pub mod metrics;

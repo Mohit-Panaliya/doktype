@@ -1572,6 +1572,58 @@ async fn call(
             }))
         }
 
+        "doktype.integrations.fetch" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Integration requests require an administrator"));
+            }
+            let url = args.str("url").ok_or_else(|| missing("url"))?.to_string();
+            let spec = crate::integrations::FetchSpec {
+                service: args.str("service").unwrap_or("HTTP").to_string(),
+                method: args.str("method").unwrap_or("GET").to_string(),
+                url,
+                headers: crate::integrations::header_map_from(args.json("headers").as_ref()),
+                body: args.json("data"),
+                timeout_secs: args
+                    .str("timeout")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(30),
+                reference_doctype: args.str("reference_doctype").map(str::to_string),
+                reference_docname: args.str("reference_docname").map(str::to_string),
+                description: args.str("description").map(str::to_string),
+            };
+            let outcome = crate::integrations::fetch(&ctx, db.connection(), &registry, &spec)
+                .await
+                .map_err(|err| Error::BadRequest(err))?;
+            message(json!({
+                "status": outcome.status,
+                "headers": outcome.headers,
+                "data": outcome.body_json,
+                "text": outcome.body_text,
+                "request_id": outcome.request_id,
+            }))
+        }
+
+        "doktype.integrations.geocode" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Geocoding requires an administrator"));
+            }
+            let query = args.str("query").ok_or_else(|| missing("query"))?.to_string();
+            let result = crate::integrations::geocode(&ctx, db.connection(), &registry, &query)
+                .await
+                .map_err(|err| Error::BadRequest(err))?;
+            message(result)
+        }
+
+        "doktype.integrations.capabilities" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Integration capabilities require an administrator"));
+            }
+            message(crate::integrations::capabilities())
+        }
+
         // Mail-to-doc (Frappe email account append_to + receive.py
         // _create_reference_document): an inbound email creates a document of
         // an `email_append_to` DocType, deriving subject/sender/account

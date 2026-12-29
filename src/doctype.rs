@@ -2186,6 +2186,110 @@ pub fn seed_doctypes() -> Vec<DocType> {
     automation_run.fields[4].options = "Automation Run Step".into();
     automation_run.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
+    // Integrations subset (Frappe integrations): settings singles for
+    // Google / LDAP / Geolocation + the Integration Request outbound log.
+    let mut google_settings = DocType::new("Google Settings", "Integrations");
+    google_settings.issingle = true;
+    google_settings.fields = vec![
+        field("enable", "Check", "Enable"),
+        field("client_id", "Data", "Client ID"),
+        field("client_secret", "Password", "Client Secret"),
+        field("api_key", "Password", "API Key"),
+        field("app_id", "Data", "App ID"),
+        field("google_drive_picker_enabled", "Check", "Google Drive Picker Enabled"),
+    ];
+    google_settings.fields[0].default = Some(json!(0));
+    google_settings.permissions = vec![full_perm("System Manager")];
+
+    let mut ldap_settings = DocType::new("LDAP Settings", "Integrations");
+    ldap_settings.issingle = true;
+    ldap_settings.fields = vec![
+        field("enabled", "Check", "Enabled"),
+        field("ldap_server_url", "Data", "LDAP Server URL"),
+        field("base_dn", "Data", "Base DN"),
+        field("password", "Password", "Password"),
+        field("default_role", "Link", "Default Role"),
+        field("ldap_search_string", "Data", "LDAP Search String"),
+        field("ldap_email_field", "Data", "LDAP Email Field"),
+        field("ldap_username_field", "Data", "LDAP Username Field"),
+        field("ldap_first_name_field", "Data", "LDAP First Name Field"),
+        field("ldap_middle_name_field", "Data", "LDAP Middle Name Field"),
+        field("ldap_last_name_field", "Data", "LDAP Last Name Field"),
+        field("ldap_phone_field", "Data", "LDAP Phone Field"),
+        field("ldap_mobile_field", "Data", "LDAP Mobile Field"),
+        field("ssl_tls_mode", "Select", "SSL/TLS Mode"),
+        field("require_trusted_certificate", "Select", "Require Trusted Certificate"),
+        field("local_private_key_file", "Data", "Local Private Key File"),
+        field("local_server_certificate_file", "Data", "Local Server Certificate File"),
+        field("local_ca_certs_file", "Data", "Local CA Certs File"),
+        field("ldap_group_field", "Data", "LDAP Group Field"),
+        field("ldap_groups", "Table", "LDAP Groups"),
+        field("ldap_group_member_attribute", "Data", "LDAP Group Member Attribute"),
+        field("ldap_directory_server", "Select", "LDAP Directory Server"),
+        field("ldap_group_objectclass", "Data", "LDAP Group Objectclass"),
+        field("ldap_custom_group_search", "Data", "LDAP Custom Group Search"),
+        field("ldap_search_path_user", "Data", "LDAP Search Path User"),
+        field("ldap_search_path_group", "Data", "LDAP Search Path Group"),
+        field("default_user_type", "Link", "Default User Type"),
+        field("do_not_create_new_user", "Check", "Do Not Create New User"),
+    ];
+    ldap_settings.fields[4].options = "Role".into();
+    ldap_settings.fields[13].options = "Off\nStartTLS".into();
+    ldap_settings.fields[13].default = Some(json!("Off"));
+    ldap_settings.fields[14].options = "No\nYes".into();
+    ldap_settings.fields[14].default = Some(json!("No"));
+    ldap_settings.fields[19].options = "LDAP Group Mapping".into();
+    ldap_settings.fields[21].options = "\nActive Directory\nOpenLDAP\nCustom".into();
+    ldap_settings.fields[26].options = "User Type".into();
+    ldap_settings.permissions = vec![full_perm("System Manager")];
+
+    let mut ldap_group_mapping = DocType::new("LDAP Group Mapping", "Integrations");
+    ldap_group_mapping.istable = true;
+    ldap_group_mapping.fields = vec![
+        field("ldap_group", "Data", "LDAP Group"),
+        field("frappe_role", "Link", "Frappe Role"),
+    ];
+    ldap_group_mapping.fields[1].options = "Role".into();
+    ldap_group_mapping.permissions = vec![full_perm("System Manager")];
+
+    let mut geolocation_settings = DocType::new("Geolocation Settings", "Integrations");
+    geolocation_settings.issingle = true;
+    geolocation_settings.fields = vec![
+        field("provider", "Select", "Provider"),
+        field("api_key", "Password", "API Key"),
+        field("enable_address_autocompletion", "Check", "Enable Address Autocompletion"),
+        field("base_url", "URL", "Base URL"),
+    ];
+    geolocation_settings.fields[0].options = "Geoapify\nNominatim\nHERE".into();
+    geolocation_settings.fields[0].default = Some(json!("Nominatim"));
+    geolocation_settings.fields[2].default = Some(json!(1));
+    geolocation_settings.permissions = vec![full_perm("System Manager")];
+
+    let mut integration_request = DocType::new("Integration Request", "Integrations");
+    integration_request.autoname = "format:IR-{#####}".into();
+    integration_request.allow_rename = false;
+    integration_request.fields = vec![
+        field("integration_request_service", "Data", "Integration Request Service"),
+        field("status", "Select", "Status"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("reference_docname", "Dynamic Link", "Reference Docname"),
+        field("is_remote_request", "Check", "Is Remote Request"),
+        field("request_description", "Data", "Request Description"),
+        field("request_id", "Data", "Request ID"),
+        field("url", "Small Text", "URL"),
+        field("request_headers", "Code", "Request Headers"),
+        field("data", "Code", "Data"),
+        field("response_headers", "Code", "Response Headers"),
+        field("output", "Code", "Output"),
+        field("error", "Code", "Error"),
+    ];
+    integration_request.fields[1].options = "Queued\nAuthorized\nCompleted\nCancelled\nFailed".into();
+    integration_request.fields[1].default = Some(json!("Queued"));
+    integration_request.fields[1].in_list_view = true;
+    integration_request.fields[3].options = "reference_doctype".into();
+    integration_request.fields[7].in_list_view = true;
+    integration_request.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+
     let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
     form_tour_step.fields = vec![
@@ -3239,6 +3343,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         automation_flow,
         automation_run_step,
         automation_run,
+        google_settings,
+        ldap_settings,
+        ldap_group_mapping,
+        geolocation_settings,
+        integration_request,
         auto_repeat,
         feature_flag,
         document_naming_rule,
