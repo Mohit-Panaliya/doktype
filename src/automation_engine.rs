@@ -15,8 +15,10 @@
 //! output aliases, run_as user resolution, stop_on_error, run/step
 //! logging in `Automation Run`. Divergences: no trigger queue/drainer
 //! (waits are re-dispatched by the scheduler), no relationship-graph
-//! targeting (`target` ignored), no WaitForEvent subscriptions
-//! (Custom Event triggers fire immediately), params `validation`
+//! targeting beyond step `target` aliases into earlier outputs
+//! (`wait`ed `WaitForEvent` steps park with event_name +
+//! correlation_key + timeout and resume when the event emits),
+//! params `validation`
 //! endpoints are approximate (capabilities only).
 
 use std::collections::HashMap;
@@ -428,10 +430,31 @@ pub async fn tick_waits(
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
-        let Some(resume_at) = NaiveDateTime::parse_from_str(&resume_at_text, DATETIME).ok() else {
-            continue;
+        // Event waits have no resume_at; their timeout lives in the
+        // parked step detail. Expired event waits resume via tick.
+        let resume_at_opt = NaiveDateTime::parse_from_str(&resume_at_text, DATETIME).ok();
+        let due = match resume_at_opt {
+            Some(at) => at <= now,
+            None => {
+                let detail = row.get("detail").and_then(|v| v.as_str()).unwrap_or("");
+                let timeout_secs: i64 = detail
+                    .rsplit("timeout:")
+                    .next()
+                    .and_then(|s| s.trim().parse().ok())
+                    .unwrap_or(0);
+                if timeout_secs <= 0 {
+                    continue;
+                }
+                match row.get("modified").and_then(|v| v.as_str()) {
+                    Some(modified) => match NaiveDateTime::parse_from_str(modified, DATETIME) {
+                        Ok(updated) => updated + chrono::Duration::seconds(timeout_secs) <= now,
+                        Err(_) => false,
+                    },
+                    None => false,
+                }
+            }
         };
-        if resume_at > now {
+        if !due {
             continue;
         }
         let run_name = row
@@ -548,16 +571,53 @@ async fn run_action(
     let action_type = str_of(step, "action_type");
     let params = render_map(&params_of(step), render_ctx);
     let user = run_as_user(flow, doc_json, actor);
-    let doc_type = doc_json
-        .get("doctype")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let doc_name = doc_json
-        .get("name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
+    // Step target: an output alias from an earlier step, or a
+    // "DocType/name" reference; default is the flow's trigger doc.
+    let target_alias = str_of(step, "target");
+    let (doc_type, doc_name) = if !target_alias.is_empty() {
+        if let Some(alias_doc) = render_ctx.get("outputs").and_then(|v| v.get(&target_alias)) {
+            (
+                alias_doc
+                    .get("doctype")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                alias_doc
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            )
+        } else if let Some((dt, dn)) = target_alias.split_once('/') {
+            (dt.trim().to_string(), dn.trim().to_string())
+        } else {
+            (
+                doc_json
+                    .get("doctype")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                doc_json
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            )
+        }
+    } else {
+        (
+            doc_json
+                .get("doctype")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            doc_json
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+        )
+    };
 
     let result: Result<String, String> = (async {
         match action_type.as_str() {
@@ -1025,9 +1085,42 @@ async fn execute_flow_from(
                 });
             }
             if step_type == "WaitForEvent" {
+                let params = params_of(step);
+                let mut render_ctx = Map::new();
+                render_ctx.insert("doc".to_string(), current_doc.clone());
+                render_ctx.insert("target".to_string(), current_doc.clone());
+                render_ctx.insert("trigger".to_string(), doc_json.clone());
+                render_ctx.insert("payload".to_string(), payload.clone());
+                let render_ctx = Json::Object(render_ctx);
+                let event_name = str_of(&params, "event_name");
+                let correlation = render_value(
+                    &params.get("correlation_key").cloned().unwrap_or(Json::Null),
+                    &render_ctx,
+                )
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+                let timeout_value = params.get("timeout").and_then(|v| v.as_i64()).unwrap_or(0);
+                let timeout_unit = str_of(&params, "timeout_unit");
+                let factor = match timeout_unit.as_str() {
+                    "Seconds" => 1,
+                    "Hours" => 3600,
+                    "Days" => 86400,
+                    _ => 60,
+                };
+                let timeout_secs = timeout_value * factor;
+                if event_name.trim().is_empty() {
+                    return Err("WaitForEvent requires event_name".to_string());
+                }
+                if correlation.is_empty() {
+                    return Err("WaitForEvent correlation key rendered empty".to_string());
+                }
                 return Ok(StepOutcome {
                     status: "Waiting".to_string(),
-                    detail: "Waiting for event".to_string(),
+                    detail: format!(
+                        "event:{event_name}|correlation:{correlation}|timeout:{timeout_secs}"
+                    ),
                     duration_ms: 0,
                 });
             }
@@ -1224,6 +1317,139 @@ pub async fn run_flow_now(
     Ok(json!({"status": "Success"}))
 }
 
+/// Resume runs parked on WaitForEvent whose event+correlation match
+/// the emitted event. Returns how many runs were resumed. Parked runs
+/// are identified by the waiting step detail
+/// `event:<name>|correlation:<key>|timeout:<secs>`; timeout-expired
+/// waits resume via the scheduler tick instead.
+pub async fn resume_event_waits(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    event_name: &str,
+    payload: &Json,
+    actor: &str,
+) -> Result<usize, String> {
+    let admin = automation_user();
+    let options = document_service::ListOptions {
+        limit: 200,
+        fields: vec!["*".to_string()],
+        filters: json!([["status", "=", "Waiting"]]),
+        ..Default::default()
+    };
+    let (rows, _) = document_service::list(db, registry, "Automation Run", &admin, &options)
+        .await
+        .map_err(|err| err.to_string())?;
+    let payload_correlation = payload
+        .get("correlation_key")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let mut resumed = 0usize;
+    for row in rows {
+        let run_name = row
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let detail = row
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        // detail: "step N (key) waiting: event:X|correlation:Y|timeout:Z"
+        let Some(rest) = detail.split("waiting: ").nth(1) else {
+            continue;
+        };
+        let mut parked_event = "";
+        let mut parked_correlation = "";
+        for part in rest.split('|') {
+            if let Some(v) = part.strip_prefix("event:") {
+                parked_event = v;
+            } else if let Some(v) = part.strip_prefix("correlation:") {
+                parked_correlation = v;
+            }
+        }
+        if parked_event != event_name || parked_event.is_empty() {
+            continue;
+        }
+        if !parked_correlation.is_empty()
+            && !payload_correlation.is_empty()
+            && parked_correlation != payload_correlation
+        {
+            continue;
+        }
+        let resume_step = row.get("resume_step").and_then(|v| v.as_i64()).unwrap_or(0);
+        if resume_step <= 0 {
+            continue;
+        }
+        let flow_name = row
+            .get("automation_flow")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let doctype = row
+            .get("document_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let docname = row
+            .get("document_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let flow_doc = match document_service::get(
+            db,
+            registry,
+            "Automation Flow",
+            &flow_name,
+            &admin,
+        )
+        .await
+        {
+            Ok(doc) => doc,
+            Err(_) => continue,
+        };
+        let Some(flow) = flow_doc.as_json().as_object().cloned() else {
+            continue;
+        };
+        let target = match document_service::get(db, registry, &doctype, &docname, &admin).await {
+            Ok(doc) => doc.as_json(),
+            Err(_) => continue,
+        };
+        let mut branches: HashMap<String, String> = HashMap::new();
+        if let Some(Json::Object(map)) = row.get("branches") {
+            for (key, value) in map {
+                if let Some(s) = value.as_str() {
+                    branches.insert(key.clone(), s.to_string());
+                }
+            }
+        }
+        let prior_steps: Vec<Json> =
+            match document_service::get(db, registry, "Automation Run", &run_name, &admin).await {
+                Ok(full) => full
+                    .as_json()
+                    .get("steps")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
+        let _ = execute_flow_from(
+            ctx,
+            db,
+            registry,
+            &flow,
+            &target,
+            actor,
+            payload,
+            Some((run_name, resume_step as usize, branches, prior_steps)),
+        )
+        .await;
+        resumed += 1;
+    }
+    Ok(resumed)
+}
+
 pub async fn emit_event(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
@@ -1251,7 +1477,10 @@ pub async fn emit_event(
             }
         }
     }
-    let mut fired = 0;
+    let resumed = resume_event_waits(ctx, db, registry, event_name, payload, actor)
+        .await
+        .unwrap_or(0);
+    let mut fired = resumed;
     for row in rows {
         let Some(flow) = row.as_object() else {
             continue;

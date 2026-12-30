@@ -255,6 +255,65 @@ check("resumed run keeps prior step history",
       any(s.get("status") == "Waiting" for s in _steps)
       and any(s.get("status") == "Success" for s in _steps), _steps)
 
+# Flow 8: WaitForEvent parks until its event emits (correlation match).
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Await approval", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Manual", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "WaitForEvent",
+         "params": {"event_name": "item.approved", "correlation_key": "{{ doc.name }}",
+                    "timeout": 5, "timeout_unit": "Minutes"}},
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "priority_note", "value": "approved"}},
+    ],
+})
+flow8 = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/method/doktype.automation.run_flow", token=admin,
+                body={"flow": flow8, "doctype": "AutoItem", "name": item_a})
+flow8_runs = runs(flow8, admin)
+check("WaitForEvent parks the run",
+      flow8_runs and flow8_runs[0].get("status") == "Waiting", flow8_runs[:1])
+_run8 = get_doc("Automation Run", (flow8_runs or [{}])[0].get("name") or "", admin) if flow8_runs else {}
+_wsteps = _run8.get("steps") or []
+check("parked detail carries event + correlation",
+      _wsteps and "event:item.approved" in str(_wsteps[-1].get("detail") or "")
+      and item_a in str(_wsteps[-1].get("detail") or ""), _wsteps)
+
+all_runs_before = len(runs(flow8, admin))
+st, body = call("POST", "/api/method/doktype.automation.emit", token=admin,
+                body={"event": "item.approved", "payload": {"correlation_key": "wrong-key"}})
+check("wrong correlation does not resume", (body.get("message") or {}).get("fired") == 0, str(body)[:200])
+doc = get_doc("AutoItem", item_a, admin)
+check("wrong correlation leaves doc untouched", doc.get("priority_note") != "approved", doc.get("priority_note"))
+
+st, body = call("POST", "/api/method/doktype.automation.emit", token=admin,
+                body={"event": "item.approved", "payload": {"correlation_key": item_a}})
+check("matching emit resumes the wait", (body.get("message") or {}).get("fired") == 1, str(body)[:200])
+doc = get_doc("AutoItem", item_a, admin)
+check("resumed flow applied the post-wait step", doc.get("priority_note") == "approved", doc.get("priority_note"))
+_resumed8 = runs(flow8, admin)
+check("resumed run reaches Success", _resumed8 and _resumed8[0].get("status") == "Success", (_resumed8 or [])[:1])
+
+# Step target alias: stamp the child created by an earlier step.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Spawn and stamp", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Manual", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Action", "action_type": "CreateDocument", "output_alias": "child",
+         "params": {"doctype": "AutoItem", "values": {"title": "alias child"}}},
+        {"step_type": "Action", "action_type": "SetFieldValue", "target": "child",
+         "params": {"field": "priority_note", "value": "stamped via alias"}},
+    ],
+})
+flow9 = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/method/doktype.automation.run_flow", token=admin,
+                body={"flow": flow9, "doctype": "AutoItem", "name": item_a})
+st, body = call("GET", "/api/resource/AutoItem?limit_page_length=50&fields=" + urllib.parse.quote(json.dumps(["title", "priority_note"])), token=admin)
+_by_title = {d.get("title"): d for d in (body.get("data") or [])}
+check("target alias stamps the created child",
+      (_by_title.get("alias child") or {}).get("priority_note") == "stamped via alias",
+      _by_title.get("alias child"))
+
 print(f"automation: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY
