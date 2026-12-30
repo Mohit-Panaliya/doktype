@@ -345,6 +345,168 @@ async fn append_run_steps(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn append_run_steps_ex(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    run_name: &str,
+    flow: &Map<String, Json>,
+    steps_out: &[(String, String, String, i64)],
+    status: &str,
+    detail: &str,
+    resume_at: Option<&str>,
+    resume_step: i64,
+    taken: Option<&HashMap<String, String>>,
+    user: &UserContext,
+) -> Result<(), String> {
+    let _ = flow;
+    let rows: Vec<Json> = steps_out
+        .iter()
+        .map(|(key, st, det, dur)| {
+            json!({
+                "doctype": "Automation Run Step",
+                "step_key": key,
+                "status": st,
+                "detail": det,
+                "duration_ms": dur,
+            })
+        })
+        .collect();
+    let mut patch = Document::new();
+    patch.set("status", status.to_string());
+    patch.set("detail", detail.to_string());
+    patch.set("steps", Json::Array(rows));
+    patch.set("resume_at", resume_at.unwrap_or("").to_string());
+    patch.set("resume_step", json!(resume_step));
+    if let Some(branches) = taken {
+        let map: Map<String, Json> = branches
+            .iter()
+            .map(|(k, v)| (k.clone(), Json::String(v.clone())))
+            .collect();
+        patch.set("branches", Json::Object(map));
+    }
+    document_service::update_with_options(
+        ctx,
+        db,
+        registry,
+        "Automation Run",
+        run_name,
+        patch,
+        user,
+        document_service::SaveOptions {
+            ignore_permissions: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+/// Resume due Waiting runs (scheduler tick): reload the flow + target
+/// doc and continue from the parked step.
+pub async fn tick_waits(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+) -> Result<(), String> {
+    let admin = automation_user();
+    let options = document_service::ListOptions {
+        limit: 200,
+        fields: vec!["*".to_string()],
+        filters: json!([["status", "=", "Waiting"]]),
+        ..Default::default()
+    };
+    let (rows, _) = document_service::list(db, registry, "Automation Run", &admin, &options)
+        .await
+        .map_err(|err| err.to_string())?;
+    let now = chrono::Utc::now().naive_utc();
+    for row in rows {
+        let resume_at_text = row
+            .get("resume_at")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let Some(resume_at) = NaiveDateTime::parse_from_str(&resume_at_text, DATETIME).ok() else {
+            continue;
+        };
+        if resume_at > now {
+            continue;
+        }
+        let run_name = row
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let flow_name = row
+            .get("automation_flow")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let doctype = row
+            .get("document_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let docname = row
+            .get("document_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let resume_step = row.get("resume_step").and_then(|v| v.as_i64()).unwrap_or(0);
+        if resume_step <= 0 || flow_name.is_empty() || doctype.is_empty() || docname.is_empty() {
+            continue;
+        }
+        let flow_doc = match document_service::get(
+            db,
+            registry,
+            "Automation Flow",
+            &flow_name,
+            &admin,
+        )
+        .await
+        {
+            Ok(doc) => doc,
+            Err(_) => continue,
+        };
+        let Some(flow) = flow_doc.as_json().as_object().cloned() else {
+            continue;
+        };
+        let target = match document_service::get(db, registry, &doctype, &docname, &admin).await {
+            Ok(doc) => doc.as_json(),
+            Err(_) => continue,
+        };
+        let mut branches: HashMap<String, String> = HashMap::new();
+        if let Some(Json::Object(map)) = row.get("branches") {
+            for (key, value) in map {
+                if let Some(s) = value.as_str() {
+                    branches.insert(key.clone(), s.to_string());
+                }
+            }
+        }
+        let prior_steps: Vec<Json> = row
+            .get("steps")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        // resume_step is 1-based idx of the Wait step; resume AFTER it.
+        let start_idx = resume_step as usize;
+        let _ = execute_flow_from(
+            ctx,
+            db,
+            registry,
+            &flow,
+            &target,
+            "Administrator",
+            &json!({}),
+            Some((run_name, start_idx, branches, prior_steps)),
+        )
+        .await;
+    }
+    Ok(())
+}
+
 struct StepOutcome {
     status: String,
     detail: String,
@@ -681,23 +843,46 @@ async fn execute_flow(
     actor: &str,
     payload: &Json,
 ) -> Result<(), String> {
-    if !condition_matches(flow, doc_json) {
+    execute_flow_from(ctx, db, registry, flow, doc_json, actor, payload, None).await
+}
+
+async fn execute_flow_from(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    flow: &Map<String, Json>,
+    doc_json: &Json,
+    actor: &str,
+    payload: &Json,
+    resume: Option<(String, usize, HashMap<String, String>, Vec<Json>)>,
+) -> Result<(), String> {
+    if resume.is_none() && !condition_matches(flow, doc_json) {
         return Ok(());
     }
     let user = run_as_user(flow, doc_json, actor);
-    let run_name = create_run(
-        ctx,
-        db,
-        registry,
-        flow,
-        doc_json
-            .get("doctype")
-            .and_then(|v| v.as_str())
-            .unwrap_or(""),
-        doc_json,
-        &automation_user(),
-    )
-    .await?;
+    let (existing_run, start_idx, taken_init, prior_steps) = match &resume {
+        Some((name, idx, branches, steps)) => {
+            (Some(name.clone()), *idx, branches.clone(), steps.clone())
+        }
+        None => (None, 0usize, HashMap::new(), Vec::new()),
+    };
+    let run_name = if let Some(name) = &existing_run {
+        name.clone()
+    } else {
+        create_run(
+            ctx,
+            db,
+            registry,
+            flow,
+            doc_json
+                .get("doctype")
+                .and_then(|v| v.as_str())
+                .unwrap_or(""),
+            doc_json,
+            &automation_user(),
+        )
+        .await?
+    };
     let steps: Vec<Map<String, Json>> = flow
         .get("actions")
         .and_then(|v| v.as_array())
@@ -708,8 +893,19 @@ async fn execute_flow(
         })
         .unwrap_or_default();
 
-    let mut taken: HashMap<String, String> = HashMap::new();
+    let mut taken: HashMap<String, String> = taken_init;
     let mut outputs: Map<String, Json> = Map::new();
+    let mut outcomes: Vec<(String, String, String, i64)> = prior_steps
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row.get("step_key")?.as_str()?.to_string(),
+                row.get("status")?.as_str().unwrap_or("").to_string(),
+                row.get("detail")?.as_str().unwrap_or("").to_string(),
+                row.get("duration_ms")?.as_i64().unwrap_or(0),
+            ))
+        })
+        .collect();
     // Steps mutate the document; later steps (conditions, branches,
     // params) must see those writes, as Frappe's in-memory doc does.
     let mut current_doc = doc_json.clone();
@@ -741,8 +937,9 @@ async fn execute_flow(
             }
         };
     }
-    let mut outcomes: Vec<(String, String, String, i64)> = Vec::new();
     let mut overall = "Success".to_string();
+    let mut resume_at: Option<String> = None;
+    let mut resume_step: i64 = 0;
     let stop_on_error = flag_of(flow, "stop_on_error", false);
     let mut waiting: Option<String> = None;
 
@@ -767,6 +964,9 @@ async fn execute_flow(
             }
         };
         if !branch_active(step, &taken) {
+            continue;
+        }
+        if position < start_idx {
             continue;
         }
         let started = Instant::now();
@@ -856,6 +1056,20 @@ async fn execute_flow(
                         "step {} ({}) waiting: {}",
                         idx, step_key, outcome.detail
                     ));
+                    resume_step = idx;
+                    if let Some(seconds) = outcome
+                        .detail
+                        .rsplit('(')
+                        .next()
+                        .and_then(|s| s.strip_suffix("s)"))
+                        .and_then(|s| s.parse::<i64>().ok())
+                    {
+                        resume_at = Some(
+                            (chrono::Utc::now() + chrono::Duration::seconds(seconds))
+                                .format(DATETIME)
+                                .to_string(),
+                        );
+                    }
                     outcomes.push((
                         step_key,
                         outcome.status,
@@ -894,6 +1108,28 @@ async fn execute_flow(
         Some(w) => ("Waiting".to_string(), w.clone()),
         None => (overall, String::new()),
     };
+    append_run_steps_ex(
+        ctx,
+        db,
+        registry,
+        &run_name,
+        flow,
+        &outcomes,
+        &status,
+        &detail,
+        resume_at.as_deref(),
+        resume_step,
+        if waiting.is_some() {
+            Some(&taken)
+        } else {
+            None
+        },
+        &automation_user(),
+    )
+    .await?;
+    let _ = user;
+    return Ok(());
+    #[allow(unreachable_code)]
     append_run_steps(
         ctx,
         db,

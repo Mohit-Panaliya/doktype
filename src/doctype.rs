@@ -2179,6 +2179,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("status", "Select", "Status"),
         field("steps", "Table", "Run Steps"),
         field("detail", "Small Text", "Detail"),
+        field("resume_at", "Datetime", "Resume At"),
+        field("resume_step", "Int", "Resume Step"),
+        field("branches", "JSON", "Branches"),
     ];
     automation_run.fields[1].options = "Automation Flow".into();
     automation_run.fields[1].reqd = true;

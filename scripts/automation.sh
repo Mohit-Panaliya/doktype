@@ -62,7 +62,7 @@ def login(email, password):
 
 def runs(flow_name, token):
     st, body = call("GET", "/api/resource/Automation%20Run?limit_page_length=50&fields="
-        + urllib.parse.quote(json.dumps(["name", "automation_flow", "status", "steps", "document_name"]))
+        + urllib.parse.quote(json.dumps(["name", "automation_flow", "status", "steps", "document_name", "resume_at", "resume_step"]))
         + "&filters=" + urllib.parse.quote(json.dumps([["automation_flow", "=", flow_name]]))
         + "&order_by=creation%20desc", token=token)
     return body.get("data") or []
@@ -217,6 +217,43 @@ summaries_before = {d.get("summary") for d in (before.get("data") or [])}
 call("POST", "/api/resource/AutoItem", token=admin, body={"title": "Beta"})
 check("disabled flow logged no runs", runs(flow6, admin) == [], runs(flow6, admin)[:1])
 check("disabled flow did not stamp the new doc", "should not happen" not in summaries_before, summaries_before)
+
+# Flow 7: Wait (seconds) parks, then the scheduler tick resumes it.
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Wait then stamp", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Manual", "run_as": "Automation User",
+    "actions": [
+        {"step_type": "Wait", "params": {"value": 3, "unit": "Seconds"}},
+        {"step_type": "Action", "action_type": "SetFieldValue",
+         "params": {"field": "priority_note", "value": "resumed"}},
+    ],
+})
+flow7 = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/method/doktype.automation.run_flow", token=admin,
+                body={"flow": flow7, "doctype": "AutoItem", "name": item_a})
+flow7_runs = runs(flow7, admin)
+check("Wait run parks as Waiting with resume fields",
+      flow7_runs and flow7_runs[0].get("status") == "Waiting"
+      and flow7_runs[0].get("resume_step") == 1
+      and bool(flow7_runs[0].get("resume_at")), flow7_runs[:1])
+
+import time as _time
+_deadline = _time.time() + 25
+_resumed = None
+while _time.time() < _deadline:
+    _time.sleep(2)
+    _r = runs(flow7, admin)
+    if _r and _r[0].get("status") == "Success":
+        _resumed = _r[0]
+        break
+check("scheduler tick resumes the parked run", _resumed is not None, runs(flow7, admin)[:1])
+doc = get_doc("AutoItem", item_a, admin)
+check("resumed run executed the post-wait step", doc.get("priority_note") == "resumed", doc.get("priority_note"))
+_run_full = get_doc("Automation Run", (_resumed or {}).get("name") or "", admin) if _resumed else {}
+_steps = _run_full.get("steps") or []
+check("resumed run keeps prior step history",
+      any(s.get("status") == "Waiting" for s in _steps)
+      and any(s.get("status") == "Success" for s in _steps), _steps)
 
 print(f"automation: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

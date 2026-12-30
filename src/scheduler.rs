@@ -50,6 +50,11 @@ pub fn spawn(ctx: AppContext) {
                 {
                     tracing::warn!("automation scheduled tick failed: {err}");
                 }
+                if let Err(err) =
+                    crate::automation_engine::tick_waits(&ctx, db.connection(), &registry).await
+                {
+                    tracing::warn!("automation wait tick failed: {err}");
+                }
             }
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         }
