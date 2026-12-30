@@ -13,7 +13,7 @@ Apps that live in the framework repo but are products of their own
 (Flow agent harness, Studio, integrations) are listed in Tier 4 for
 completeness — covering them with rows is coverage, not a parity claim.
 
-Counted from the tier tables below: **123 ✅ done · 8 🟡 partial · 3 ❌ missing** (134 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
+Counted from the tier tables below: **124 ✅ done · 8 🟡 partial · 3 ❌ missing** (135 tracked capabilities across Tiers 0–4, grouped rows covering several Frappe features each). Property-level counts live in the [DocType matrix](doctype-matrix.md).
 
 ## Tier 0 — Foundations
 
@@ -63,6 +63,7 @@ operation must have regardless of surface. Detail: checklist §§B–F.
 | Optimistic locking (`check_if_latest`, supplied `modified` → 417) | ✅ | update/singles paths |
 | Rename cascades (Link/Dynamic Link + loose refs) | ✅ | registry-wide in `rename_in_tx` |
 | Delete link-guard (417) + `force` + reference cleanup + series revert | ✅ | REST/v2/method/MCP |
+| Link write-time integrity + orphan audit | ✅ | Link/Dynamic Link targets validated on every save incl. child rows (missing target DocType now errors; `DocType`-meta links resolve against the registry, Singles via `tabSingles`, virtual skipped); Geolocation values range-validated at write ({lat,lng}, GeoJSON Point/Feature, `[lng,lat]`; lat ∈ [−90,90], lng ∈ [−180,180]). No DB-level FK constraints are declared (dynamic schema/`tabSingles`/child tables), so `doktype.db.integrity` audits and reports orphans left by forced deletes/direct SQL edits — `scripts/dbconsole.sh` |
 | DocPerm bit gates (report/export/import/print/select) | ✅ | Frappe endpoint semantics per bit |
 | Select-only → shared-docs-only lists | ✅ | `list_with_ctx` |
 | `fetch_from` overwrite/fill-if-empty + `validate_link_and_fetch` | ✅ | validate loop + method |
@@ -130,10 +131,10 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Web Form engine (public forms) | ✅ | `/api/webform/*` + `/admin/webform/<name>` (v1 subset) |
 | Client Scripts engine | ✅ | `Client Script` doctype for Form and List views: `frappe.ui.form.on` handlers (`*` wildcard, serial events, frm shim with set_value/get_field/custom buttons/save flags/call, refresh after load/save, field events), `frappe.listview_settings` hooks (onload/refresh, add_fields projection, get_indicator pill), `fn:` depends_on; HTML fields render via v-html |
 | Form Tour (guided field walks) | ✅ | `Form Tour`/`Form Tour Step` seeded; DocForm Tour button steps through fields with highlight + scroll, `include_name_field` name step, `save_on_complete` saves on Done |
-| System Console (admin method/script runner) | ✅ | `/console` (System Manager-gated in UI + server): whitelisted-method runner and sandboxed JS eval (`doktype.console.eval`, `server_scripts` flag) with the `frappe.db` bridge |
+| System Console (admin method/script runner) | ✅ | `/console` (System Manager-gated in UI + server): whitelisted-method runner and sandboxed JS eval (`doktype.console.eval`, `server_scripts` flag) with the `frappe.db` bridge; SQL tab (read-only single-statement `doktype.db.query`: SELECT/WITH wrapped with a row cap, PRAGMA/EXPLAIN raw, string-literal-aware keyword rejection) and ERD tab (`doktype.db.erd` neighborhood graph: Link targets right, reverse-link sources left, child tables below, click-to-recenter) shipped 2026-12-30 — `scripts/dbconsole.sh` (31 checks) + `scripts/ui/dbconsole-smoke.mjs` |
 | DocType Action buttons (in Tier 1.5) | ✅ | form header actions |
 | List group-by sidebar (counts per Select value, click-to-filter) | ✅ | filter-bar group picker; counts over a 500-row fetch |
-| Awesomebar shortcut (Ctrl/Cmd+K) | ✅ | focuses global search (official Keyboard Shortcuts parity) |
+| Awesomebar shortcut (Ctrl/Cmd+K) | ✅ | focuses global search (official Keyboard Shortcuts parity); Ctrl/Cmd+S saves the open document form (`DocForm` keydown, browser-verified in `scripts/ui/dbconsole-smoke.mjs`) |
 | Link widget create-from-link | ✅ | Link control `+` button + dropdown footer open the shared Quick Entry dialog for the target DocType (ineligible targets open the full form in a new tab); created name lands in the field |
 | Link widget images | ✅ | `search_link` image rendered as dropdown thumbnail (authed blob fetch + object-URL cache) |
 | Quick Entry dialog (`quick_entry`/`allow_in_quick_entry`) | ✅ | list Add opens dialog with reqd + allow_in_quick_entry fields (prompt-autoname `__newname` prepended, mandatory-Table bail-out to full form); builder toggles both flags. Link-field create-from-link shipped (row above) |
@@ -338,4 +339,31 @@ Verified: local SMTP capture (envelope, headers, masking, retry) in
 `scripts/email.sh` 24/24, plus a live Brevo STARTTLS send to the
 requested Gmail address (Sent, account-stamped, secret never logged
 or committed — rotate any key pasted into chat).
+
+**Database-tools borrowings + weakness review (2026-12-30):** adopted
+from TrailBase/Headla-style competitors, scored against the single-binary
+charter — ERD + read-only SQL console in the Desk System Console
+(`doktype.db.erd` / `doktype.db.query` / `doktype.db.integrity`, System
+Manager-gated), form keyboard save (Ctrl/Cmd+S in `DocForm`), GeoJSON
+coordinate validation, and stricter write-time Link integrity. Rejected
+with reasons: Wasmtime/WASI script runtime (the QuickJS `frappe.db`
+bridge already gives hooks synchronous DB access — proven by a
+`before_save` hook test in `scripts/dbconsole.sh`), multi-tenant
+per-tenant DB routing (one site per binary is the product), and a
+second Node-free lite UI (the committed `web/dist` already builds the
+shipped binary without Node; Node is only needed to change the Desk,
+and the multi-stage `Dockerfile` handles full rebuilds). Registry
+reloads are now incremental (snapshot-compare in
+`reload_registry`/`load_merged_defs`, no-op `sync_types` writes skipped,
+meta writes skipped when unchanged): a DocType save dropped from ~26s
+to ~1s and the parity sweep completes in ~27s end-to-end (296/296;
+harness updated for the email slice's structured recipients and
+per-recipient outbox filenames). Honest residuals: no DB-level FK
+constraints (write-time validation + integrity audit instead — orphans
+remain possible via forced deletes/direct file edits, and are
+detectable via `doktype.db.integrity`); single-node only (Turso 0.7's
+builder is local-file only in this stack, so no shared remote DB, and
+scheduler/cache are per-process — vertical scaling is the supported
+shape); maturity is what it is (solo-authored, but mitigated by the
+parity harness, 30+ named scripts, CI, and this matrix).
 

@@ -1384,7 +1384,14 @@ st, r = call("POST", "/api/method/doktype.email.send", {"name": mail}, token=tok
 check("email send marks it Sent",
       st == 200 and r.get("message", {}).get("status") == "Sent", (st, str(r)[:250]))
 
-eml = os.path.join(os.environ.get("DOKTYPE_MAIL_DIR", "mail-outbox"), f"{mail}.eml")
+outbox_dir = os.environ.get("DOKTYPE_MAIL_DIR", "mail-outbox")
+eml = os.path.join(outbox_dir, f"{mail}.eml")
+if not os.path.isfile(eml):
+    # The email-parity slice names outbox files
+    # "<queue-name>-<sanitized-recipient>.eml" (per-recipient sends).
+    import glob as _glob
+    _matches = sorted(_glob.glob(os.path.join(outbox_dir, f"{mail}*.eml")))
+    eml = _matches[0] if _matches else eml
 note = open(eml, encoding="utf-8").read() if os.path.isfile(eml) else ""
 check("email written to the outbox",
       "Parity " + email_tag in note and "To: ops@example.com" in note, eml)
@@ -1428,11 +1435,29 @@ st, r = call("POST", "/api/resource/Comment", {
 mention_ok = st == 200
 st, r = call("GET", "/api/resource/" + quote("Email Queue") + "?limit=200", token=token)
 rows = r.get("data", []) if isinstance(r, dict) else []
+
+
+def _recipients_of(row):
+    # Structured Email Queue Recipient child rows (email-parity shape):
+    # list projections omit child tables, so resolve via a single GET.
+    if isinstance(row.get("recipients"), list):
+        return [c.get("recipient") for c in row["recipients"] if isinstance(c, dict)]
+    if isinstance(row.get("recipients"), str):
+        return [row["recipients"]]
+    st2, r2 = call("GET", "/api/resource/" + quote("Email Queue") + "/" + quote(row.get("name") or "x"), token=token)
+    doc = r2.get("data", {}) if isinstance(r2, dict) else {}
+    if isinstance(doc.get("recipients"), list):
+        return [c.get("recipient") for c in doc["recipients"] if isinstance(c, dict)]
+    if isinstance(doc.get("recipients_text"), str):
+        return doc["recipients_text"].split(",")
+    return []
+
+
 assign_mail = [row for row in rows
-               if row.get("recipients") == "low@example.com"
+               if "low@example.com" in _recipients_of(row)
                and "Assignment: Note " + (note_name or "") == (row.get("subject") or "")]
 mention_mail = [row for row in rows
-                if row.get("recipients") == "low@example.com"
+                if "low@example.com" in _recipients_of(row)
                 and "Mentioned in Note " + (note_name or "") == (row.get("subject") or "")]
 check("assignment enqueues a notification email",
       assign_ok and len(assign_mail) == 1, (st, str(r)[:250]))

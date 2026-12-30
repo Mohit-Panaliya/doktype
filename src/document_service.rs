@@ -2747,7 +2747,62 @@ async fn validate_and_coerce(
         } else {
             field.options.trim().to_string()
         };
-        if target.is_empty() || registry.get(&target).is_none() {
+        if target.is_empty() {
+            // Dynamic Link with a value but no DocType selected yet.
+            return Err(EngineError::Validation(format!(
+                "Could not find {}: {}",
+                field.label_or_name(),
+                value
+            )));
+        }
+        if target.eq_ignore_ascii_case("DocType") {
+            // Meta is not stored as documents (tabDocType has no rows);
+            // a Link to DocType resolves against the registry itself.
+            // This covers Custom Field.dt, Property Setter.doc_type,
+            // Report.ref_doctype and friends.
+            if registry.contains(value) {
+                continue;
+            }
+            return Err(EngineError::Validation(format!(
+                "Could not find {}: {}",
+                field.label_or_name(),
+                value
+            )));
+        }
+        let Some(target_dt) = registry.get(&target) else {
+            // A Link to a DocType that is not loaded can never resolve;
+            // failing loudly beats persisting a dangling reference.
+            return Err(EngineError::Validation(format!(
+                "Could not find {}: {}",
+                field.label_or_name(),
+                value
+            )));
+        };
+        if target_dt.is_virtual {
+            continue; // provider-backed: no physical table to probe
+        }
+        if target_dt.issingle {
+            // Singles live in tabSingles keyed by doctype; the linked
+            // document is the single itself (name == doctype).
+            let rows = tx
+                .query_all_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "SELECT 1 FROM \"tabSingles\" WHERE \"doctype\" = ? LIMIT 1",
+                    [Value::String(Some(target.clone()))],
+                ))
+                .await?;
+            if rows.is_empty() {
+                // A Single with nothing stored yet is still a document
+                // (Frappe creates it on demand); only reject values
+                // that do not name the Single itself.
+                if *value != target {
+                    return Err(EngineError::Validation(format!(
+                        "Could not find {}: {}",
+                        field.label_or_name(),
+                        value
+                    )));
+                }
+            }
             continue;
         }
         let rows = tx
@@ -2818,9 +2873,18 @@ fn coerce_value(field: &DocField, value: &Json) -> EngineResult<Json> {
         }
         // Geolocation values are JSON text at rest ({lat, lng} or a GeoJSON
         // point); the Desk form posts objects, so stringify them here.
+        // Coordinates are range-validated (the Map view drops invalid
+        // pins silently, so a bad value here would vanish from the map).
         "Geolocation" => match value {
-            Json::String(text) => Ok(Json::String(text.clone())),
-            Json::Object(_) | Json::Array(_) => Ok(Json::String(value.to_string())),
+            Json::String(text) => {
+                validate_geolocation_value(text, label)?;
+                Ok(Json::String(text.clone()))
+            }
+            Json::Object(_) | Json::Array(_) => {
+                let text = value.to_string();
+                validate_geolocation_value(&text, label)?;
+                Ok(Json::String(text))
+            }
             Json::Null => Ok(Json::Null),
             _ => Err(EngineError::Validation(format!(
                 "{label} must be a location object or JSON text"
@@ -2848,6 +2912,70 @@ fn coerce_value(field: &DocField, value: &Json) -> EngineResult<Json> {
                 }
             ))),
         },
+    }
+}
+
+/// Validates a Geolocation value: `{lat, lng}` (numbers or numeric
+/// strings), a GeoJSON Point (`coordinates: [lng, lat]`), a GeoJSON
+/// Feature wrapping a Point, or a bare `[lng, lat]` pair, with
+/// lat in [-90, 90] and lng in [-180, 180].
+fn validate_geolocation_value(text: &str, label: &str) -> EngineResult<()> {
+    fn invalid(label: &str) -> EngineError {
+        EngineError::Validation(format!(
+            "{label} must be a valid location (lat/lng object or GeoJSON point with in-range coordinates)"
+        ))
+    }
+    fn num(value: Option<&Json>) -> Option<f64> {
+        match value {
+            Some(Json::Number(n)) => n.as_f64().filter(|f| f.is_finite()),
+            Some(Json::String(s)) => s.trim().parse::<f64>().ok().filter(|f| f.is_finite()),
+            _ => None,
+        }
+    }
+    fn in_range(lat: f64, lng: f64) -> bool {
+        (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lng)
+    }
+    fn point_from_object(obj: &Map<String, Json>) -> Option<(f64, f64)> {
+        let lat = num(obj.get("lat").or_else(|| obj.get("latitude")));
+        let lng = num(obj
+            .get("lng")
+            .or_else(|| obj.get("lon"))
+            .or_else(|| obj.get("longitude")));
+        if let (Some(lat), Some(lng)) = (lat, lng) {
+            return Some((lat, lng));
+        }
+        // GeoJSON: the object itself is a Point, or a Feature whose
+        // geometry is one. Coordinates are [lng, lat] (RFC 7946).
+        let geometry = match obj.get("geometry") {
+            Some(Json::Object(g)) => Some(g),
+            _ => Some(obj),
+        };
+        if let Some(g) = geometry {
+            if let Some(Json::Array(coords)) = g.get("coordinates") {
+                if coords.len() >= 2 {
+                    if let (Some(lat), Some(lng)) = (num(coords.get(1)), num(coords.first())) {
+                        return Some((lat, lng));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    let parsed: Json = serde_json::from_str(text.trim()).map_err(|_| invalid(label))?;
+    let point = match &parsed {
+        Json::Object(obj) => point_from_object(obj),
+        Json::Array(coords) if coords.len() >= 2 => {
+            match (num(coords.get(1)), num(coords.first())) {
+                (Some(lat), Some(lng)) => Some((lat, lng)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    match point {
+        Some((lat, lng)) if in_range(lat, lng) => Ok(()),
+        _ => Err(invalid(label)),
     }
 }
 

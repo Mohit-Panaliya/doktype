@@ -81,7 +81,7 @@ pub async fn ensure_registry(ctx: &AppContext) -> Result<SharedRegistry> {
         return Ok(existing);
     }
     let registry = Arc::new(DocTypeRegistry::new());
-    let defs = load_merged_defs(ctx).await?;
+    let defs = load_merged_defs(ctx, None).await?;
     tracing::info!(count = defs.len(), "DocTypes loaded");
     for dt in defs {
         registry.insert(dt);
@@ -98,7 +98,20 @@ pub async fn ensure_registry(ctx: &AppContext) -> Result<SharedRegistry> {
 /// baked into the DocType JSON), while tables gain any custom columns.
 pub async fn reload_registry(ctx: &AppContext) -> Result<SharedRegistry> {
     let registry = shared::registry(ctx)?;
-    registry.replace_all(load_merged_defs(ctx).await?);
+    // Snapshot the published (merged) definitions so the reload can skip
+    // table syncs and seed writes for DocTypes that did not change — a
+    // full re-sync of every table made a single DocType save take ~26s.
+    let previous: HashMap<String, String> = registry
+        .list()
+        .into_iter()
+        .map(|dt| {
+            (
+                dt.name.clone(),
+                serde_json::to_string(&dt).unwrap_or_default(),
+            )
+        })
+        .collect();
+    registry.replace_all(load_merged_defs(ctx, Some(previous)).await?);
     Ok(registry)
 }
 
@@ -140,7 +153,16 @@ pub async fn ensure_module_def(conn: &sea_orm_turso::TursoConnection, module: &s
         .await;
 }
 
-async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
+/// `previous` is the last published merged registry (name -> serialized
+/// definition) for reloads; `None` is a first load (boot) and runs the
+/// full sync + seed pass. Reloads skip table syncs/meta writes for
+/// unchanged DocTypes and skip one-off upgrade/reference seeding, which
+/// boot already applied in this process.
+async fn load_merged_defs(
+    ctx: &AppContext,
+    previous: Option<HashMap<String, String>>,
+) -> Result<Vec<DocType>> {
+    let full = previous.is_none();
     let turso = shared::turso_db(ctx)?;
     let conn = turso.connection();
 
@@ -205,6 +227,29 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         }
     }
 
+    // Stored standard definitions, for skipping no-op meta writes: a
+    // reload re-reads every definition but only changed ones
+    // (new built-ins, the email refresh above, a DocType save) differ.
+    let mut stored_defs: HashMap<String, Json> = HashMap::new();
+    if let Ok(rows) = conn
+        .query_all_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT \"name\", \"definition\" FROM \"__doktype_doctype\"",
+        ))
+        .await
+    {
+        for row in rows {
+            if let (Ok(name), Ok(definition)) = (
+                row.try_get::<String>("", "name"),
+                row.try_get::<String>("", "definition"),
+            ) {
+                if let Ok(value) = serde_json::from_str::<Json>(&definition) {
+                    stored_defs.insert(name, value);
+                }
+            }
+        }
+    }
+
     // Standard definitions first: validate against the full set, sync
     // tables (this creates tabCustom Field / tabProperty Setter on first
     // boot), and persist the standard JSON.
@@ -217,12 +262,17 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
         dt.validate_refs(&standard_registry)
             .map_err(|err| Error::Message(format!("DocType {}: {err}", dt.name)))?;
-        dt.ensure_table(&turso)
-            .await
-            .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
-        dt.save_meta(conn)
-            .await
-            .map_err(|err| Error::Message(format!("save DocType {}: {err}", dt.name)))?;
+        let stored_changed = stored_defs.get(&dt.name) != Some(&dt.as_json());
+        if full || stored_changed {
+            dt.ensure_table(&turso)
+                .await
+                .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
+        }
+        if stored_changed {
+            dt.save_meta(conn)
+                .await
+                .map_err(|err| Error::Message(format!("save DocType {}: {err}", dt.name)))?;
+        }
     }
 
     let standard_by_name: HashMap<String, DocType> =
@@ -230,9 +280,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     // Upgraded databases: Email Queue gained sender/message_html/
     // email_account in the Email Accounts slice — seed them as Custom
     // Fields (the overlay) when the stored definition predates them.
-    if defs
-        .iter()
-        .any(|d| d.name == "Report" && d.field("script").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "Report" && d.field("script").is_none())
     {
         let now_rp = crate::naming::now_str();
         let _ = conn
@@ -249,9 +300,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     // Upgraded databases: Report gained reference_report/json/is_standard
     // in the Custom Reports slice — seed them as Custom Fields (the
     // overlay) when the stored definition predates them.
-    if defs
-        .iter()
-        .any(|d| d.name == "Report" && d.field("reference_report").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "Report" && d.field("reference_report").is_none())
     {
         let now_cr = crate::naming::now_str();
         for (cname, fname, label, ftype, options) in [
@@ -288,9 +340,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
-    if defs
-        .iter()
-        .any(|d| d.name == "File" && d.field("content_hash").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "File" && d.field("content_hash").is_none())
     {
         let now_ff = crate::naming::now_str();
         for (cname, fname, label) in [
@@ -313,9 +366,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         }
     }
     // Upgraded databases: User gained `language` with the translations slice.
-    if defs
-        .iter()
-        .any(|d| d.name == "User" && d.field("language").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "User" && d.field("language").is_none())
     {
         let now_lang = crate::naming::now_str();
         let _ = conn
@@ -330,9 +384,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .await;
     }
     // Upgraded databases: Translation gained plural fields with .po support.
-    if defs
-        .iter()
-        .any(|d| d.name == "Translation" && d.field("source_text_plural").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "Translation" && d.field("source_text_plural").is_none())
     {
         let now_tr = crate::naming::now_str();
         for (cname, fname, label, ftype) in [
@@ -367,9 +422,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     }
     // Upgraded databases: OAuth Client gained response_type/allowed_roles/
     // token_endpoint_auth_method with PKCE + implicit + role gating.
-    if defs
-        .iter()
-        .any(|d| d.name == "OAuth Client" && d.field("response_type").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "OAuth Client" && d.field("response_type").is_none())
     {
         let now_oc = crate::naming::now_str();
         for (cname, fname, label, ftype, options) in [
@@ -414,9 +470,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     }
     // Upgraded databases: Web Page gained slideshow/context_script/
     // main_section_html/dynamic_route and the Slideshow content type.
-    if defs
-        .iter()
-        .any(|d| d.name == "Web Page" && d.field("slideshow").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "Web Page" && d.field("slideshow").is_none())
     {
         let now_wp = crate::naming::now_str();
         for (cname, fname, label, ftype, options) in [
@@ -480,9 +537,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .await;
     }
     // Upgraded databases: User gained `user_image` with the portal account pages.
-    if defs
-        .iter()
-        .any(|d| d.name == "User" && d.field("user_image").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "User" && d.field("user_image").is_none())
     {
         let now_ui = crate::naming::now_str();
         let _ = conn
@@ -497,9 +555,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .await;
     }
     // Upgraded databases: Print Format gained HTML/Jinja fields.
-    if defs
-        .iter()
-        .any(|d| d.name == "Print Format" && d.field("print_format_type").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "Print Format" && d.field("print_format_type").is_none())
     {
         let now_pf = crate::naming::now_str();
         for (cname, fname, label, ftype) in [
@@ -535,9 +594,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         }
     }
     // Upgraded databases: RQ Job gained `queue` with queue lanes.
-    if defs
-        .iter()
-        .any(|d| d.name == "RQ Job" && d.field("queue").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "RQ Job" && d.field("queue").is_none())
     {
         let now_q = crate::naming::now_str();
         let _ = conn
@@ -552,9 +612,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .await;
     }
     // Upgraded databases: ToDo gained assignment_rule with Assignment Rules.
-    if defs
-        .iter()
-        .any(|d| d.name == "ToDo" && d.field("assignment_rule").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "ToDo" && d.field("assignment_rule").is_none())
     {
         let now_ar = crate::naming::now_str();
         let _ = conn
@@ -569,9 +630,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .await;
     }
     // Upgraded databases: File gained `folder` in the Files page slice.
-    if defs
-        .iter()
-        .any(|d| d.name == "File" && d.field("folder").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "File" && d.field("folder").is_none())
     {
         let now_folder = crate::naming::now_str();
         let _ = conn
@@ -585,9 +647,10 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ))
             .await;
     }
-    if defs
-        .iter()
-        .any(|d| d.name == "Email Queue" && d.field("sender").is_none())
+    if full
+        && defs
+            .iter()
+            .any(|d| d.name == "Email Queue" && d.field("sender").is_none())
     {
         let now_cf = crate::naming::now_str();
         for (cname, fname, label, ftype, options) in [
@@ -650,14 +713,26 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             }
         }
     }
-    // Sync merged tables so custom field columns exist.
+    // Sync merged tables so custom field columns exist. On a reload,
+    // only DocTypes whose merged definition changed (a DocType save, a
+    // Custom Field / Property Setter target, a new built-in) need the
+    // sync; the rest were synced by the previous load in this process.
     for dt in &merged {
-        dt.ensure_table(&turso)
-            .await
-            .map_err(|err| Error::Message(format!("sync merged table for {}: {err}", dt.name)))?;
+        let changed = match &previous {
+            None => true,
+            Some(prev) => {
+                prev.get(&dt.name).map(|s| s.as_str())
+                    != Some(serde_json::to_string(dt).unwrap_or_default().as_str())
+            }
+        };
+        if changed {
+            dt.ensure_table(&turso).await.map_err(|err| {
+                Error::Message(format!("sync merged table for {}: {err}", dt.name))
+            })?;
+        }
     }
     // Seed Module Def records for every module in use.
-    if merged.iter().any(|d| d.name == "Module Def") {
+    if full && merged.iter().any(|d| d.name == "Module Def") {
         let mut modules: Vec<String> = Vec::new();
         for dt in &merged {
             let m = dt.module.trim();
@@ -674,7 +749,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         }
     }
     // Seed the default domains (Frappe ships one per site flavour).
-    if merged.iter().any(|d| d.name == "Domain") {
+    if full && merged.iter().any(|d| d.name == "Domain") {
         let now_dom = crate::naming::now_str();
         for name in ["Education", "Healthcare", "Manufacturing"] {
             let _ = conn
@@ -693,7 +768,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     }
     // Seed the default English language (User.language defaults to "en",
     // and Language is a Link target).
-    if merged.iter().any(|d| d.name == "Language") {
+    if full && merged.iter().any(|d| d.name == "Language") {
         let now_lang = crate::naming::now_str();
         let _ = conn
             .execute_raw(Statement::from_sql_and_values(
@@ -709,7 +784,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
     // Seed minimal geo/contact reference data (Frappe ships the full
     // country/currency lists; a starter subset keeps Links valid out of
     // the box and is fully editable from the Desk).
-    if merged.iter().any(|d| d.name == "Country") {
+    if full && merged.iter().any(|d| d.name == "Country") {
         let now_geo = crate::naming::now_str();
         for (name, code) in [("India", "IN"), ("United States", "US")] {
             let _ = conn
@@ -727,7 +802,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
-    if merged.iter().any(|d| d.name == "Currency") {
+    if full && merged.iter().any(|d| d.name == "Currency") {
         let now_geo = crate::naming::now_str();
         for (name, symbol) in [("INR", "₹"), ("USD", "$")] {
             let _ = conn
@@ -745,7 +820,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
-    if merged.iter().any(|d| d.name == "Salutation") {
+    if full && merged.iter().any(|d| d.name == "Salutation") {
         let now_geo = crate::naming::now_str();
         for name in ["Mr", "Ms"] {
             let _ = conn
@@ -762,7 +837,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
                 .await;
         }
     }
-    if merged.iter().any(|d| d.name == "Gender") {
+    if full && merged.iter().any(|d| d.name == "Gender") {
         let now_geo = crate::naming::now_str();
         for name in ["Male", "Female"] {
             let _ = conn
@@ -780,7 +855,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         }
     }
     // Seed the default Home workspace (Frappe ships one per site).
-    if merged.iter().any(|d| d.name == "Workspace") {
+    if full && merged.iter().any(|d| d.name == "Workspace") {
         let now = crate::naming::now_str();
         let content = serde_json::json!({
             "header": { "title": "Home" },
@@ -807,7 +882,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             .await;
     }
     // Demo Number Card + Dashboard Chart referenced by the Home workspace.
-    if merged.iter().any(|d| d.name == "Number Card") {
+    if full && merged.iter().any(|d| d.name == "Number Card") {
         let now2 = crate::naming::now_str();
         let _ = conn
             .execute_raw(Statement::from_sql_and_values(
@@ -820,7 +895,7 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
             ))
             .await;
     }
-    if merged.iter().any(|d| d.name == "Dashboard Chart") {
+    if full && merged.iter().any(|d| d.name == "Dashboard Chart") {
         let now2 = crate::naming::now_str();
         let _ = conn
             .execute_raw(Statement::from_sql_and_values(

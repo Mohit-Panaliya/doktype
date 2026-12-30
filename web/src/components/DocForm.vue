@@ -1261,6 +1261,18 @@ onUnmounted(() => {
   unsubscribeEvents = null
 })
 
+/* Keyboard-first form work (TrailBase borrow): Ctrl/Cmd+S saves from
+   anywhere in the form, matching Desk expectations; the browser's own
+   save-page dialog is suppressed while a document form is mounted. */
+function onFormKeydown(ev: KeyboardEvent) {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+    ev.preventDefault()
+    void save()
+  }
+}
+onMounted(() => window.addEventListener('keydown', onFormKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onFormKeydown))
+
 onMounted(load)
 watch(
   () => [props.doctype, props.name],
@@ -1449,6 +1461,7 @@ watch(
           size="sm"
           icon-left="lucide-check"
           :label="__('Save', 'form')"
+          title="Ctrl+S"
           :loading="saving"
           :disabled="isReadOnlyDoc || scriptFlags.disableSave"
           @click="save"

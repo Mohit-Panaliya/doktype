@@ -1887,7 +1887,8 @@ async fn call(
                 "subject": subject,
                 "sender": args.str("sender").unwrap_or(""),
                 "content": args.str("content").unwrap_or(""),
-                "communication_type": "Email",
+                "communication_medium": "Email",
+                "communication_type": "Communication",
                 "sent_or_received": "Received",
                 "reference_doctype": doctype,
                 "reference_name": saved_name,
@@ -3081,6 +3082,356 @@ async fn call(
                 .to_string();
             let out = crate::scripts::eval_snippet(&ctx, &code).map_err(engine_error)?;
             message(out)
+        }
+
+        // Schema graph for the Desk ERD (borrowed from TrailBase's ERD):
+        // every DocType as a node with its fields, every Link / Table
+        // field as a typed edge. System Manager-gated like the console.
+        "doktype.db.erd" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Database tools are restricted to administrators"));
+            }
+            let defs = registry.list();
+            let known: std::collections::HashSet<String> =
+                defs.iter().map(|d| d.name.clone()).collect();
+            let mut edges = Vec::new();
+            let mut doctypes = Vec::new();
+            for dt in &defs {
+                let fields: Vec<JsonValue> = dt
+                    .fields
+                    .iter()
+                    .filter(|f| !f.fieldname.is_empty() && !f.is_layout())
+                    .map(|f| {
+                        json!({
+                            "fieldname": f.fieldname,
+                            "fieldtype": f.fieldtype.as_str(),
+                            "label": f.label_or_name(),
+                            "options": f.options.trim(),
+                        })
+                    })
+                    .collect();
+                for f in dt.fields.iter().filter(|f| !f.fieldname.is_empty()) {
+                    let (kind, to) = if f.fieldtype.0 == "Link" {
+                        ("link", f.options.trim().to_string())
+                    } else if f.fieldtype.is_table() {
+                        ("table", f.options.trim().to_string())
+                    } else if f.fieldtype.0 == "Dynamic Link" {
+                        ("dynamic_link", String::new())
+                    } else {
+                        continue;
+                    };
+                    if kind == "link" && !known.contains(&to) {
+                        continue;
+                    }
+                    if kind == "table" && !known.contains(&to) {
+                        continue;
+                    }
+                    edges.push(json!({
+                        "from": dt.name,
+                        "field": f.fieldname,
+                        "to": to,
+                        "kind": kind,
+                    }));
+                }
+                doctypes.push(json!({
+                    "name": dt.name,
+                    "table": dt.table(),
+                    "module": dt.module,
+                    "istable": dt.istable,
+                    "issingle": dt.issingle,
+                    "is_virtual": dt.is_virtual,
+                    "fields": fields,
+                }));
+            }
+            message(json!({ "doctypes": doctypes, "edges": edges }))
+        }
+
+        // Read-only SQL console (TrailBase-style): a single SELECT / WITH /
+        // PRAGMA / EXPLAIN statement, row-capped. The Desk System Console
+        // SQL tab is the only intended caller; System Manager-gated.
+        "doktype.db.query" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Database tools are restricted to administrators"));
+            }
+            let sql = args
+                .str("sql")
+                .ok_or_else(|| missing("sql"))?
+                .trim()
+                .trim_end_matches(';')
+                .trim()
+                .to_string();
+            if sql.is_empty() {
+                return Err(Error::BadRequest("sql is required".into()));
+            }
+            if sql.contains(';') {
+                return Err(Error::BadRequest(
+                    "Only a single SQL statement is allowed".into(),
+                ));
+            }
+            let first = sql
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_ascii_uppercase();
+            if !matches!(first.as_str(), "SELECT" | "WITH" | "PRAGMA" | "EXPLAIN") {
+                return Err(Error::BadRequest(
+                    "Only SELECT, WITH, PRAGMA or EXPLAIN queries are allowed".into(),
+                ));
+            }
+            // Reject data-modifying keywords outside string literals
+            // (a WITH ... SELECT stays read-only; SQLite has no
+            // data-modifying CTEs, but SELECT ... INTO-style slips do not
+            // exist here either — this is defense in depth).
+            {
+                let mut bare = String::with_capacity(sql.len());
+                let mut chars = sql.chars().peekable();
+                while let Some(c) = chars.next() {
+                    if c == '\'' || c == '"' {
+                        // skip the quoted literal ('' / "" are escapes)
+                        while let Some(q) = chars.next() {
+                            if q == c {
+                                if chars.peek() == Some(&c) {
+                                    chars.next();
+                                } else {
+                                    break;
+                                }
+                            }
+                        }
+                        bare.push(' ');
+                    } else {
+                        bare.push(c);
+                    }
+                }
+                const FORBIDDEN_SQL: [&str; 10] = [
+                    "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", "REPLACE",
+                    "VACUUM", "ATTACH", "DETACH",
+                ];
+                for token in bare
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .filter(|t| !t.is_empty())
+                {
+                    if FORBIDDEN_SQL.contains(&token.to_ascii_uppercase().as_str()) {
+                        return Err(Error::BadRequest(
+                            "Only read-only queries are allowed in the SQL console".into(),
+                        ));
+                    }
+                }
+            }
+            let limit: i64 = args
+                .str("limit")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(100)
+                .clamp(1, 500);
+            let effective = if first == "SELECT" || first == "WITH" {
+                format!("SELECT * FROM ({sql}) LIMIT {}", limit + 1)
+            } else {
+                sql.clone()
+            };
+            let rows = db
+                .connection()
+                .query_all_raw(Statement::from_string(DbBackend::Sqlite, effective))
+                .await
+                .map_err(|err| Error::BadRequest(format!("Query failed: {err}")))?;
+            let columns = rows
+                .first()
+                .map(|row| row.column_names())
+                .unwrap_or_default();
+            let truncated = rows.len() > limit as usize;
+            let out_rows: Vec<JsonValue> = rows
+                .iter()
+                .take(limit as usize)
+                .map(|row| {
+                    JsonValue::Array(
+                        columns.iter().map(|c| report_cell(row, c)).collect(),
+                    )
+                })
+                .collect();
+            message(json!({
+                "columns": columns,
+                "rows": out_rows,
+                "row_count": out_rows.len(),
+                "truncated": truncated,
+            }))
+        }
+
+        // Link-integrity audit: doktype enforces Link targets at write
+        // time in the document engine, but rows can still dangle after a
+        // forced delete or a direct SQL edit. This scan reports them
+        // (capped per field) instead of pretending DB-level FKs exist.
+        "doktype.db.integrity" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Database tools are restricted to administrators"));
+            }
+            let conn = db.connection();
+            let mut orphans: Vec<JsonValue> = Vec::new();
+            let mut checked_fields = 0usize;
+            let mut truncated = false;
+            for dt in registry.list() {
+                if dt.is_virtual || dt.issingle {
+                    continue;
+                }
+                for field in dt.data_fields() {
+                    let ftype = field.fieldtype.0.as_str();
+                    if ftype != "Link" && ftype != "Dynamic Link" {
+                        continue;
+                    }
+                    checked_fields += 1;
+                    let table =
+                        crate::doctype::quote_ident(&crate::doctype::table_name(&dt.name));
+                    let column = crate::doctype::quote_ident(&field.fieldname);
+                    if ftype == "Link" {
+                        let target = field.options.trim().to_string();
+                        if target.is_empty() {
+                            continue;
+                        }
+                        if target.eq_ignore_ascii_case("DocType") {
+                            let rows = conn
+                                .query_all_raw(Statement::from_string(
+                                    DbBackend::Sqlite,
+                                    format!(
+                                        "SELECT \"name\" AS doc, {column} AS val FROM {table} \
+                                         WHERE {column} IS NOT NULL AND {column} <> '' LIMIT 501"
+                                    ),
+                                ))
+                                .await
+                                .unwrap_or_default();
+                            for row in &rows {
+                                let val = row
+                                    .try_get::<String>("", "val")
+                                    .unwrap_or_default();
+                                if !registry.contains(&val) {
+                                    if orphans.len() >= 100 {
+                                        truncated = true;
+                                    } else {
+                                        orphans.push(json!({
+                                            "doctype": dt.name, "field": field.fieldname,
+                                            "doc": row.try_get::<String>("", "doc").unwrap_or_default(),
+                                            "value": val, "target": target, "kind": "link",
+                                        }));
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                        let Some(target_dt) = registry.get(&target) else {
+                            continue;
+                        };
+                        if target_dt.is_virtual || target_dt.issingle {
+                            continue;
+                        }
+                        let target_table = crate::doctype::quote_ident(
+                            &crate::doctype::table_name(&target),
+                        );
+                        let rows = conn
+                            .query_all_raw(Statement::from_string(
+                                DbBackend::Sqlite,
+                                format!(
+                                    "SELECT c.\"name\" AS doc, c.{column} AS val FROM {table} c \
+                                     LEFT JOIN {target_table} p ON p.\"name\" = c.{column} \
+                                     WHERE c.{column} IS NOT NULL AND c.{column} <> '' \
+                                       AND p.\"name\" IS NULL LIMIT 20"
+                                ),
+                            ))
+                            .await
+                            .unwrap_or_default();
+                        for row in &rows {
+                            if orphans.len() >= 100 {
+                                truncated = true;
+                                break;
+                            }
+                            orphans.push(json!({
+                                "doctype": dt.name, "field": field.fieldname,
+                                "doc": row.try_get::<String>("", "doc").unwrap_or_default(),
+                                "value": row.try_get::<String>("", "val").unwrap_or_default(),
+                                "target": target, "kind": "link",
+                            }));
+                        }
+                    } else {
+                        // Dynamic Link: the target DocType comes from the
+                        // row's own pointer field, so check per row.
+                        let pointer = field.options.trim();
+                        if pointer.is_empty() {
+                            continue;
+                        }
+                        let pointer_col = crate::doctype::quote_ident(pointer);
+                        let rows = conn
+                            .query_all_raw(Statement::from_string(
+                                DbBackend::Sqlite,
+                                format!(
+                                    "SELECT \"name\" AS doc, {column} AS val, {pointer_col} AS ptr \
+                                     FROM {table} WHERE {column} IS NOT NULL AND {column} <> '' \
+                                     LIMIT 1000"
+                                ),
+                            ))
+                            .await
+                            .unwrap_or_default();
+                        let mut cache: std::collections::HashMap<(String, String), bool> =
+                            std::collections::HashMap::new();
+                        for row in &rows {
+                            let val = row.try_get::<String>("", "val").unwrap_or_default();
+                            let ptr = row.try_get::<String>("", "ptr").unwrap_or_default();
+                            let ok = if ptr.is_empty() {
+                                false
+                            } else if ptr.eq_ignore_ascii_case("DocType") {
+                                registry.contains(&val)
+                            } else {
+                                match registry.get(&ptr) {
+                                    None => false,
+                                    Some(tdt) if tdt.is_virtual || tdt.issingle => true,
+                                    Some(_) => {
+                                        let key = (ptr.clone(), val.clone());
+                                        match cache.get(&key) {
+                                            Some(v) => *v,
+                                            None => {
+                                                let found = conn
+                                                    .query_all_raw(
+                                                        Statement::from_sql_and_values(
+                                                            DbBackend::Sqlite,
+                                                            format!(
+                                                                "SELECT 1 FROM {} WHERE \"name\" = ? LIMIT 1",
+                                                                crate::doctype::quote_ident(
+                                                                    &crate::doctype::table_name(&ptr)
+                                                                )
+                                                            ),
+                                                            [sea_orm::Value::String(Some(
+                                                                val.clone(),
+                                                            ))],
+                                                        ),
+                                                    )
+                                                    .await
+                                                    .map(|r| !r.is_empty())
+                                                    .unwrap_or(false);
+                                                cache.insert(key, found);
+                                                found
+                                            }
+                                        }
+                                    }
+                                }
+                            };
+                            if !ok {
+                                if orphans.len() >= 100 {
+                                    truncated = true;
+                                    break;
+                                }
+                                orphans.push(json!({
+                                    "doctype": dt.name, "field": field.fieldname,
+                                    "doc": row.try_get::<String>("", "doc").unwrap_or_default(),
+                                    "value": val, "target": ptr, "kind": "dynamic_link",
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+            message(json!({
+                "orphans": orphans,
+                "orphan_count": orphans.len(),
+                "checked_fields": checked_fields,
+                "truncated": truncated,
+            }))
         }
 
         // Per-user DocType settings (Frappe frappe.model.utils.user_settings):

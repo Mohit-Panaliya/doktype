@@ -13,6 +13,11 @@ const BATCH_PAUSE_MS: u64 = 15;
 
 static BACKFILLING: AtomicBool = AtomicBool::new(false);
 
+/// Path of the database whose schema-meta tables `ensure_meta` already
+/// created in this process. `sync_types` runs per DocType per registry
+/// load, so the three CREATEs must not repeat hundreds of times.
+static META_READY_PATH: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
 fn now() -> String {
     chrono::Utc::now()
         .naive_utc()
@@ -32,6 +37,13 @@ pub struct ColumnTypeChange {
 }
 
 pub async fn ensure_meta(db: &TursoDb) -> Result<()> {
+    let path = db.path();
+    {
+        let ready = META_READY_PATH.lock().unwrap();
+        if ready.as_deref() == Some(path.as_str()) {
+            return Ok(());
+        }
+    }
     for statement in [
         "CREATE TABLE IF NOT EXISTS \"__doktype_schema_type\" (\
            \"doctype\" TEXT NOT NULL, \"fieldname\" TEXT NOT NULL, \
@@ -52,6 +64,7 @@ pub async fn ensure_meta(db: &TursoDb) -> Result<()> {
             .await
             .map_err(|err| Error::Message(format!("schema migration bootstrap: {err}")))?;
     }
+    *META_READY_PATH.lock().unwrap() = Some(path);
     Ok(())
 }
 
@@ -73,18 +86,22 @@ pub async fn sync_types(
     let rows = conn
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
-            "SELECT \"fieldname\", \"sql_type\" FROM \"__doktype_schema_type\" WHERE \"doctype\" = ?",
+            "SELECT \"fieldname\", \"sql_type\", \"declared_type\" FROM \"__doktype_schema_type\" WHERE \"doctype\" = ?",
             [Value::String(Some(doctype.to_string()))],
         ))
         .await
         .map_err(sea)?;
-    let mut stored: HashMap<String, String> = HashMap::new();
+    // (desired sql_type, declared type recorded at last sync)
+    let mut stored: HashMap<String, (String, String)> = HashMap::new();
     for row in rows {
         if let (Ok(name), Ok(sql)) = (
             row.try_get::<String>("", "fieldname"),
             row.try_get::<String>("", "sql_type"),
         ) {
-            stored.insert(name, sql);
+            let declared = row
+                .try_get::<String>("", "declared_type")
+                .unwrap_or_default();
+            stored.insert(name, (sql, declared));
         }
     }
 
@@ -111,7 +128,7 @@ pub async fn sync_types(
                 .await
                 .map_err(sea)?;
             }
-            Some(previous) if &previous != sql_type => {
+            Some((previous, _previous_declared)) if &previous != sql_type => {
                 conn.execute_raw(Statement::from_sql_and_values(
                     DbBackend::Sqlite,
                     "INSERT INTO \"__doktype_schema_migration\" \
@@ -149,6 +166,10 @@ pub async fn sync_types(
                     from_type: previous,
                     to_type: sql_type.clone(),
                 });
+            }
+            Some((_, previous_declared)) if previous_declared == declared_type => {
+                // Recorded state already matches — no write. This is the
+                // warm path (every DocType on every registry reload).
             }
             Some(_) => {
                 // Same desired type; keep recorded declared type fresh.
