@@ -375,8 +375,14 @@ Turso: enabled Turso's `sync` feature in the vendored `sea-orm-turso`
 adapter — `DOKTYPE_TURSO_REMOTE_URL` (+ `DOKTYPE_TURSO_AUTH_TOKEN`)
 makes the local file a synced replica with a background push/pull loop
 (compile-verified, local default unchanged; **not live-tested** against
-Turso Cloud — needs a maintainer account/URL; scheduler remains
-per-process, run one designated scheduler replica). Chrome printing:
+Turso Cloud — attempted 2026-12-30 with a maintainer org token: the org
+has no groups/databases and the API rejects every location code for
+group creation, so a group must first be created in the Turso dashboard
+(or a token minted with `group:configure` scope + valid locations),
+then a database + scoped DB token created and
+`DOKTYPE_TURSO_REMOTE_URL`/`DOKTYPE_TURSO_AUTH_TOKEN` set — the retry is
+a five-minute manual step, nothing was provisioned by the attempts;
+scheduler remains per-process, run one designated scheduler replica). Chrome printing:
 optional sidecar (above). Deployment: `deploy:stack` task + `deploy/`
 templates + `scripts/install.sh` (checksum/signature-verifying
 installer, `--service`/`--domain`), Caddy-managed automatic certificates.
