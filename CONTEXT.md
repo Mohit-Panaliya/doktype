@@ -303,3 +303,26 @@ Verdict: capture/replay is not a viable authenticated-API regression
 corpus here; `scripts/parity.py` (296 checks) + smoke scripts remain
 the harness. The capture metadata trace is still useful as a traffic
 shape record during debugging.
+
+### Obscura UI verification (2026-12-30)
+
+Installed Obscura 0.3.0 (headless Rust browser engine,
+github.com/h4ckf0r0day/obscura) into `/tmp/opencode/obscura` and
+registered it as an OpenCode MCP server
+(`~/.config/opencode/opencode.json`, stdio, `--allow-private-network`
+for loopback dev). Drove the real Desk with it: login, DocTypes index
+(109 doctypes render), ToDo list, direct-load new-record form (fill +
+Save -> record persisted, toast shown), Settings page, and the public
+Web Form guest flow (seeded form renders, submit persists). Findings:
+Obscura's V8/layout engine diverges from Chromium in two places —
+client-side route transitions can hit a Vue runtime error
+("Cannot destructure property 'bum'") so forms load via direct
+navigation, and some flex rows clip in screenshots (view-switcher,
+Submit row) while DOM snapshots remain correct. Playwright/Chromium
+remains the deterministic gate; Obscura is a complementary real-engine
+check. Mirage Browser was assessed but not adopted: desktop app with
+per-profile policies requiring manual setup, no headless server in
+this environment, and no LLM API keys are configured here for an
+autonomous assistant loop. "Computer-use" pixel-coordinate driving is
+not available (no such tool installed); DOM-ref driving via Obscura
+MCP covers the same flows more reliably.

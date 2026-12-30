@@ -14,6 +14,13 @@
 #
 # Run:  bash scripts/ui/run-all.sh [smoke-name ...]   (default: all)
 # The main Desk smoke (scripts/ui-smoke.mjs) is included last.
+#
+# Obscura (optional real-engine check, not part of this deterministic
+# suite): the Rust headless browser registered as an MCP server in
+# ~/.config/opencode/opencode.json (obscura mcp --allow-private-network).
+# Drive it from the agent with the obscura tools: navigate, snapshot,
+# fill by ref, click, screenshot. Install: download obscura-x86_64-linux
+# from github.com/h4ckf0r0day/obscura releases into /tmp/opencode/obscura.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 export PATH="$HOME/.cargo/bin:$PATH"
