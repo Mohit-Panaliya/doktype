@@ -34,7 +34,7 @@ stands on. Detail: [DocType matrix](doctype-matrix.md).
 | Global search + saved filters | ✅ | `src/search.rs`, `List Filter` doctype |
 | Scheduler (cron) + persistent `RQ Job` queue | ✅ | `src/scheduler.rs`, workers |
 | Cache (TTL, per-user namespaces, tag invalidation) | ✅ | `src/cache.rs` |
-| Email queue + retries + file outbox | ✅ | `src/mail.rs` (templates/accounts are Tier 3) |
+| Email queue + retries + file outbox | ✅ | `src/mail.rs`: structured recipient rows, rendered MIME in `message`, Sending/Partially Sent lifecycle, priority/send_after ordering, per-recipient SMTP transactions, file-outbox fallback; `scripts/email.sh` 24/24 (local SMTP capture) + live Brevo STARTTLS send (2026-12-30) |
 | Realtime SSE (`doc_update`) | ✅ | `src/realtime.rs` (more event types are Tier 3) |
 | Workflow states/transitions/actions | ✅ | `src/workflow.rs`, Desk buttons |
 | Version history (`tabVersion`) + Desk tab | ✅ | engine-written on every mutation |
@@ -148,7 +148,7 @@ Renderers over existing Meta + list APIs — no new storage models.
 | Notification rules (event triggers, condition, channels) | ✅ | New/Save/Value Change/Submit/Cancel with QuickJS conditions; Email + System Notification channels (Notification Log), recipient resolution incl. by-role/document-field, Email Template rendering |
 | Webhooks (outbound on doc events) | ✅ | Webhook doctype seeded; JSON/form bodies, custom headers, HMAC signature, fire-and-forget delivery |
 | Email templates | ✅ | Email Template doctype seeded; subject/response/response_html rendered (notifications + `doktype.email.render_template`), HTML part in queue sends |
-| Email accounts (sender selection rules) | ✅ | Email Account doctype seeded; send-time resolution (explicit pin → sender match → default_outgoing → first enabled) with real SMTP (lettre, TLS/SSL/auth); file outbox fallback when no account qualifies |
+| Email accounts (sender selection rules) | ✅ | Email Account seeded (outgoing TLS `use_ssl_for_outgoing` vs STARTTLS `use_tls`, AUTH/no-auth, signature/footer/always_bcc/reply-to_addresses decoration, `always_use_account_*_as_sender*`); resolution explicit pin → sender match → default_outgoing → first enabled → env fallback (`DOKTYPE_SMTP_*`); real SMTP via lettre `send_raw` (verified vs local capture + Brevo) |
 | Mail-to-doc (`email_append_to`, subject/sender derivation) | ✅ | `email_append_to` + subject/sender/sender_name/recipient_account meta fields; `doktype.email.receive` creates the target doc (ignore_mandatory) and a linked Communication; 140-char subject cap; admin-gated; `scripts/mailtodoc.sh` 9/9. No IMAP pulling (mail handed in) and always creates (no subject matching) |
 | Print pipeline: HTML print formats | 🟡 | HTML/Jinja formats now **execute** for preview + browser print: `print_format_type` Typst/Jinja, `html`/`css`, `doktype.print.render_html` (MiniJinja with doc context, CSS and letterhead), Desk preview renders them in the dialog; server-side HTML→PDF still impossible (Typst is the only PDF engine; Frappe itself needs external wkhtmltopdf/Chrome) |
 | Letter Head | ✅ | Seeded; applied in `download_pdf` (format-pinned or default), HTML→text conversion, Typst markup supported, disabled skipped (images pending) |
