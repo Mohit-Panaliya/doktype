@@ -202,6 +202,7 @@ async fn log_request(
         .ok_or_else(|| "integration request has no name".to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn finish_log(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,

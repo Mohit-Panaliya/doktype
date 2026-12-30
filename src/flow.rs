@@ -297,6 +297,7 @@ async fn load_session_doc(
         .map_err(|err| err.to_string())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn new_session(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
