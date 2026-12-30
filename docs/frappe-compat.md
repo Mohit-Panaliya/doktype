@@ -25,7 +25,7 @@ for the capability matrix per edition.
 
 | Area | doktype full vs Frappe bench | Parity | Main remaining gaps |
 | --- | --- | --- | --- |
-| DocType engine & tables | Runtime registry, `tab<DocType>` sync, naming series, child tables, Singles save/get | ✅ Full | Desk page for Single DocTypes |
+| DocType engine & tables | Runtime registry, `tab&lt;DocType&gt;` sync, naming series, child tables, Singles save/get | ✅ Full | Desk page for Single DocTypes |
 | Document lifecycle | submit/cancel/amend, rename, versions, duplicate/bulk edit | ✅ Full | — |
 | Field behavior | reqd/unique/defaults, link existence, precision formatting | 🟡 Partial | `fetch_from` applied on save (+ Desk fetch-confirm prompt); `depends_on`/`mandatory_depends_on` Desk-evaluated only |
 | Permissions & auth | roles, permlevel masking, `if_owner`, user permissions, doc shares, sid/CSRF sessions, API keys | ✅ Full | Role-profile expansion, key rotation, configurable password policy |
@@ -45,7 +45,7 @@ for the capability matrix per edition.
 | Apps & extensibility | Server Scripts (QuickJS hooks + `script.*` APIs), app bundles (export/import/watch), Client Scripts (Form/List), patches runner, MCP (all 13 Frappe tools, method tools System-Manager-gated) | 🟡 Partial | Bench app ecosystem; HTTP-bound builtins reachable only via REST (MCP call_method subset); Flow daemon/RAG, Studio visual editor, LDAP/Google sync depth |
 | Translations | `Language`/`Translation` doctypes, `frappe.translate.*` methods, Desk `__()`, `.po` import/export (contexts + plurals) via `doktype.translate.import_po`/`export_po` | 🟡 Partial | Remaining UI string coverage |
 | Multi-tenancy & scaling | single site per binary, by design | ❌ Missing (intentional) | One process owns the Turso file; sites/horizontal scaling are optional-later |
-| Websites / portals / web forms | Web Forms engine (published gate, whitelisted fields, Frappe `/list|new|<name>|<name>/edit` subroutes), portal (`/me` account + `/portal/<route>` lists/details), bare web-view routes (incl. dynamic `<field>` templates), published Web Pages (incl. dynamic routes), Website Themes with SCSS-subset compilation | 🟡 Partial | Full Sass `@extend`/partials |
+| Websites / portals / web forms | Web Forms engine (published gate, whitelisted fields, Frappe `/list|new|&lt;name&gt;|&lt;name&gt;/edit` subroutes), portal (`/me` account + `/portal/&lt;route&gt;` lists/details), bare web-view routes (incl. dynamic `&lt;field&gt;` templates), published Web Pages (incl. dynamic routes), Website Themes with SCSS-subset compilation | 🟡 Partial | Full Sass `@extend`/partials |
 
 Counted across the exact + detailed tables below: **79 ✅ done · 25 🟡 partial · 8 ❌ missing** (112 tracked capabilities; the summary above is a rolled-up view of the same items). In short: the DocType/document/permissions core and
 the Frappe *protocol* surface (both Desks, REST v1/v2, `/api/method`) are at
@@ -121,8 +121,8 @@ feature-level roll-up.
 | Dashboard Chart & Number Card | ✅ Shipped | Number Cards + Dashboard Charts seeded and rendered on Workspaces (group-by bars over the list API); see the parity matrix |
 | Auto Repeat | ✅ Shipped | `Auto Repeat` doctype + scheduler tick copies the reference doc on schedule (frequency/repeat_on_day honoured, optional submit) |
 | Assignment Rule (auto-assign on create) | ✅ Shipped | `Assignment Rule` + users child seeded; save hooks unassign→assign (round robin/load balancing/based-on-field) |
-| Web Page / portal | 🟡 Partial | Published Web Pages (`/webpages/<route>` incl. dynamic routes, MiniJinja, blocks, date windows), portal (`/me` account section + profile/password/connected-apps, `/portal/<route>` lists/details with timeline), slideshows, context scripts; full Sass `@extend`/partials pending |
-| Web Forms | ✅ Shipped | `Web Form`/`Web Form Field` seeded; public pages at `/webform/<route>` with Frappe subroutes (`/list`, `/new`, `/<name>`, `/<name>/edit`): published gate, whitelisted fields, read-only stripping, `login_required`, `allow_edit`/`allow_multiple`, ownership rules or `apply_document_permissions`; `scripts/webform.sh` 19 checks + browser smoke |
+| Web Page / portal | 🟡 Partial | Published Web Pages (`/webpages/&lt;route&gt;` incl. dynamic routes, MiniJinja, blocks, date windows), portal (`/me` account section + profile/password/connected-apps, `/portal/&lt;route&gt;` lists/details with timeline), slideshows, context scripts; full Sass `@extend`/partials pending |
+| Web Forms | ✅ Shipped | `Web Form`/`Web Form Field` seeded; public pages at `/webform/&lt;route&gt;` with Frappe subroutes (`/list`, `/new`, `/&lt;name&gt;`, `/&lt;name&gt;/edit`): published gate, whitelisted fields, read-only stripping, `login_required`, `allow_edit`/`allow_multiple`, ownership rules or `apply_document_permissions`; `scripts/webform.sh` 19 checks + browser smoke |
 
 ## Desk UI (Frappe's own frontend)
 
@@ -132,7 +132,7 @@ feature-level roll-up.
 | v16 boot payload | ✅ `workspaces.pages` (Home shell), `module_sidebars`, `canonical_shell`, `entity_module`, `module_app`, `home_shell`, `docs` metas, `page_info`, permission lists | vendored-Desk boot workspace stays synthetic single "Home"; the native `/home` reads real Workspace docs (shipped) |
 | Session/cookies expected by `request.js` | ✅ `sid`, `csrf_token`, `user_id` (percent-encoded), cleared on logout | — |
 | Desk method surface | ✅ `getdoctype`, `getdoc`, `get_docinfo`, `get_desktop_page`, `search_link`, boot translations/session defaults/user permissions/recent tasks, `savedocs`/`submit`/`cancel` | further `frappe.*` calls surfaced by UI testing |
-| REST v2 used by `db.js` | ✅ `document/<dt>` GET/QUERY/POST, `document/<dt>/<name>` GET/PATCH/PUT/DELETE (trailing-slash aliases), `doctype/<dt>/count`, `doctype/<dt>/meta`; mirrored under `/admin/api/v2` | — |
+| REST v2 used by `db.js` | ✅ `document/&lt;dt&gt;` GET/QUERY/POST, `document/&lt;dt&gt;/&lt;name&gt;` GET/PATCH/PUT/DELETE (trailing-slash aliases), `doctype/&lt;dt&gt;/count`, `doctype/&lt;dt&gt;/meta`; mirrored under `/admin/api/v2` | — |
 | Upgrade path | 🟡 bundles rebuilt from `desk/FRAPPE_SHA` | build scripted in vendoring notes, not yet a `make` target |
 
 ## DocType engine
@@ -140,7 +140,7 @@ feature-level roll-up.
 | Frappe feature | doktype today | Gap |
 | --- | --- | --- |
 | DocType JSON (fields, options, child tables) | ✅ runtime registry | — |
-| `tab<DocType>` tables, auto schema sync | ✅ initializer + ALTER sync | — |
+| `tab&lt;DocType&gt;` tables, auto schema sync | ✅ initializer + ALTER sync | — |
 | naming series + modes (`.YYYY.`/`{token}`/`#` runs, hash, `field:`, `naming_series:`, `autoincrement`, `UUID`, `prompt`, Document Naming Rule) | ✅ engine; prompt without a name errors with Frappe's message and the Desk answers with a name dialog | — |
 | Standard columns + child table columns | ✅ | — |
 | `owner/creation/modified/modified_by/docstatus/idx` | ✅ | — |
