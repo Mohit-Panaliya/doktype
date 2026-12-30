@@ -485,11 +485,17 @@ pub async fn tick_waits(
                 }
             }
         }
-        let prior_steps: Vec<Json> = row
-            .get("steps")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+        // List projections exclude child tables: reload for steps.
+        let prior_steps: Vec<Json> =
+            match document_service::get(db, registry, "Automation Run", &run_name, &admin).await {
+                Ok(full) => full
+                    .as_json()
+                    .get("steps")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
         // resume_step is 1-based idx of the Wait step; resume AFTER it.
         let start_idx = resume_step as usize;
         let _ = execute_flow_from(
@@ -846,6 +852,9 @@ async fn execute_flow(
     execute_flow_from(ctx, db, registry, flow, doc_json, actor, payload, None).await
 }
 
+type ResumeState = Option<(String, usize, HashMap<String, String>, Vec<Json>)>;
+
+#[allow(clippy::too_many_arguments)]
 async fn execute_flow_from(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
@@ -854,7 +863,7 @@ async fn execute_flow_from(
     doc_json: &Json,
     actor: &str,
     payload: &Json,
-    resume: Option<(String, usize, HashMap<String, String>, Vec<Json>)>,
+    resume: ResumeState,
 ) -> Result<(), String> {
     if resume.is_none() && !condition_matches(flow, doc_json) {
         return Ok(());
