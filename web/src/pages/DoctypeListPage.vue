@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { __ } from '../i18n'
 import { useRouter } from 'vue-router'
 import { Badge, Button, TextInput } from '../ui'
 import { paths } from '../router'
@@ -71,14 +72,14 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="DocTypes" :subtitle="`${rows.length} DocType${rows.length === 1 ? '' : 's'} · ${tableCount} child table${tableCount === 1 ? '' : 's'}`">
+    <PageHeader :title="__('DocTypes')" :subtitle="`${rows.length} DocType${rows.length === 1 ? '' : 's'} · ${tableCount} child table${tableCount === 1 ? '' : 's'}`">
       <template #actions>
         <div class="w-56">
           <TextInput
             v-model="query"
             size="sm"
             variant="subtle"
-            placeholder="Search DocTypes…"
+            :placeholder="__('Search DocTypes…')"
           >
             <template #prefix>
               <span class="lucide-search size-4 text-ink-gray-5" />
@@ -90,7 +91,7 @@ onMounted(load)
           variant="solid"
           size="sm"
           icon-left="lucide-plus"
-          label="New DocType"
+          :label="__('New DocType')"
           @click="router.push(paths.builder())"
         />
       </template>
@@ -114,7 +115,7 @@ onMounted(load)
           </div>
           <p class="text-sm font-medium text-ink-gray-8">Could not load DocTypes</p>
           <p class="max-w-md text-sm text-ink-gray-5">{{ error }}</p>
-          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" label="Retry" @click="load" />
+          <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" :label="__('Retry')" @click="load" />
         </div>
 
         <!-- Empty (no doctypes at all) -->
@@ -131,7 +132,7 @@ onMounted(load)
             variant="solid"
             size="sm"
             icon-left="lucide-plus"
-            label="New DocType"
+            :label="__('New DocType')"
             class="mt-1"
             @click="router.push(paths.builder())"
           />
@@ -164,13 +165,13 @@ onMounted(load)
                 <div class="flex items-center gap-2">
                   <span class="lucide-file-text size-4 text-ink-gray-5" />
                   <span class="font-medium text-ink-gray-9">{{ dt.name }}</span>
-                  <Badge v-if="isTrue(dt.is_submittable)" theme="violet" variant="subtle" size="sm" label="Submittable" />
-                  <Badge v-if="isTrue(dt.issingle)" theme="amber" variant="subtle" size="sm" label="Single" />
+                  <Badge v-if="isTrue(dt.is_submittable)" theme="violet" variant="subtle" size="sm" :label="__('Submittable')" />
+                  <Badge v-if="isTrue(dt.issingle)" theme="amber" variant="subtle" size="sm" :label="__('Single')" />
                 </div>
               </td>
               <td class="px-4 py-2.5 text-ink-gray-7">{{ dt.module || '—' }}</td>
               <td class="px-4 py-2.5">
-                <Badge v-if="isTrue(dt.istable)" theme="blue" variant="subtle" size="sm" label="Child" />
+                <Badge v-if="isTrue(dt.istable)" theme="blue" variant="subtle" size="sm" :label="__('Child')" />
                 <span v-else class="text-ink-gray-5">—</span>
               </td>
               <td class="px-4 py-2.5 text-right tabular-nums text-ink-gray-7">{{ countDataFields(dt) }}</td>

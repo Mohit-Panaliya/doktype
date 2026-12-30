@@ -301,8 +301,6 @@ async fn load_session_doc(
         .map_err(|err| err.to_string())
 }
 
-#[allow(clippy::too_many_arguments)]
-
 fn sha256_hex_text(text: &str) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(text.as_bytes())
@@ -423,6 +421,7 @@ pub async fn authorize_guest_turn(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn new_session(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { __ } from '../i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, ErrorMessage, TextInput } from '../ui'
 import { ApiError, fetchMe, login } from '../api'
@@ -72,7 +73,7 @@ async function onSubmit() {
         <div class="mb-4">
           <TextInput
             v-model="email"
-            label="Email"
+            :label="__('Email')"
             type="email"
             size="md"
             variant="outline"
@@ -83,7 +84,7 @@ async function onSubmit() {
         <div class="mb-4">
           <TextInput
             v-model="password"
-            label="Password"
+            :label="__('Password')"
             type="password"
             size="md"
             variant="outline"
@@ -104,7 +105,7 @@ async function onSubmit() {
           class="w-full"
           :loading="loading"
           :disabled="loading"
-          label="Sign in"
+          :label="__('Sign in')"
         />
 
         <p v-if="loading" class="mt-2 text-center text-xs text-ink-gray-5">Signing in…</p>

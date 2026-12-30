@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { __ } from '../i18n'
 import { useRouter } from 'vue-router'
 import { ApiError, getCount, getDoc, listDocs, type Doc } from '../api'
 import { paths } from '../router'
@@ -204,7 +205,7 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader :title="currentTitle" subtitle="Workspace shortcuts" />
+    <PageHeader :title="currentTitle" :subtitle="__('Workspace shortcuts')" />
 
     <div class="mx-auto w-full max-w-[1400px] px-6 py-5">
       <div v-if="loading" class="flex items-center gap-2 py-16 text-sm text-ink-gray-5">

@@ -135,11 +135,11 @@ onBeforeUnmount(() => window.clearInterval(timer))
 <template>
   <div>
     <PageHeader
-      title="Dev processes"
-      subtitle="Start and stop long-running services from the Desk. Requires Administrator."
+      :title="__('Dev processes')"
+      :subtitle="__('Start and stop long-running services from the Desk. Requires Administrator.')"
     >
       <template #actions>
-        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" label="Refresh" @click="load()" />
+        <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" :label="__('Refresh')" @click="load()" />
       </template>
     </PageHeader>
 
@@ -160,15 +160,15 @@ onBeforeUnmount(() => window.clearInterval(timer))
           @submit.prevent="start"
         >
           <div class="md:w-40">
-            <TextInput v-model="form.name" size="sm" variant="outline" label="Name" placeholder="proc name" />
+            <TextInput v-model="form.name" size="sm" variant="outline" :label="__('Name')" placeholder="proc name" />
           </div>
           <div class="flex-1">
-            <TextInput v-model="form.command" size="sm" variant="outline" label="Command" placeholder="npm run dev" class="font-mono" />
+            <TextInput v-model="form.command" size="sm" variant="outline" :label="__('Command')" placeholder="npm run dev" class="font-mono" />
           </div>
           <div class="flex-1">
-            <TextInput v-model="form.cwd" size="sm" variant="outline" label="Working dir" placeholder="(server workdir)" class="font-mono" />
+            <TextInput v-model="form.cwd" size="sm" variant="outline" :label="__('Working dir')" placeholder="(server workdir)" class="font-mono" />
           </div>
-          <Button type="submit" theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="Start" :disabled="starting" />
+          <Button type="submit" theme="gray" variant="solid" size="sm" icon-left="lucide-plus" :label="__('Start')" :disabled="starting" />
         </form>
 
         <!-- List -->
@@ -204,14 +204,14 @@ onBeforeUnmount(() => window.clearInterval(timer))
                   <td class="px-4 py-2.5 text-ink-gray-5">{{ formatDateTime(p.started_at) || '—' }}</td>
                   <td class="px-4 py-2.5">
                     <div class="flex justify-end gap-1">
-                      <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-list" label="Logs" :disabled="busy[p.id]" @click="toggleLogs(p.id)" />
+                      <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-list" :label="__('Logs')" :disabled="busy[p.id]" @click="toggleLogs(p.id)" />
                       <Button
                         v-if="p.status === 'running'"
                         theme="gray"
                         variant="subtle"
                         size="sm"
                         icon-left="lucide-square"
-                        label="Stop"
+                        :label="__('Stop')"
                         :disabled="busy[p.id]"
                         @click="stop(p.id)"
                       />
@@ -221,7 +221,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
                         variant="subtle"
                         size="sm"
                         icon-left="lucide-trash-2"
-                        label="Remove"
+                        :label="__('Remove')"
                         :disabled="busy[p.id]"
                         @click="remove(p.id)"
                       />

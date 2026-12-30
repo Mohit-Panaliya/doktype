@@ -485,7 +485,7 @@ const breadcrumbs = computed(() => [
     <PageHeader
       :title="__('Customize Form')"
       :breadcrumbs="breadcrumbs"
-      subtitle="Overlay custom fields and property overrides on any DocType — standard definitions stay untouched."
+      :subtitle="__('Overlay custom fields and property overrides on any DocType — standard definitions stay untouched.')"
     >
       <template #actions>
         <div class="w-56">
