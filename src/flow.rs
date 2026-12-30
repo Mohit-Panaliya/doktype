@@ -53,9 +53,7 @@ fn flag_of(map: &Map<String, Json>, key: &str, default: bool) -> bool {
 }
 
 fn i64_of(map: &Map<String, Json>, key: &str, default: i64) -> i64 {
-    map.get(key)
-        .and_then(|v| v.as_i64())
-        .unwrap_or(default)
+    map.get(key).and_then(|v| v.as_i64()).unwrap_or(default)
 }
 
 /// Whether the Flow harness is configured at all (Frappe
@@ -103,8 +101,9 @@ async fn resolve_model(
             model = doc.as_json().as_object().cloned();
         }
     }
-    let model = model
-        .ok_or_else(|| "agent has no model configured (set agent.model or session model)".to_string())?;
+    let model = model.ok_or_else(|| {
+        "agent has no model configured (set agent.model or session model)".to_string()
+    })?;
 
     let provider_name = str_of(&model, "provider");
     let provider = if provider_name.is_empty() {
@@ -172,7 +171,10 @@ async fn resolve_tool_slugs(
             continue;
         }
         let link = row.get("tool").and_then(|v| v.as_str()).unwrap_or("");
-        let import_path = row.get("import_path").and_then(|v| v.as_str()).unwrap_or("");
+        let import_path = row
+            .get("import_path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         if !link.is_empty() {
             match document_service::get(db, registry, "Flow Tool", link, &admin).await {
                 Ok(doc) => {
@@ -183,7 +185,10 @@ async fn resolve_tool_slugs(
                         .filter(|s| !s.is_empty())
                         .map(str::to_string)
                         .or_else(|| {
-                            let ip = json.get("import_path").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+                            let ip = json
+                                .get("import_path")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.is_empty());
                             ip.map(str::to_string)
                         })
                         .unwrap_or_else(|| link.to_string());
@@ -358,13 +363,17 @@ async fn append_messages(
     for (index, row) in new_rows.into_iter().enumerate() {
         let mut row = row;
         if let Some(obj) = row.as_object_mut() {
-            obj.entry("seq").or_insert_with(|| Json::Number((start_seq + index as i64).into()));
+            obj.entry("seq")
+                .or_insert_with(|| Json::Number((start_seq + index as i64).into()));
         }
         all.push(row);
     }
     let mut patch = Document::new();
     patch.set("messages", Json::Array(all));
-    patch.set("last_synced_seq", json!(start_seq + patch.data.len() as i64 - 1));
+    patch.set(
+        "last_synced_seq",
+        json!(start_seq + patch.data.len() as i64 - 1),
+    );
     document_service::update_with_options(
         ctx,
         db,
@@ -414,7 +423,10 @@ async fn chat_completion(
     let status = response.status().as_u16();
     let text = response.text().await.unwrap_or_default();
     if status >= 400 {
-        return Err(format!("model responded {status}: {}", &text[..text.len().min(300)]));
+        return Err(format!(
+            "model responded {status}: {}",
+            &text[..text.len().min(300)]
+        ));
     }
     serde_json::from_str::<Json>(&text).map_err(|err| format!("model response is not JSON: {err}"))
 }
@@ -529,7 +541,11 @@ pub async fn chat(
             }
         };
         provider_messages.push(assistant.clone());
-        let content = assistant.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let content = assistant
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let calls = assistant
             .get("tool_calls")
             .and_then(|v| v.as_array())
@@ -551,10 +567,21 @@ pub async fn chat(
             "tool_calls": Json::Array(calls.clone()),
         }));
         for call in &calls {
-            let call_id = call.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let call_id = call
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let function = call.get("function").cloned().unwrap_or(Json::Null);
-            let tool_name = function.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let args_text = function.get("arguments").and_then(|v| v.as_str()).unwrap_or("{}");
+            let tool_name = function
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let args_text = function
+                .get("arguments")
+                .and_then(|v| v.as_str())
+                .unwrap_or("{}");
             let tool_args: Json = serde_json::from_str(args_text).unwrap_or_else(|_| json!({}));
             let known = tools.iter().any(|tool| {
                 tool.pointer("/function/name").and_then(|v| v.as_str()) == Some(tool_name.as_str())
@@ -562,7 +589,9 @@ pub async fn chat(
             let result_text = if !known {
                 format!("Unknown tool {tool_name}")
             } else {
-                match crate::controllers::mcp::call_tool_for_flow(ctx, user, &tool_name, &tool_args).await {
+                match crate::controllers::mcp::call_tool_for_flow(ctx, user, &tool_name, &tool_args)
+                    .await
+                {
                     Ok(value) => serde_json::to_string(&value).unwrap_or_default(),
                     Err(message) => message,
                 }

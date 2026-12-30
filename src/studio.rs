@@ -141,10 +141,7 @@ fn block_text(block: &Map<String, Json>) -> String {
     String::new()
 }
 
-async fn find_component(
-    ctx: &AppContext,
-    name: &str,
-) -> Option<Document> {
+async fn find_component(ctx: &AppContext, name: &str) -> Option<Document> {
     let db = shared::turso_db(ctx).ok()?;
     let registry = shared::registry(ctx).ok()?;
     if !registry.contains("Studio Component") {
@@ -156,7 +153,9 @@ async fn find_component(
         is_admin: true,
     };
     // By document name first.
-    if let Ok(doc) = document_service::get(db.connection(), &registry, "Studio Component", name, &admin).await {
+    if let Ok(doc) =
+        document_service::get(db.connection(), &registry, "Studio Component", name, &admin).await
+    {
         return Some(doc);
     }
     let options = ListOptions {
@@ -164,18 +163,31 @@ async fn find_component(
         fields: vec!["*".to_string()],
         ..Default::default()
     };
-    let Ok((rows, _)) = document_service::list(db.connection(), &registry, "Studio Component", &admin, &options).await else {
+    let Ok((rows, _)) = document_service::list(
+        db.connection(),
+        &registry,
+        "Studio Component",
+        &admin,
+        &options,
+    )
+    .await
+    else {
         return None;
     };
-    let matched = rows
-        .into_iter()
-        .map(Document::from_value)
-        .find(|doc| {
-            doc.get_str("component_name") == Some(name) || doc.get_str("component_id") == Some(name)
-        })?;
+    let matched = rows.into_iter().map(Document::from_value).find(|doc| {
+        doc.get_str("component_name") == Some(name) || doc.get_str("component_id") == Some(name)
+    })?;
     // List projections exclude child tables (inputs): reload by name.
     let doc_name = matched.name()?.to_string();
-    match document_service::get(db.connection(), &registry, "Studio Component", &doc_name, &admin).await {
+    match document_service::get(
+        db.connection(),
+        &registry,
+        "Studio Component",
+        &doc_name,
+        &admin,
+    )
+    .await
+    {
         Ok(full) => Some(full),
         Err(_) => Some(matched),
     }
@@ -255,27 +267,30 @@ async fn render_blocks(
                             }
                         }
                         let inner = component.get_str("block").unwrap_or("").to_string();
-                        let parsed: Vec<Json> =
-                            serde_json::from_str::<Json>(&inner)
-                                .ok()
-                                .and_then(|v| match v {
-                                    Json::Array(rows) => Some(rows),
-                                    Json::Object(obj) => obj
-                                        .get("blocks")
-                                        .and_then(|b| b.as_array())
-                                        .cloned(),
-                                    _ => None,
-                                })
-                                .unwrap_or_default();
+                        let parsed: Vec<Json> = serde_json::from_str::<Json>(&inner)
+                            .ok()
+                            .and_then(|v| match v {
+                                Json::Array(rows) => Some(rows),
+                                Json::Object(obj) => {
+                                    obj.get("blocks").and_then(|b| b.as_array()).cloned()
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or_default();
                         if parsed.is_empty() {
                             out.push_str(&render_template(&inner, &merged));
                         } else {
-                            out.push_str(&Box::pin(render_blocks(ctx, &parsed, &merged, depth + 1)).await);
+                            out.push_str(
+                                &Box::pin(render_blocks(ctx, &parsed, &merged, depth + 1)).await,
+                            );
                         }
                     }
                     None => {
                         if !text.is_empty() {
-                            out.push_str(&format!("<div>{}</div>", escape(&render_template(&text, vars))));
+                            out.push_str(&format!(
+                                "<div>{}</div>",
+                                escape(&render_template(&text, vars))
+                            ));
                         }
                     }
                 }
@@ -336,7 +351,11 @@ async fn render_page(
     // List projections exclude child tables: reload for variables.
     // Published pages are site chrome (like Website Theme CSS), so the
     // reload runs as the system user; guest gating already happened.
-    let page_name = row.get("name").and_then(Json::as_str).unwrap_or("").to_string();
+    let page_name = row
+        .get("name")
+        .and_then(Json::as_str)
+        .unwrap_or("")
+        .to_string();
     let sys_user = UserContext {
         email: "Administrator".to_string(),
         roles: vec!["Administrator".to_string()],
@@ -374,10 +393,7 @@ async fn render_page(
     html_response(layout(&title, &body))
 }
 
-async fn studio_index(
-    State(ctx): State<AppContext>,
-    headers: HeaderMap,
-) -> Result<Response> {
+async fn studio_index(State(ctx): State<AppContext>, headers: HeaderMap) -> Result<Response> {
     let user = auth_user(&ctx, &headers).await;
     let db = shared::turso_db(&ctx)?;
     let registry = shared::registry(&ctx)?;
@@ -389,11 +405,23 @@ async fn studio_index(
         .unwrap_or_else(|| UserContext::new("Guest", vec!["Guest".to_string(), "All".to_string()]));
     let options = ListOptions {
         limit: 200,
-        fields: vec!["app_name".to_string(), "app_title".to_string(), "route".to_string(), "app_home".to_string()],
+        fields: vec![
+            "app_name".to_string(),
+            "app_title".to_string(),
+            "route".to_string(),
+            "app_home".to_string(),
+        ],
         ..Default::default()
     };
-    let Ok((apps, _)) =
-        document_service::list_with_ctx(db.connection(), &registry, "Studio App", &viewer, &options, Some(&ctx)).await
+    let Ok((apps, _)) = document_service::list_with_ctx(
+        db.connection(),
+        &registry,
+        "Studio App",
+        &viewer,
+        &options,
+        Some(&ctx),
+    )
+    .await
     else {
         return html_response(layout("Studio", "<main><p>No studio apps yet.</p></main>"));
     };
@@ -438,7 +466,12 @@ pub async fn app_boot(
         .map_err(|err| err.to_string())?;
     let options = ListOptions {
         limit: 500,
-        fields: vec!["page_name".to_string(), "page_title".to_string(), "route".to_string(), "published".to_string()],
+        fields: vec![
+            "page_name".to_string(),
+            "page_title".to_string(),
+            "route".to_string(),
+            "published".to_string(),
+        ],
         filters: json!([["studio_app", "=", app_name]]),
         ..Default::default()
     };

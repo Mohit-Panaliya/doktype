@@ -2196,7 +2196,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("client_secret", "Password", "Client Secret"),
         field("api_key", "Password", "API Key"),
         field("app_id", "Data", "App ID"),
-        field("google_drive_picker_enabled", "Check", "Google Drive Picker Enabled"),
+        field(
+            "google_drive_picker_enabled",
+            "Check",
+            "Google Drive Picker Enabled",
+        ),
     ];
     google_settings.fields[0].default = Some(json!(0));
     google_settings.permissions = vec![full_perm("System Manager")];
@@ -2218,16 +2222,32 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("ldap_phone_field", "Data", "LDAP Phone Field"),
         field("ldap_mobile_field", "Data", "LDAP Mobile Field"),
         field("ssl_tls_mode", "Select", "SSL/TLS Mode"),
-        field("require_trusted_certificate", "Select", "Require Trusted Certificate"),
+        field(
+            "require_trusted_certificate",
+            "Select",
+            "Require Trusted Certificate",
+        ),
         field("local_private_key_file", "Data", "Local Private Key File"),
-        field("local_server_certificate_file", "Data", "Local Server Certificate File"),
+        field(
+            "local_server_certificate_file",
+            "Data",
+            "Local Server Certificate File",
+        ),
         field("local_ca_certs_file", "Data", "Local CA Certs File"),
         field("ldap_group_field", "Data", "LDAP Group Field"),
         field("ldap_groups", "Table", "LDAP Groups"),
-        field("ldap_group_member_attribute", "Data", "LDAP Group Member Attribute"),
+        field(
+            "ldap_group_member_attribute",
+            "Data",
+            "LDAP Group Member Attribute",
+        ),
         field("ldap_directory_server", "Select", "LDAP Directory Server"),
         field("ldap_group_objectclass", "Data", "LDAP Group Objectclass"),
-        field("ldap_custom_group_search", "Data", "LDAP Custom Group Search"),
+        field(
+            "ldap_custom_group_search",
+            "Data",
+            "LDAP Custom Group Search",
+        ),
         field("ldap_search_path_user", "Data", "LDAP Search Path User"),
         field("ldap_search_path_group", "Data", "LDAP Search Path Group"),
         field("default_user_type", "Link", "Default User Type"),
@@ -2257,7 +2277,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
     geolocation_settings.fields = vec![
         field("provider", "Select", "Provider"),
         field("api_key", "Password", "API Key"),
-        field("enable_address_autocompletion", "Check", "Enable Address Autocompletion"),
+        field(
+            "enable_address_autocompletion",
+            "Check",
+            "Enable Address Autocompletion",
+        ),
         field("base_url", "URL", "Base URL"),
     ];
     geolocation_settings.fields[0].options = "Geoapify\nNominatim\nHERE".into();
@@ -2269,7 +2293,11 @@ pub fn seed_doctypes() -> Vec<DocType> {
     integration_request.autoname = "format:IR-{#####}".into();
     integration_request.allow_rename = false;
     integration_request.fields = vec![
-        field("integration_request_service", "Data", "Integration Request Service"),
+        field(
+            "integration_request_service",
+            "Data",
+            "Integration Request Service",
+        ),
         field("status", "Select", "Status"),
         field("reference_doctype", "Link", "Reference DocType"),
         field("reference_docname", "Dynamic Link", "Reference Docname"),
@@ -2283,12 +2311,14 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("output", "Code", "Output"),
         field("error", "Code", "Error"),
     ];
-    integration_request.fields[1].options = "Queued\nAuthorized\nCompleted\nCancelled\nFailed".into();
+    integration_request.fields[1].options =
+        "Queued\nAuthorized\nCompleted\nCancelled\nFailed".into();
     integration_request.fields[1].default = Some(json!("Queued"));
     integration_request.fields[1].in_list_view = true;
     integration_request.fields[3].options = "reference_doctype".into();
     integration_request.fields[7].in_list_view = true;
-    integration_request.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
+    integration_request.permissions =
+        vec![read_perm("System Manager"), full_perm("System Manager")];
 
     // Flow agent harness subset (Frappe frappe/flow): agent definitions,
     // sessions with tool-call transcripts, runs, models/providers, tools
@@ -2483,7 +2513,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     flow_settings.fields[3].default = Some(json!(20));
     flow_settings.permissions = vec![full_perm("System Manager")];
 
-        // Studio subset (Frappe frappe/studio): visual-builder app/page/
+    // Studio subset (Frappe frappe/studio): visual-builder app/page/
     // component documents. Pages render their `blocks` JSON server-side
     // at /studio/<route>; the visual editor surface is not ported.
     let mut studio_app = DocType::new("Studio App", "Studio");
@@ -2551,10 +2581,8 @@ pub fn seed_doctypes() -> Vec<DocType> {
 
     let mut studio_component_input = DocType::new("Studio Component Input", "Studio");
     studio_component_input.istable = true;
-    studio_component_input.fields = vec![
-        field("key", "Data", "Key"),
-        field("value", "Data", "Value"),
-    ];
+    studio_component_input.fields =
+        vec![field("key", "Data", "Key"), field("value", "Data", "Value")];
     studio_component_input.permissions = vec![full_perm("System Manager")];
 
     let mut studio_component = DocType::new("Studio Component", "Studio");

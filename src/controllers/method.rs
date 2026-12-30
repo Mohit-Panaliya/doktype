@@ -1594,7 +1594,7 @@ async fn call(
             };
             let outcome = crate::integrations::fetch(&ctx, db.connection(), &registry, &spec)
                 .await
-                .map_err(|err| Error::BadRequest(err))?;
+                .map_err(Error::BadRequest)?;
             message(json!({
                 "status": outcome.status,
                 "headers": outcome.headers,
@@ -1612,7 +1612,7 @@ async fn call(
             let query = args.str("query").ok_or_else(|| missing("query"))?.to_string();
             let result = crate::integrations::geocode(&ctx, db.connection(), &registry, &query)
                 .await
-                .map_err(|err| Error::BadRequest(err))?;
+                .map_err(Error::BadRequest)?;
             message(result)
         }
 
@@ -1638,7 +1638,7 @@ async fn call(
                 &user,
             )
             .await
-            .map_err(|err| Error::BadRequest(err))?;
+            .map_err(Error::BadRequest)?;
             message(result)
         }
 
@@ -1648,7 +1648,7 @@ async fn call(
             let text = args.str("message").ok_or_else(|| missing("message"))?.to_string();
             let result = crate::flow::chat(&ctx, db.connection(), &registry, &session, &text, &user)
                 .await
-                .map_err(|err| Error::BadRequest(err))?;
+                .map_err(Error::BadRequest)?;
             message(result)
         }
 
@@ -1663,7 +1663,7 @@ async fn call(
             let app_name = args.str("app").ok_or_else(|| missing("app"))?.to_string();
             let boot = crate::studio::app_boot(&ctx, db.connection(), &registry, &app_name, &user)
                 .await
-                .map_err(|err| Error::BadRequest(err))?;
+                .map_err(Error::BadRequest)?;
             message(boot)
         }
 

@@ -73,7 +73,10 @@ fn mask_value(value: &Json) -> Json {
         Json::Object(map) => Json::Object(
             map.iter()
                 .map(|(key, v)| {
-                    if SENSITIVE_BODY_KEYS.iter().any(|s| key.eq_ignore_ascii_case(s)) {
+                    if SENSITIVE_BODY_KEYS
+                        .iter()
+                        .any(|s| key.eq_ignore_ascii_case(s))
+                    {
                         (key.clone(), Json::String("********".to_string()))
                     } else {
                         (key.clone(), mask_value(v))
@@ -88,7 +91,9 @@ fn mask_value(value: &Json) -> Json {
 
 fn mask_body(text: &str) -> String {
     match serde_json::from_str::<Json>(text) {
-        Ok(parsed) => serde_json::to_string(&mask_value(&parsed)).unwrap_or_else(|_| text.to_string()),
+        Ok(parsed) => {
+            serde_json::to_string(&mask_value(&parsed)).unwrap_or_else(|_| text.to_string())
+        }
         Err(_) => text.to_string(),
     }
 }
@@ -252,7 +257,17 @@ pub async fn fetch(
     let url = spec.url.trim();
     if url.is_empty() {
         let err = "url is required".to_string();
-        finish_log(ctx, db, registry, &log_name, "Failed", &Map::new(), "", &err).await;
+        finish_log(
+            ctx,
+            db,
+            registry,
+            &log_name,
+            "Failed",
+            &Map::new(),
+            "",
+            &err,
+        )
+        .await;
         return Err(err);
     }
     let timeout = spec.timeout_secs.clamp(1, 120);
@@ -269,7 +284,17 @@ pub async fn fetch(
         "POST" => client.post(url),
         other => {
             let err = format!("unsupported method {other}");
-            finish_log(ctx, db, registry, &log_name, "Failed", &Map::new(), "", &err).await;
+            finish_log(
+                ctx,
+                db,
+                registry,
+                &log_name,
+                "Failed",
+                &Map::new(),
+                "",
+                &err,
+            )
+            .await;
             return Err(err);
         }
     };
@@ -320,7 +345,17 @@ pub async fn fetch(
         }
         Err(err) => {
             let message = err.to_string();
-            finish_log(ctx, db, registry, &log_name, "Failed", &Map::new(), "", &message).await;
+            finish_log(
+                ctx,
+                db,
+                registry,
+                &log_name,
+                "Failed",
+                &Map::new(),
+                "",
+                &message,
+            )
+            .await;
             Err(message)
         }
     }
@@ -368,7 +403,10 @@ pub async fn geocode(
             let base = base.unwrap_or_else(|| "https://api.geoapify.com/v1/geocode".to_string());
             let mut headers = Map::new();
             if !api_key.is_empty() {
-                headers.insert("Authorization".to_string(), Json::String(format!("Bearer {api_key}")));
+                headers.insert(
+                    "Authorization".to_string(),
+                    Json::String(format!("Bearer {api_key}")),
+                );
             }
             (
                 format!("{base}/search?text={}", urlencoding(query)),
@@ -379,12 +417,12 @@ pub async fn geocode(
             let base = base.unwrap_or_else(|| "https://geocode.search.hereapi.com/v1".to_string());
             let mut headers = Map::new();
             if !api_key.is_empty() {
-                headers.insert("Authorization".to_string(), Json::String(format!("Bearer {api_key}")));
+                headers.insert(
+                    "Authorization".to_string(),
+                    Json::String(format!("Bearer {api_key}")),
+                );
             }
-            (
-                format!("{base}/geocode?q={}", urlencoding(query)),
-                headers,
-            )
+            (format!("{base}/geocode?q={}", urlencoding(query)), headers)
         }
         _ => {
             // Nominatim (default): public endpoint, descriptive UA via
@@ -396,7 +434,10 @@ pub async fn geocode(
                 Json::String("doktype/0.1 (geocoding)".to_string()),
             );
             (
-                format!("{base}/search?q={}&format=json&addressdetails=1&limit=5", urlencoding(query)),
+                format!(
+                    "{base}/search?q={}&format=json&addressdetails=1&limit=5",
+                    urlencoding(query)
+                ),
                 headers,
             )
         }
