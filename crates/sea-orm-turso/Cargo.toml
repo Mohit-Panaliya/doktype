@@ -21,6 +21,10 @@ mvcc = []
 sea-orm = { version = "2.0", default-features = false, features = ["macros", "proxy", "with-chrono", "with-time", "with-json", "with-uuid"] }
 sea-query = { version = "1.0", default-features = false }
 turso = { version = "0.7.2", features = ["sync"] }
+# The sync engine's hyper-rustls connector needs a process CryptoProvider;
+# enabling `ring` here (and installing it before a synced build) keeps
+# remote sync working without forcing a provider on local-only users.
+rustls = { version = "0.23", features = ["ring", "std"] }
 async-trait = "0.1"
 tokio = { version = "1", features = ["sync", "rt"] }
 tracing = "0.1"

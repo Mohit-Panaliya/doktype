@@ -175,6 +175,11 @@ impl TursoConnection {
             .filter(|v| !v.trim().is_empty() && path != ":memory:");
         let pool_size = pool_size.max(1);
         let (handle, conns, mvcc) = if let Some(url) = remote_url {
+            // hyper-rustls (used by the sync IoWorker) panics without a
+            // process CryptoProvider; install `ring` once, before building.
+            let _ = rustls::crypto::CryptoProvider::install_default(
+                rustls::crypto::ring::default_provider(),
+            );
             let mut b = turso::sync::Builder::new_remote(path).with_remote_url(url);
             if let Ok(token) = std::env::var("DOKTYPE_TURSO_AUTH_TOKEN") {
                 if !token.is_empty() {

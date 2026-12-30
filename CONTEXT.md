@@ -374,15 +374,17 @@ INSERT/UPDATE aborts, deletes intentionally unguarded). Remote/shared
 Turso: enabled Turso's `sync` feature in the vendored `sea-orm-turso`
 adapter — `DOKTYPE_TURSO_REMOTE_URL` (+ `DOKTYPE_TURSO_AUTH_TOKEN`)
 makes the local file a synced replica with a background push/pull loop
-(compile-verified, local default unchanged; **not live-tested** against
-Turso Cloud — attempted 2026-12-30 with a maintainer org token: the org
-has no groups/databases and the API rejects every location code for
-group creation, so a group must first be created in the Turso dashboard
-(or a token minted with `group:configure` scope + valid locations),
-then a database + scoped DB token created and
-`DOKTYPE_TURSO_REMOTE_URL`/`DOKTYPE_TURSO_AUTH_TOKEN` set — the retry is
-a five-minute manual step, nothing was provisioned by the attempts;
-scheduler remains per-process, run one designated scheduler replica). Chrome printing:
+(live-verified 2026-12-30 against a maintainer Turso Cloud database
+in ap-south-1: doktype booted on a synced replica, created a DocType +
+document, the row appeared in Turso Cloud via the Hrana HTTP API within
+one push tick, and the test DocType drop synced back out — test data
+cleaned up, database left intact. Getting there needed two fixes:
+`ring` enabled + `CryptoProvider::install_default` in the adapter (the
+sync IoWorker panics without a process provider). The org-token
+provisioning route stays dashboard-first (API group creation rejects
+location codes for this org); runtime syncing itself needs only the
+database URL + scoped DB token. Scheduler remains per-process, run one
+designated scheduler replica). Chrome printing:
 optional sidecar (above). Deployment: `deploy:stack` task + `deploy/`
 templates + `scripts/install.sh` (checksum/signature-verifying
 installer, `--service`/`--domain`), Caddy-managed automatic certificates.
