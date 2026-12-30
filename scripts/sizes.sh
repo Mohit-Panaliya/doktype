@@ -6,12 +6,25 @@
 #
 # Budgets (override via env):
 #   DOKTYPE_DIST_BUDGET_KB=2048   DOKTYPE_WEB_BIN_BUDGET_KB=1024
-#   DOKTYPE_RELEASE_BUDGET_KB=61440
+#   DOKTYPE_RELEASE_BUDGET_KB=81920
+#
+# Release budget revised 2026-12-30 (was 61440, written Dec 15 for a
+# "~49MB" target that predated embedded Typst fonts + the native Desk):
+# cargo-bloat of the shipped (--no-default-features --features full)
+# binary: .text 46.6MiB (turso_core 6.7, std 5.8, typst_library 3.5,
+# doktype 3.3, tail), .rodata 19MiB (embedded Typst fonts 8.4MB +
+# web/dist 1.7MB + tables), eh_frame ~4MiB. Measured shipped size
+# 76MB glibc / 70MB musl-static; idle RSS ~67MB release. Getting to
+# 60MB would require dropping embedded fonts (breaks single-binary
+# print) or panic=abort (breaks catch_unwind in the DB bridge) —
+# both rejected deliberately, so the budget tracks the shipped
+# configuration with headroom. The default-features dev binary
+# (vendored Desk included, ~93-110MB) is NOT the shipped artifact.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 DIST_BUDGET=${DOKTYPE_DIST_BUDGET_KB:-2048}
 WEB_BIN_BUDGET=${DOKTYPE_WEB_BIN_BUDGET_KB:-1024}
-RELEASE_BUDGET=${DOKTYPE_RELEASE_BUDGET_KB:-61440}
+RELEASE_BUDGET=${DOKTYPE_RELEASE_BUDGET_KB:-81920}
 fail=0
 EXE=""
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;; esac

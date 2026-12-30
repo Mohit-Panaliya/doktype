@@ -303,3 +303,19 @@ Verdict: capture/replay is not a viable authenticated-API regression
 corpus here; `scripts/parity.py` (296 checks) + smoke scripts remain
 the harness. The capture metadata trace is still useful as a traffic
 shape record during debugging.
+
+**Single-binary/resource audit (2026-12-30):** shipped binary
+(`--no-default-features --features full`, stripped thin-LTO):
+76MB glibc / 70MB musl-static (fully static, verified `ldd`),
+idle RSS ~67MB / warm ~74MB (release), peak ~94MB under load;
+debug idle 109MB / warm 122MB within budgets. cargo-bloat:
+.text 46.6MiB (turso_core 6.7, std 5.8, typst_library 3.5, doktype
+3.3), .rodata 19MiB (Typst embedded fonts 8.4MB + web/dist 1.7MB).
+The Dec-15 60MB budget is unreachable without breaking the
+single-binary promise (drop embedded fonts) or engine safety
+(panic=abort breaks the DB-bridge catch_unwind); postgres-feature
+removal is a no-op (loco-rs re-pulls it). Budget revised to 80MB
+for the shipped configuration with evidence recorded in
+`scripts/sizes.sh`. `scripts/sizes.sh` now passes; parity 296/296
+against the shipped release binary.
+

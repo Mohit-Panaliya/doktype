@@ -27,8 +27,11 @@ vendored-desk = []
 # went through the slow PDB merge. Line tables for our crates and no external
 # debug info keeps backtraces usable while cutting link time.
 [profile.release]
-# Distribution sizing: stripped + thin LTO single codegen unit. The dev
-# profile below stays fast; release binaries are the shipped artifact.
+# Distribution sizing: stripped + thin LTO single codegen unit. A 2026-12-30
+# size audit (cargo bloat) showed opt-level="s" costs ~12% .text for a few %
+# slower request handling — not worth it for an IO-bound server whose size
+# budget is dominated by embedded assets (fonts 8.4MB + Desk dist 1.7MB) and
+# turso/typst code. Keep "3" (default) and meet size via asset/feature diet.
 strip = true
 lto = "thin"
 codegen-units = 1
