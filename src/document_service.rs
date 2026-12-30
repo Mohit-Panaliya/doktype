@@ -2759,8 +2759,9 @@ async fn validate_and_coerce(
             // Meta is not stored as documents (tabDocType has no rows);
             // a Link to DocType resolves against the registry itself.
             // This covers Custom Field.dt, Property Setter.doc_type,
-            // Report.ref_doctype and friends.
-            if registry.contains(value) {
+            // Report.ref_doctype and friends. "*" is Frappe's wildcard
+            // (Client Script ref_doctype) and always resolves.
+            if value == "*" || registry.contains(value) {
                 continue;
             }
             return Err(EngineError::Validation(format!(

@@ -3302,7 +3302,7 @@ async fn call(
                                 let val = row
                                     .try_get::<String>("", "val")
                                     .unwrap_or_default();
-                                if !registry.contains(&val) {
+                                if val != "*" && !registry.contains(&val) {
                                     if orphans.len() >= 100 {
                                         truncated = true;
                                     } else {
@@ -3376,7 +3376,7 @@ async fn call(
                             let ok = if ptr.is_empty() {
                                 false
                             } else if ptr.eq_ignore_ascii_case("DocType") {
-                                registry.contains(&val)
+                                val == "*" || registry.contains(&val)
                             } else {
                                 match registry.get(&ptr) {
                                     None => false,
