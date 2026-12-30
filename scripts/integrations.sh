@@ -196,6 +196,33 @@ st, body = call("POST", "/api/method/doktype.integrations.fetch", token=plain,
                 body={"url": "http://127.0.0.1:8798/echo"})
 check("plain user fetch refused", st == 403, f"{st} {str(body)[:200]}")
 
+# Slack webhook: named URL row posts to the sink, logged like fetch.
+st, body = call("POST", "/api/resource/Slack%20Webhook%20URL", token=admin, body={
+    "webhook_name": "ops-alerts", "webhook_url": "http://127.0.0.1:8798/slack",
+    "show_document_link": 1})
+check("Slack Webhook URL created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, body = call("POST", "/api/method/doktype.integrations.slack", token=admin, body={
+    "webhook": "ops-alerts", "text": "deploy done",
+    "fields": {"Environment": "prod", "Version": "1.2.3"}})
+msg = body.get("message") or {}
+check("slack notify posts", st == 200 and msg.get("status") == 200, f"{st} {str(body)[:250]}")
+
+recs = sink_records()
+slack_recs = [r for r in recs if r.get("path", "").startswith("/slack")]
+check("sink received the slack payload",
+      slack_recs and "deploy done" in slack_recs[-1].get("body", "")
+      and "prod" in slack_recs[-1].get("body", ""), slack_recs[-1:] if slack_recs else recs[-1:])
+
+st, body = call("GET", "/api/resource/Integration%20Request?limit_page_length=20&order_by=creation%20desc", token=admin)
+check("slack call logged as Integration Request",
+      any(str(r.get("integration_request_service") or "").startswith("Slack:")
+          for r in (body.get("data") or [])), str(body)[:200])
+
+st, body = call("POST", "/api/method/doktype.integrations.slack", token=plain,
+                body={"webhook": "ops-alerts", "text": "hi"})
+check("plain user slack refused", st == 403, f"{st} {str(body)[:200]}")
+
 print(f"integrations: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

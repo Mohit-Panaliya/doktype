@@ -15,8 +15,7 @@
 //!
 //! Divergences: no LiteLLM routing (single OpenAI-compatible route per
 //! model), no daemon/session sync protocol (in-process sessions), no
-//! knowledge-base/RAG doctypes, no sub-agent handoff execution
-//! (sub_agents are metadata), approval modes recorded but tool calls
+//! knowledge-base/RAG doctypes, approval modes recorded but tool calls
 //! always execute in v1 (`Confirm` does not gate). Guest chats:
 //! public agents accept unauthenticated sessions only through
 //! `doktype.flow.guest_session` with a per-session guest_token
@@ -577,6 +576,149 @@ pub async fn chat(
     chat_as(ctx, db, registry, session_name, user_text, user, None).await
 }
 
+/// Sub-agent tool schemas injected for the parent agent: one
+/// `delegate_to_<slug>` function per sub-agent (slugified agent name).
+/// Calling it runs a nested chat turn against the sub-agent inside
+/// this session (bounded depth), returning its final reply.
+fn slugify_agent(name: &str) -> String {
+    let mut out = String::new();
+    let mut last_dash = false;
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+            last_dash = false;
+        } else if !last_dash && !out.is_empty() {
+            out.push('_');
+            last_dash = true;
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+fn delegate_tool_name(agent_name: &str) -> String {
+    format!("delegate_to_{}", slugify_agent(agent_name))
+}
+
+async fn sub_agent_names(
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    agent: &Map<String, Json>,
+) -> Vec<String> {
+    let rows: Vec<Map<String, Json>> = agent
+        .get("sub_agents")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.as_object().cloned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for row in rows {
+        // Child rows may carry the link in `sub_agent` (Frappe's
+        // Flow Agent Sub Agent field) or a bare `agent` key.
+        let link = row
+            .get("sub_agent")
+            .or_else(|| row.get("agent"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if !link.is_empty() {
+            out.push(link);
+            continue;
+        }
+        let nested = row.get("sub_agent").and_then(|v| v.as_str()).unwrap_or("");
+        if !nested.is_empty() {
+            out.push(nested.to_string());
+        }
+    }
+    let _ = (db, registry);
+    out
+}
+
+fn delegate_schemas(subs: &[String]) -> Vec<Json> {
+    subs.iter()
+        .map(|name| {
+            json!({
+                "type": "function",
+                "function": {
+                    "name": delegate_tool_name(name),
+                    "description": format!("Hand a subtask to the {name} agent and get its final reply."),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "task": {"type": "string", "description": "The subtask to hand over."}
+                        },
+                        "required": ["task"],
+                        "additionalProperties": false,
+                    },
+                }
+            })
+        })
+        .collect()
+}
+
+thread_local! {
+    static DELEGATE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+const MAX_DELEGATE_DEPTH: usize = 2;
+
+async fn run_delegated(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    parent_session: &str,
+    sub_agent_name: &str,
+    task: &str,
+    user: &UserContext,
+) -> Result<String, String> {
+    let depth = DELEGATE_DEPTH.with(|d| d.get());
+    if depth >= MAX_DELEGATE_DEPTH {
+        return Err("sub-agent delegation depth exceeded".to_string());
+    }
+    // Child session records the handoff; the parent transcript gets
+    // the tool result only.
+    let created = new_session(
+        ctx,
+        db,
+        registry,
+        sub_agent_name,
+        None,
+        Some(&format!("Delegated from {parent_session}")),
+        "Chat",
+        user,
+    )
+    .await?;
+    let child_name = created
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    DELEGATE_DEPTH.with(|d| d.set(depth + 1));
+    let outcome = Box::pin(chat_as_inner(
+        ctx,
+        db,
+        registry,
+        &child_name,
+        task,
+        user,
+        None,
+        true,
+    ))
+    .await;
+    DELEGATE_DEPTH.with(|d| d.set(depth));
+    match outcome {
+        Ok(result) => Ok(result
+            .get("reply")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()),
+        Err(err) => Err(err),
+    }
+}
+
 pub async fn chat_as(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
@@ -585,6 +727,30 @@ pub async fn chat_as(
     user_text: &str,
     user: &UserContext,
     guest_token: Option<&str>,
+) -> Result<Json, String> {
+    chat_as_inner(
+        ctx,
+        db,
+        registry,
+        session_name,
+        user_text,
+        user,
+        guest_token,
+        false,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn chat_as_inner(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    session_name: &str,
+    user_text: &str,
+    user: &UserContext,
+    guest_token: Option<&str>,
+    _delegated: bool,
 ) -> Result<Json, String> {
     authorize_guest_turn(db, registry, session_name, user, guest_token).await?;
     let session = load_session_doc(db, registry, session_name).await?;
@@ -596,7 +762,9 @@ pub async fn chat_as(
     let agent_name = str_of(&session_obj, "agent");
     let agent = load_agent(db, registry, &agent_name).await?;
     let config = resolve_model(db, registry, &agent, &str_of(&session_obj, "model")).await?;
-    let tools = tool_schemas(db, registry, &agent, user).await;
+    let mut tools = tool_schemas(db, registry, &agent, user).await;
+    let sub_names = sub_agent_names(db, registry, &agent).await;
+    tools.extend(delegate_schemas(&sub_names));
     let max_iterations = i64_of(&agent, "max_iterations", 100).max(1) as usize;
 
     let mut run_doc = Document::new();
@@ -724,7 +892,23 @@ pub async fn chat_as(
             let known = tools.iter().any(|tool| {
                 tool.pointer("/function/name").and_then(|v| v.as_str()) == Some(tool_name.as_str())
             });
-            let result_text = if !known {
+            let delegate_target = sub_names
+                .iter()
+                .find(|name| delegate_tool_name(name) == tool_name)
+                .cloned();
+            let result_text = if let Some(target_agent) = delegate_target {
+                let task = tool_args
+                    .get("task")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                match run_delegated(ctx, db, registry, session_name, &target_agent, &task, user)
+                    .await
+                {
+                    Ok(reply) => reply,
+                    Err(message) => message,
+                }
+            } else if !known {
                 format!("Unknown tool {tool_name}")
             } else {
                 match crate::controllers::mcp::call_tool_for_flow(ctx, user, &tool_name, &tool_args)

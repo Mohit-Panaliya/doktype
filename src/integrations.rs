@@ -533,6 +533,63 @@ fn normalize_geocode_results(provider: &str, body: Option<&Json>) -> Vec<Json> {
     }
 }
 
+/// Post a Slack message via a named Slack Webhook URL (logged as an
+/// Integration Request like every outbound call).
+pub async fn slack_notify(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    webhook_name: &str,
+    text: &str,
+    fields: &Map<String, Json>,
+) -> Result<FetchOutcome, String> {
+    let hook = document_service::get(
+        db,
+        registry,
+        "Slack Webhook URL",
+        webhook_name,
+        &system_user(),
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    let hook_json = hook.as_json();
+    let url = hook_json
+        .get("webhook_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if url.is_empty() {
+        return Err(format!("Slack Webhook URL {webhook_name} has no url"));
+    }
+    let mut payload = json!({"text": text});
+    if !fields.is_empty() {
+        payload["blocks"] = json!([{
+            "type": "section",
+            "fields": fields
+                .iter()
+                .map(|(k, v)| {
+                    let value = match v {
+                        Json::String(s) => s.clone(),
+                        other => other.to_string(),
+                    };
+                    json!({"type": "mrkdwn", "text": format!("*{k}*
+        {value}")})
+                })
+                .collect::<Vec<_>>(),
+        }]);
+    }
+    let spec = FetchSpec {
+        service: format!("Slack:{webhook_name}"),
+        method: "POST".to_string(),
+        url,
+        headers: Map::new(),
+        body: Some(payload),
+        ..Default::default()
+    };
+    fetch(ctx, db, registry, &spec).await
+}
+
 /// CallWebhook helper used by the automation engine: route through
 /// `fetch` so the call lands in the Integration Request log.
 pub async fn fetch_webhook(
@@ -564,6 +621,7 @@ pub fn capabilities() -> Json {
         "methods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
         "notes": [
             "Outbound calls are logged as Integration Request rows with secrets masked.",
+            "Slack notifications via named Slack Webhook URL rows (doktype.integrations.slack).",
             "LDAP directory auth is not implemented (schema only).",
             "Google Calendar/Contacts sync is not implemented.",
         ],

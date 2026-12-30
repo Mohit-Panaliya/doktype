@@ -319,3 +319,23 @@ for the shipped configuration with evidence recorded in
 `scripts/sizes.sh`. `scripts/sizes.sh` now passes; parity 296/296
 against the shipped release binary.
 
+**Email parity slice (2026-12-30):** rewrote `src/mail.rs` to the
+Frappe shape — structured recipients (child rows with per-recipient
+status), rendered MIME stored in `message`, sender/cc/bcc/reply-to/
+in-reply-to/message-id/attachments/priority/expose-recipients,
+status lifecycle incl. Sending/Partially Sent, retry+backoff,
+per-recipient SMTP transactions via lettre `send_raw` (envelope
+TO+CC+BCC), correct outgoing TLS (`use_ssl_for_outgoing` implicit vs
+`use_tls` STARTTLS vs plain, AUTH or `no_smtp_authentication`),
+account decoration (signature/footer/always_bcc/reply-to addresses,
+always-use-account-sender), env fallback account
+(`DOKTYPE_SMTP_SERVER/PORT/LOGIN/PASSWORD`, `FRAPPE_MAIL_SERVER`),
+sent Communication linking, `frappe.sendmail` alias,
+`doktype.email.test_connection/retry`. Legacy `subject`/`retry_count`
+mirror fields preserved for Desk/parity clients. Built-in
+Email Queue/Account definitions refresh on existing DBs.
+Verified: local SMTP capture (envelope, headers, masking, retry) in
+`scripts/email.sh` 24/24, plus a live Brevo STARTTLS send to the
+requested Gmail address (Sent, account-stamped, secret never logged
+or committed — rotate any key pasted into chat).
+

@@ -318,6 +318,92 @@ fn flag(args: &Args, key: &str, fallback: bool) -> bool {
     }
 }
 
+fn addresses_arg(args: &Args, key: &str) -> Vec<String> {
+    match args.json(key) {
+        Some(JsonValue::Array(items)) => {
+            let mut out = Vec::new();
+            for item in items {
+                match item {
+                    JsonValue::String(s) => {
+                        for part in s.split(',') {
+                            let part = part.trim();
+                            if !part.is_empty() && !out.iter().any(|x| x == part) {
+                                out.push(part.to_string());
+                            }
+                        }
+                    }
+                    JsonValue::Object(map) => {
+                        for field in ["recipient", "email", "email_id"] {
+                            if let Some(s) = map.get(field).and_then(|v| v.as_str()) {
+                                let s = s.trim();
+                                if !s.is_empty() && !out.iter().any(|x| x == s) {
+                                    out.push(s.to_string());
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            out
+        }
+        Some(JsonValue::String(s)) => s
+            .split(',')
+            .map(|part| part.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => args
+            .str(key)
+            .map(|s| {
+                s.split(',')
+                    .map(|part| part.trim().to_string())
+                    .filter(|part| !part.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+fn mail_attachments_arg(args: &Args) -> Vec<crate::mail::AttachmentSpec> {
+    let mut out = Vec::new();
+    if let Some(JsonValue::Array(items)) = args.json("attachments") {
+        for item in items {
+            match item {
+                JsonValue::String(s) => out.push(crate::mail::AttachmentSpec {
+                    fid: Some(s),
+                    ..Default::default()
+                }),
+                JsonValue::Object(map) => {
+                    let text =
+                        |key: &str| map.get(key).and_then(|v| v.as_str()).map(str::to_string);
+                    out.push(crate::mail::AttachmentSpec {
+                        fid: text("fid").or_else(|| text("file")),
+                        file_url: text("file_url"),
+                        fname: text("fname")
+                            .or_else(|| text("filename"))
+                            .or_else(|| text("file_name")),
+                        fcontent: text("fcontent").or_else(|| text("content")),
+                        content_type: text("content_type").or_else(|| text("mimetype")),
+                    });
+                }
+                _ => {}
+            }
+        }
+    } else if let Some(JsonValue::String(s)) = args.json("attachments") {
+        if let Ok(JsonValue::Array(items)) = serde_json::from_str::<JsonValue>(&s) {
+            for item in items {
+                if let JsonValue::String(fid) = item {
+                    out.push(crate::mail::AttachmentSpec {
+                        fid: Some(fid),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 fn forbidden(reason: &str) -> Error {
     Error::CustomError(StatusCode::FORBIDDEN, ErrorDetail::with_reason(reason))
 }
@@ -1711,6 +1797,27 @@ async fn call(
             .await
             .map_err(engine_error)?;
             message(json!({ "page": page_name, "published": published }))
+        }
+
+        "doktype.integrations.slack" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Slack notifications require an administrator"));
+            }
+            let webhook = args.str("webhook").ok_or_else(|| missing("webhook"))?.to_string();
+            let text = args.str("text").ok_or_else(|| missing("text"))?.to_string();
+            let fields = args.json("fields");
+            let outcome = crate::integrations::slack_notify(
+                &ctx,
+                db.connection(),
+                &registry,
+                &webhook,
+                &text,
+                fields.as_ref().and_then(|v| v.as_object()).cloned().as_ref().unwrap_or(&serde_json::Map::new()),
+            )
+            .await
+            .map_err(Error::BadRequest)?;
+            message(json!({ "status": outcome.status, "request_id": outcome.request_id }))
         }
 
         // Mail-to-doc (Frappe email account append_to + receive.py
@@ -3665,25 +3772,101 @@ async fn call(
             if !user.is_admin() {
                 return Err(forbidden("Only administrators can queue email"));
             }
-            let recipients = args
-                .str("recipients")
-                .ok_or_else(|| missing("recipients"))?;
-            let subject = args.str("subject").ok_or_else(|| missing("subject"))?;
-            let body = args.str("message").ok_or_else(|| missing("message"))?;
+            let recipients = addresses_arg(&args, "recipients");
+            if recipients.is_empty() {
+                return Err(missing("recipients"));
+            }
+            let subject = args.str("subject").unwrap_or("").to_string();
+            let body = args
+                .str("message")
+                .or_else(|| args.str("content"))
+                .unwrap_or_default()
+                .to_string();
             let reference = match (args.str("reference_doctype"), args.str("reference_name")) {
-                (Some(doctype), Some(name)) => Some((doctype, name)),
+                (Some(doctype), Some(name)) => Some((doctype.to_string(), name.to_string())),
                 _ => None,
             };
-            let queued = crate::mail::enqueue(
-                &ctx,
+            let mut spec = crate::mail::SendSpec {
                 recipients,
+                cc: addresses_arg(&args, "cc"),
+                bcc: addresses_arg(&args, "bcc"),
+                sender: args.str("sender").map(str::to_string),
+                sender_full_name: args.str("sender_full_name").map(str::to_string),
                 subject,
-                body,
-                reference,
-                args.str("send_after"),
-            )
-            .await
-            .map_err(engine_error)?;
+                message: body,
+                message_html: args.str("message_html").map(str::to_string),
+                text_content: args.str("text_content").map(str::to_string),
+                reply_to: args.str("reply_to").map(str::to_string),
+                in_reply_to: args.str("in_reply_to").map(str::to_string),
+                message_id: args.str("message_id").map(str::to_string),
+                attachments: mail_attachments_arg(&args),
+                reference_doctype: reference.as_ref().map(|(d, _)| d.clone()),
+                reference_name: reference.as_ref().map(|(_, n)| n.clone()),
+                send_after: args.str("send_after").map(str::to_string),
+                priority: args
+                    .json("priority")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(1),
+                expose_recipients: args.str("expose_recipients").map(str::to_string),
+                email_account: args.str("email_account").map(str::to_string),
+                communication: args.str("communication").map(str::to_string),
+                raw_html: flag(&args, "raw_html", false),
+            };
+            let queued = crate::mail::enqueue_spec(&ctx, &mut spec)
+                .await
+                .map_err(engine_error)?;
+            message(queued)
+        }
+
+        "frappe.sendmail" => {
+            // Frappe compatibility alias with the same structured spec.
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Only administrators can queue email"));
+            }
+            let mut spec = crate::mail::SendSpec {
+                recipients: addresses_arg(&args, "recipients"),
+                cc: addresses_arg(&args, "cc"),
+                bcc: addresses_arg(&args, "bcc"),
+                sender: args.str("sender").map(str::to_string),
+                subject: args.str("subject").unwrap_or("No Subject").to_string(),
+                message: args
+                    .str("message")
+                    .or_else(|| args.str("content"))
+                    .unwrap_or("No Message")
+                    .to_string(),
+                message_html: args.str("message_html").map(str::to_string),
+                reply_to: args.str("reply_to").map(str::to_string),
+                in_reply_to: args.str("in_reply_to").map(str::to_string),
+                message_id: args.str("message_id").map(str::to_string),
+                attachments: mail_attachments_arg(&args),
+                reference_doctype: args
+                    .str("reference_doctype")
+                    .or_else(|| args.str("doctype"))
+                    .map(str::to_string),
+                reference_name: args
+                    .str("reference_name")
+                    .or_else(|| args.str("name"))
+                    .map(str::to_string),
+                send_after: args.str("send_after").map(str::to_string),
+                priority: args
+                    .json("send_priority")
+                    .and_then(|v| v.as_i64())
+                    .or_else(|| args.json("priority").and_then(|v| v.as_i64()))
+                    .unwrap_or(1),
+                email_account: args.str("email_account").map(str::to_string),
+                communication: args.str("communication").map(str::to_string),
+                ..Default::default()
+            };
+            let queued = crate::mail::enqueue_spec(&ctx, &mut spec)
+                .await
+                .map_err(engine_error)?;
+            let now = flag(&args, "now", false);
+            if now {
+                if let Some(name) = queued.get("name").and_then(|v| v.as_str()) {
+                    let _ = crate::mail::send_named(&ctx, name).await;
+                }
+            }
             message(queued)
         }
 
@@ -3700,6 +3883,43 @@ async fn call(
                 .await
                 .map_err(engine_error)?;
             message(result)
+        }
+
+        "doktype.email.test_connection" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Only administrators can test email connections"));
+            }
+            let account_name = args
+                .str("email_account")
+                .ok_or_else(|| missing("email_account"))?
+                .to_string();
+            let result = crate::mail::test_connection(&ctx, &account_name)
+                .await
+                .map_err(Error::BadRequest)?;
+            message(result)
+        }
+
+        "doktype.email.retry" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() {
+                return Err(forbidden("Only administrators can retry email"));
+            }
+            let names = addresses_arg(&args, "queues");
+            let names = if names.is_empty() {
+                args.str("name")
+                    .map(|s| vec![s.to_string()])
+                    .unwrap_or_default()
+            } else {
+                names
+            };
+            let mut retried = Vec::new();
+            for name in &names {
+                if crate::mail::retry_named(&ctx, name).await.is_ok() {
+                    retried.push(json!({ "name": name }));
+                }
+            }
+            message(json!({ "retried": retried }))
         }
 
         "doktype.realtime.publish" => {

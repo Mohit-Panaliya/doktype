@@ -177,6 +177,34 @@ async fn load_merged_defs(ctx: &AppContext) -> Result<Vec<DocType>> {
         dt.apply_field_order();
     }
 
+    // Email parity refresh: built-in email definitions changed shape
+    // (structured recipients, outgoing SSL). Refresh those standard
+    // definitions from the seed before validation/persistence; Custom
+    // Field/Property Setter overlays are still applied afterwards.
+    for name in ["Email Queue", "Email Account"] {
+        if let Some(existing) = defs.iter_mut().find(|dt| dt.name == name) {
+            if let Some(builtin) = seed_doctypes().into_iter().find(|dt| dt.name == name) {
+                *existing = builtin;
+            }
+        }
+    }
+    if !defs.iter().any(|dt| dt.name == "Email Queue Recipient") {
+        if let Some(builtin) = seed_doctypes()
+            .into_iter()
+            .find(|dt| dt.name == "Email Queue Recipient")
+        {
+            defs.push(builtin);
+        }
+    }
+    if !defs.iter().any(|dt| dt.name == "Reply To Address") {
+        if let Some(builtin) = seed_doctypes()
+            .into_iter()
+            .find(|dt| dt.name == "Reply To Address")
+        {
+            defs.push(builtin);
+        }
+    }
+
     // Standard definitions first: validate against the full set, sync
     // tables (this creates tabCustom Field / tabProperty Setter on first
     // boot), and persist the standard JSON.

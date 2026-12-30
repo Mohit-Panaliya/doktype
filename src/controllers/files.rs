@@ -628,6 +628,45 @@ async fn read_multipart(mut multipart: Multipart) -> Result<ParsedUpload> {
     })
 }
 
+pub struct LoadedFile {
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+    pub content_type: String,
+}
+
+/// Internal attachment loader used by the mail engine. It resolves a File
+/// document name or stored URL to its on-disk blob without going through
+/// the HTTP file routes (and therefore without weakening their checks:
+/// callers here are system code acting on already-authorized queue rows).
+pub async fn load_file_by_name(ctx: &AppContext, name: &str) -> Result<Option<LoadedFile>, String> {
+    let url = blob_url(ctx, "File", name).await;
+    match url {
+        Some(url) => load_file_by_url(ctx, &url).await,
+        None => Ok(None),
+    }
+}
+
+pub async fn load_file_by_url(ctx: &AppContext, url: &str) -> Result<Option<LoadedFile>, String> {
+    let db = shared::turso_db(ctx).map_err(|err| err.to_string())?;
+    let row = lookup(&db, url).await.map_err(|err| err.to_string())?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let path = blob_path_from_url(ctx, &row.file_url)
+        .ok_or_else(|| "invalid stored file URL".to_string())?;
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|err| format!("read stored file: {err}"))?;
+    let content_type = mime_guess::from_path(&row.file_name)
+        .first_or_octet_stream()
+        .to_string();
+    Ok(Some(LoadedFile {
+        file_name: row.file_name,
+        bytes,
+        content_type,
+    }))
+}
+
 /// Reads a File doc's URL before it is deleted so the blob can be purged.
 pub async fn blob_url(ctx: &AppContext, doctype: &str, name: &str) -> Option<String> {
     if !doctype.eq_ignore_ascii_case("File") {

@@ -27,7 +27,18 @@ class H(http.server.BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(n) or b"{}")
         calls["n"] += 1
-        if calls["n"] == 1:
+        msgs = body.get("messages") or []
+        system_text = " ".join(m.get("content") or "" for m in msgs if m.get("role") == "system")
+        has_tool_result = any(m.get("role") == "tool" for m in msgs)
+        if "delegate test" in system_text and not has_tool_result:
+            msg = {"role": "assistant", "content": None, "tool_calls": [{
+                "id": "call_d", "type": "function",
+                "function": {"name": "delegate_to_helper_bot",
+                             "arguments": json.dumps({"task": "say the secret word"})},
+            }]}
+        elif "secret word" in system_text and not has_tool_result:
+            msg = {"role": "assistant", "content": "The secret word is pumice."}
+        elif not has_tool_result:
             msg = {"role": "assistant", "content": None, "tool_calls": [{
                 "id": "call_1", "type": "function",
                 "function": {"name": "create_document",
@@ -175,6 +186,27 @@ st, body = call("POST", "/api/resource/Flow%20Agent", token=admin, body={
     "title": "Private Agent", "enabled": 1, "model": "Fake Chat"})
 st, body = method(None, "doktype.flow.guest_session", {"agent": "Private Agent"})
 check("non-public agent guest session refused", st == 400, f"{st} {str(body)[:200]}")
+
+# Sub-agent delegation: parent hands a task to Helper Bot.
+st, body = call("POST", "/api/resource/Flow%20Agent", token=admin, body={
+    "title": "Helper Bot", "enabled": 1, "model": "Fake Chat",
+    "instructions": "You know the secret word. The task will ask for it.",
+})
+check("Helper Bot agent created", st in (200, 201), f"{st} {str(body)[:250]}")
+
+st, body = call("POST", "/api/resource/Flow%20Agent", token=admin, body={
+    "title": "Parent Bot", "enabled": 1, "model": "Fake Chat",
+    "instructions": "delegate test: always delegate first",
+    "sub_agents": [{"sub_agent": "Helper Bot"}],
+})
+check("Parent Bot with sub-agent created", st in (200, 201), f"{st} {str(body)[:300]}")
+
+st, body = method(admin, "doktype.flow.new_session", {"agent": "Parent Bot", "title": "Delegate please"})
+parent_session = (body.get("message") or {}).get("name") if isinstance(body.get("message"), dict) else ""
+st, body = method(admin, "doktype.flow.chat", {"session": parent_session, "message": "ask the helper"})
+msg = body.get("message") or {}
+check("delegation completes with the sub-agent reply inlined",
+      st == 200 and "pumice" in str(msg.get("reply") or ""), f"{st} {str(body)[:400]}")
 
 print(f"flow: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

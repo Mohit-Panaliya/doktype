@@ -1805,32 +1805,64 @@ pub fn seed_doctypes() -> Vec<DocType> {
     rq_job.fields[6].in_list_view = true;
     rq_job.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
-    let mut email_queue = DocType::new("Email Queue", "Core");
-    email_queue.autoname = "format:EQ-{#####}".into();
-    email_queue.fields = vec![
-        field("recipients", "Text", "Recipients"),
-        field("subject", "Data", "Subject"),
-        field("message", "Text", "Message"),
-        field("status", "Data", "Status"),
-        field("retry_count", "Int", "Retry Count"),
-        field("send_after", "Datetime", "Send After"),
-        field("sent_at", "Datetime", "Sent At"),
-        field("error", "Long Text", "Error"),
-        field("reference_doctype", "Data", "Reference DocType"),
-        field("reference_name", "Data", "Reference Name"),
-        field("sender", "Data", "Sender"),
-        field("message_html", "Text", "Message HTML"),
-        field("email_account", "Link", "Email Account"),
+    let mut email_queue_recipient = DocType::new("Email Queue Recipient", "Core");
+    email_queue_recipient.istable = true;
+    email_queue_recipient.fields = vec![
+        field("recipient", "Data", "Recipient"),
+        field("status", "Select", "Status"),
+        field("error", "Code", "Error"),
     ];
-    email_queue.fields[12].options = "Email Account".into();
-    email_queue.fields[0].reqd = true;
+    email_queue_recipient.fields[0].reqd = true;
+    email_queue_recipient.fields[1].options = "Not Sent\nSent".into();
+    email_queue_recipient.fields[1].default = Some(json!("Not Sent"));
+    email_queue_recipient.permissions = vec![full_perm("System Manager")];
+
+    let mut email_queue = DocType::new("Email Queue", "Core");
+    email_queue.autoname = "hash".into();
+    email_queue.fields = vec![
+        field("sender", "Data", "Sender"),
+        field("recipients", "Table", "Recipients"),
+        field("show_as_cc", "Small Text", "Show As Cc"),
+        field("message", "Code", "Message"),
+        field("status", "Select", "Status"),
+        field("error", "Code", "Error"),
+        field("message_id", "Small Text", "Message Id"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("reference_name", "Data", "Reference Name"),
+        field("communication", "Link", "Communication"),
+        field("send_after", "Datetime", "Send After"),
+        field("priority", "Int", "Priority"),
+        field("sender_full_name", "Data", "Sender Full Name"),
+        field("cc", "Small Text", "Cc"),
+        field("bcc", "Small Text", "Bcc"),
+        field("reply_to", "Data", "Reply To"),
+        field("in_reply_to", "Data", "In Reply To"),
+        field("message_html", "Text", "Message HTML"),
+        field("text_content", "Text", "Text Content"),
+        field("attachments", "Code", "Attachments"),
+        field("email_account", "Link", "Email Account"),
+        field("retry", "Int", "Retry"),
+        field("sent_at", "Datetime", "Sent At"),
+        field("raw_html", "Check", "Raw HTML"),
+        field("expose_recipients", "Select", "Expose Recipients"),
+        // Doktype compatibility fields (not in Frappe's Email Queue):
+        // `subject` is extracted into the rendered MIME message, and
+        // `retry_count` mirrors `retry` for existing Desk/API clients.
+        field("subject", "Data", "Subject"),
+    ];
+    email_queue.fields[1].options = "Email Queue Recipient".into();
+    email_queue.fields[4].options = "Not Sent\nSending\nSent\nPartially Sent\nError".into();
+    email_queue.fields[4].default = Some(json!("Not Sent"));
+    email_queue.fields[4].in_list_view = true;
+    email_queue.fields[7].options = "DocType".into();
+    email_queue.fields[9].options = "Communication".into();
+    email_queue.fields[11].default = Some(json!(1));
+    email_queue.fields[11].in_list_view = true;
+    email_queue.fields[20].options = "Email Account".into();
+    email_queue.fields[21].default = Some(json!(0));
+    email_queue.fields[24].options = "\nheader\nfooter".into();
     email_queue.fields[0].in_list_view = true;
-    email_queue.fields[1].reqd = true;
-    email_queue.fields[1].in_list_view = true;
-    email_queue.fields[3].default = Some(json!("Not Sent"));
-    email_queue.fields[3].in_list_view = true;
-    email_queue.fields[4].default = Some(json!(0));
-    email_queue.fields[5].in_list_view = true;
+    email_queue.fields[25].in_list_view = true;
     email_queue.permissions = vec![read_perm("System Manager"), full_perm("System Manager")];
 
     let mut activity_log = DocType::new("Activity Log", "Core");
@@ -2605,6 +2637,19 @@ pub fn seed_doctypes() -> Vec<DocType> {
     studio_component.fields[2].options = "Studio Component Input".into();
     studio_component.fields[7].options = "Studio App".into();
     studio_component.permissions = vec![full_perm("System Manager")];
+
+    let mut slack_webhook_url = DocType::new("Slack Webhook URL", "Integrations");
+    slack_webhook_url.autoname = "field:webhook_name".into();
+    slack_webhook_url.fields = vec![
+        field("webhook_name", "Data", "Webhook Name"),
+        field("webhook_url", "Data", "Webhook URL"),
+        field("show_document_link", "Check", "Show Document Link"),
+    ];
+    slack_webhook_url.fields[0].reqd = true;
+    slack_webhook_url.fields[0].unique = true;
+    slack_webhook_url.fields[0].in_list_view = true;
+    slack_webhook_url.fields[1].reqd = true;
+    slack_webhook_url.permissions = vec![full_perm("System Manager")];
 
     let mut form_tour_step = DocType::new("Form Tour Step", "Desk");
     form_tour_step.istable = true;
@@ -3528,54 +3573,125 @@ pub fn seed_doctypes() -> Vec<DocType> {
     communication.autoname = "format:COMM-{#####}".into();
     communication.allow_rename = false;
     communication.fields = vec![
-        field("subject", "Data", "Subject"),
+        field("subject", "Small Text", "Subject"),
+        field("communication_medium", "Select", "Medium"),
         field("sender", "Data", "Sender"),
-        field("content", "Text", "Content"),
+        field("recipients", "Code", "Recipients"),
+        field("cc", "Code", "Cc"),
+        field("bcc", "Code", "Bcc"),
+        field("delivery_status", "Select", "Delivery Status"),
+        field("content", "Text Editor", "Content"),
+        field("text_content", "Code", "Text Content"),
         field("communication_type", "Select", "Communication Type"),
+        field("status", "Select", "Status"),
         field("sent_or_received", "Select", "Sent Or Received"),
-        field("reference_doctype", "Data", "Reference DocType"),
-        field("reference_name", "Data", "Reference Name"),
-        field("message_id", "Data", "Message ID"),
+        field("communication_date", "Datetime", "Communication Date"),
+        field("sender_full_name", "Data", "Sender Full Name"),
+        field("reference_doctype", "Link", "Reference DocType"),
+        field("reference_name", "Dynamic Link", "Reference Name"),
         field("email_account", "Link", "Email Account"),
+        field("in_reply_to", "Link", "In Reply To"),
+        field("message_id", "Small Text", "Message ID"),
+        field("has_attachment", "Check", "Has Attachment"),
+        field("email_template", "Link", "Email Template"),
     ];
     communication.fields[0].in_list_view = true;
-    communication.fields[1].in_list_view = true;
-    communication.fields[3].options = "Communication\nEmail".into();
-    communication.fields[3].default = Some(json!("Communication"));
-    communication.fields[4].options = "Received\nSent".into();
-    communication.fields[4].default = Some(json!("Received"));
-    communication.fields[7].in_list_view = true;
-    communication.fields[8].options = "Email Account".into();
+    communication.fields[1].options =
+        "Email\nChat\nPhone\nSMS\nEvent\nMeeting\nVisit\nOther".into();
+    communication.fields[1].default = Some(json!("Email"));
+    communication.fields[2].in_list_view = true;
+    communication.fields[6].options = "Sent\nBounced\nOpened\nMarked As Spam\nRejected\nDelayed\nSoft-Bounced\nClicked\nRecipient Unsubscribed\nError\nExpired\nSending\nRead\nScheduled".into();
+    communication.fields[9].options = "Communication\nAutomated Message".into();
+    communication.fields[9].default = Some(json!("Communication"));
+    communication.fields[10].options = "Open\nReplied\nClosed\nLinked".into();
+    communication.fields[10].default = Some(json!("Open"));
+    communication.fields[10].in_list_view = true;
+    communication.fields[11].options = "Received\nSent".into();
+    communication.fields[11].default = Some(json!("Received"));
+    communication.fields[14].options = "DocType".into();
+    communication.fields[15].options = "reference_doctype".into();
+    communication.fields[16].options = "Email Account".into();
+    communication.fields[17].options = "Communication".into();
+    communication.fields[20].options = "Email Template".into();
     let mut owner_comm = full_perm("All");
     owner_comm.if_owner = true;
     communication.permissions = vec![full_perm("System Manager"), owner_comm];
 
+    let mut reply_to_address = DocType::new("Reply To Address", "Core");
+    reply_to_address.istable = true;
+    reply_to_address.fields = vec![
+        field("_name", "Data", "Name"),
+        field("email", "Data", "Email"),
+    ];
+    reply_to_address.permissions = vec![full_perm("System Manager")];
+
     let mut email_account = DocType::new("Email Account", "Core");
     email_account.autoname = "field:email_account_name".into();
     email_account.fields = vec![
-        field("email_account_name", "Data", "Account Name"),
         field("email_id", "Data", "Email ID"),
+        field("login_id_is_different", "Check", "Login ID Is Different"),
         field("login_id", "Data", "Login ID"),
         field("password", "Password", "Password"),
-        field("smtp_server", "Data", "SMTP Server"),
-        field("smtp_port", "Data", "SMTP Port"),
-        field("use_tls", "Check", "Use TLS"),
-        field("use_ssl", "Check", "Use SSL"),
+        field("awaiting_password", "Check", "Awaiting Password"),
+        field("email_account_name", "Data", "Account Name"),
         field("enable_outgoing", "Check", "Enable Outgoing"),
+        field("smtp_server", "Data", "SMTP Server"),
+        field("use_tls", "Check", "Use TLS"),
+        field("smtp_port", "Data", "SMTP Port"),
         field("default_outgoing", "Check", "Default Outgoing"),
-        field("auth_method", "Select", "Auth Method"),
-        field("module", "Link", "Module"),
+        field(
+            "always_use_account_email_id_as_sender",
+            "Check",
+            "Always Use Account Email ID As Sender",
+        ),
+        field(
+            "always_use_account_name_as_sender_name",
+            "Check",
+            "Always Use Account Name As Sender Name",
+        ),
+        field("no_smtp_authentication", "Check", "No SMTP Authentication"),
+        field("add_signature", "Check", "Add Signature"),
+        field("signature", "Text Editor", "Signature"),
+        field("footer", "Text Editor", "Footer"),
+        field("enable_incoming", "Check", "Enable Incoming"),
+        field("use_imap", "Check", "Use IMAP"),
+        field("email_server", "Data", "Email Server"),
+        field("use_ssl", "Check", "Use SSL"),
+        field("use_ssl_for_outgoing", "Check", "Use SSL For Outgoing"),
+        field("enable_auto_reply", "Check", "Enable Auto Reply"),
+        field("auto_reply_message", "Text Editor", "Auto Reply Message"),
+        field("track_email_status", "Check", "Track Email Status"),
+        field(
+            "append_emails_to_sent_folder",
+            "Check",
+            "Append Emails To Sent Folder",
+        ),
         field("append_to", "Link", "Append To"),
+        field("auth_method", "Select", "Auth Method"),
+        field("always_bcc", "Data", "Always Bcc"),
+        field("add_reply_to_header", "Check", "Add Reply To Header"),
+        field("reply_to_addresses", "Table", "Reply To Addresses"),
+        field("dsn_notify_type", "Select", "DSN Notify Type"),
+        field(
+            "validate_ssl_certificate",
+            "Check",
+            "Validate SSL Certificate",
+        ),
     ];
-    email_account.fields[12].options = "DocType".into();
     email_account.fields[0].reqd = true;
     email_account.fields[0].unique = true;
     email_account.fields[0].in_list_view = true;
-    email_account.fields[1].reqd = true;
-    email_account.fields[1].in_list_view = true;
-    email_account.fields[10].options = "Basic\nOAuth".into();
-    email_account.fields[10].default = Some(json!("Basic"));
-    email_account.fields[11].options = "Module Def".into();
+    email_account.fields[5].in_list_view = true;
+    email_account.fields[6].default = Some(json!(1));
+    email_account.fields[6].in_list_view = true;
+    email_account.fields[9].default = Some(json!("587"));
+    email_account.fields[10].in_list_view = true;
+    email_account.fields[26].options = "DocType".into();
+    email_account.fields[27].options = "Basic\nOAuth".into();
+    email_account.fields[27].default = Some(json!("Basic"));
+    email_account.fields[30].options = "Reply To Address".into();
+    email_account.fields[31].options =
+        "\nSUCCESS\nFAILURE\nDELAY\nSUCCESS,FAILURE\nSUCCESS,FAILURE,DELAY\nNEVER".into();
     email_account.permissions = vec![full_perm("System Manager")];
 
     let mut letter_head = DocType::new("Letter Head", "Core");
@@ -3623,6 +3739,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         scheduled_job,
         scheduled_job_log,
         rq_job,
+        email_queue_recipient,
         email_queue,
         communication,
         language,
@@ -3664,6 +3781,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         ldap_group_mapping,
         geolocation_settings,
         integration_request,
+        slack_webhook_url,
         flow_provider,
         flow_model,
         flow_tool,
@@ -3708,6 +3826,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         webhook_header,
         webhook_data,
         email_template,
+        reply_to_address,
         email_account,
         letter_head,
     ]
