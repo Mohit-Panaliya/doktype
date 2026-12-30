@@ -925,16 +925,17 @@ async fn ensure_sent_communication(
     // in_reply_to is a Link to Communication: store the parent doc's
     // name when it resolves (by name or by its Message-ID), never a raw
     // Message-ID — DB FK triggers reject dangling links.
-    if let Some(parent) = spec.in_reply_to.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let by_name = document_service::get_unchecked(
-            db.connection(),
-            registry,
-            "Communication",
-            parent,
-        )
-        .await
-        .ok()
-        .and_then(|d| d.name().map(str::to_string));
+    if let Some(parent) = spec
+        .in_reply_to
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let by_name =
+            document_service::get_unchecked(db.connection(), registry, "Communication", parent)
+                .await
+                .ok()
+                .and_then(|d| d.name().map(str::to_string));
         let resolved = match by_name {
             Some(n) => Some(n),
             None => {
@@ -944,15 +945,21 @@ async fn ensure_sent_communication(
                     filters: serde_json::json!([["message_id", "=", parent]]),
                     ..Default::default()
                 };
-                document_service::list(db.connection(), registry, "Communication", &system_user(), &opts)
-                    .await
-                    .ok()
-                    .and_then(|(rows, _)| {
-                        rows.first()
-                            .and_then(|r| r.get("name"))
-                            .and_then(serde_json::Value::as_str)
-                            .map(str::to_string)
-                    })
+                document_service::list(
+                    db.connection(),
+                    registry,
+                    "Communication",
+                    &system_user(),
+                    &opts,
+                )
+                .await
+                .ok()
+                .and_then(|(rows, _)| {
+                    rows.first()
+                        .and_then(|r| r.get("name"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string)
+                })
             }
         };
         if let Some(resolved_name) = resolved {
