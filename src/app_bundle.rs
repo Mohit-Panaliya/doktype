@@ -359,6 +359,7 @@ pub async fn import_bundle(
             failed.push(json!({"item": name, "kind": "doctype", "error": err.to_string()}));
             continue;
         }
+        dt.ensure_fk_triggers(&db, &registry).await;
         match dt.save_meta(db.connection()).await {
             Ok(()) => {
                 registry.insert(dt);
@@ -381,6 +382,9 @@ pub async fn import_bundle(
             if let Err(message) = dt.validate_refs(&registry) {
                 warnings.push(format!("{name}: {message}"));
             }
+            // Forward references between bundle DocTypes only resolve
+            // once every DocType is registered — (re)create FK triggers.
+            dt.ensure_fk_triggers(&db, &registry).await;
         }
     }
     if !imported.is_empty() || !overwritten.is_empty() {

@@ -267,6 +267,7 @@ async fn load_merged_defs(
             dt.ensure_table(&turso)
                 .await
                 .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
+            dt.ensure_fk_triggers(&turso, &standard_registry).await;
         }
         if stored_changed {
             dt.save_meta(conn)
@@ -729,6 +730,7 @@ async fn load_merged_defs(
             dt.ensure_table(&turso).await.map_err(|err| {
                 Error::Message(format!("sync merged table for {}: {err}", dt.name))
             })?;
+            dt.ensure_fk_triggers(&turso, &merged_registry).await;
         }
     }
     // Seed Module Def records for every module in use.

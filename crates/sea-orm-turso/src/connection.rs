@@ -58,8 +58,16 @@ impl ColumnType {
     }
 }
 
+/// Handle to the underlying Turso database: a purely local file, or a
+/// synced replica of a shared remote (Turso Cloud) database.
+#[derive(Clone)]
+enum DbHandle {
+    Local(Arc<Database>),
+    Sync(Arc<turso::sync::Database>),
+}
+
 struct Pool {
-    db: Arc<Database>,
+    db: DbHandle,
     free: BlockingMutex<Vec<Arc<Mutex<Connection>>>>,
     permits: Arc<Semaphore>,
     mvcc: bool,
@@ -83,10 +91,15 @@ impl Pool {
             Some(conn) => conn,
             None => {
                 // Only happens if a connection was discarded; recreate lazily.
-                let raw = self
-                    .db
-                    .connect()
-                    .map_err(|e| TursoError::Connection(format!("open connection: {e}")))?;
+                let raw = match &self.db {
+                    DbHandle::Local(db) => db
+                        .connect()
+                        .map_err(|e| TursoError::Connection(format!("open connection: {e}")))?,
+                    DbHandle::Sync(sdb) => sdb
+                        .connect()
+                        .await
+                        .map_err(|e| TursoError::Connection(format!("open connection: {e}")))?,
+                };
                 configure_connection(&raw, self.mvcc).await;
                 Arc::new(Mutex::new(raw))
             }
@@ -139,7 +152,7 @@ impl Drop for PooledConn {
 #[derive(Clone)]
 pub struct TursoConnection {
     db_path: String,
-    db: Arc<Database>,
+    db: DbHandle,
     pool: Arc<Pool>,
     schema_cache: Arc<RwLock<HashMap<String, HashMap<String, ColumnType>>>>,
     mvcc: bool,
@@ -153,40 +166,92 @@ impl TursoConnection {
 
     /// Connect with an explicit pool size. MVCC is enabled when supported.
     pub async fn connect_with_pool(path: &str, pool_size: usize) -> Result<Self, TursoError> {
-        let mut builder = Builder::new_local(path);
-        // VACUUM is experimental in Turso 0.7; only enable it on demand
-        // (the doktype `db:vacuum` task sets this).
-        if std::env::var("DOKTYPE_DB_EXPERIMENTAL_VACUUM").as_deref() == Ok("1") {
-            builder = builder.experimental_vacuum(true);
-        }
-        let db = builder
-            .build()
-            .await
-            .map_err(|e| TursoError::Connection(e.to_string()))?;
-
+        // Remote sync (shared Turso Cloud database across containers):
+        // DOKTYPE_TURSO_REMOTE_URL (+ DOKTYPE_TURSO_AUTH_TOKEN) turns the
+        // local file into a synced replica. Unset = purely local, the
+        // default single-binary behaviour.
+        let remote_url = std::env::var("DOKTYPE_TURSO_REMOTE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty() && path != ":memory:");
         let pool_size = pool_size.max(1);
-        let mut conns = Vec::with_capacity(pool_size);
-        let mut mvcc = false;
-
-        for i in 0..pool_size {
-            let conn = db
-                .connect()
-                .map_err(|e| TursoError::Connection(format!("open connection: {e}")))?;
-            let enabled = configure_connection(&conn, true).await;
-            if i == 0 {
-                mvcc = enabled;
-                if !enabled {
-                    tracing::warn!(
-                        "Turso MVCC journal mode unavailable; falling back to WAL serialized writes"
-                    );
+        let (handle, conns, mvcc) = if let Some(url) = remote_url {
+            let mut b = turso::sync::Builder::new_remote(path).with_remote_url(url);
+            if let Ok(token) = std::env::var("DOKTYPE_TURSO_AUTH_TOKEN") {
+                if !token.is_empty() {
+                    b = b.with_auth_token(token);
                 }
             }
-            conns.push(Arc::new(Mutex::new(conn)));
-        }
+            let sdb = Arc::new(
+                b.build()
+                    .await
+                    .map_err(|e| TursoError::Connection(e.to_string()))?,
+            );
+            // Background push/pull so writes reach the shared remote and
+            // other replicas' writes arrive without operator action.
+            {
+                let tick_db = sdb.clone();
+                tokio::spawn(async move {
+                    let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
+                    loop {
+                        tick.tick().await;
+                        if let Err(err) = tick_db.push().await {
+                            tracing::warn!(error = %err, "turso remote push failed");
+                        }
+                        if let Err(err) = tick_db.pull().await {
+                            tracing::warn!(error = %err, "turso remote pull failed");
+                        }
+                    }
+                });
+            }
+            let mut conns = Vec::with_capacity(pool_size);
+            let mut mvcc = false;
+            for i in 0..pool_size {
+                let conn = sdb
+                    .connect()
+                    .await
+                    .map_err(|e| TursoError::Connection(format!("open connection: {e}")))?;
+                let enabled = configure_connection(&conn, true).await;
+                if i == 0 {
+                    mvcc = enabled;
+                }
+                conns.push(Arc::new(Mutex::new(conn)));
+            }
+            (DbHandle::Sync(sdb), conns, mvcc)
+        } else {
+            let mut builder = Builder::new_local(path);
+            // VACUUM is experimental in Turso 0.7; only enable it on demand
+            // (the doktype `db:vacuum` task sets this).
+            if std::env::var("DOKTYPE_DB_EXPERIMENTAL_VACUUM").as_deref() == Ok("1") {
+                builder = builder.experimental_vacuum(true);
+            }
+            let db = Arc::new(
+                builder
+                    .build()
+                    .await
+                    .map_err(|e| TursoError::Connection(e.to_string()))?,
+            );
+            let mut conns = Vec::with_capacity(pool_size);
+            let mut mvcc = false;
+            for i in 0..pool_size {
+                let conn = db
+                    .connect()
+                    .map_err(|e| TursoError::Connection(format!("open connection: {e}")))?;
+                let enabled = configure_connection(&conn, true).await;
+                if i == 0 {
+                    mvcc = enabled;
+                    if !enabled {
+                        tracing::warn!(
+                            "Turso MVCC journal mode unavailable; falling back to WAL serialized writes"
+                        );
+                    }
+                }
+                conns.push(Arc::new(Mutex::new(conn)));
+            }
+            (DbHandle::Local(db), conns, mvcc)
+        };
 
-        let db = Arc::new(db);
         let pool = Arc::new(Pool {
-            db: db.clone(),
+            db: handle.clone(),
             free: BlockingMutex::new(conns),
             permits: Arc::new(Semaphore::new(pool_size)),
             mvcc,
@@ -194,7 +259,7 @@ impl TursoConnection {
 
         Ok(Self {
             db_path: path.to_string(),
-            db,
+            db: handle,
             pool,
             schema_cache: Arc::new(RwLock::new(HashMap::new())),
             mvcc,
@@ -214,8 +279,13 @@ impl TursoConnection {
         self.mvcc
     }
 
-    pub fn database(&self) -> &Database {
-        &self.db
+    /// The underlying local database, when running purely local (remote
+    /// synced replicas have no single local handle to hand out).
+    pub fn database(&self) -> Option<&Database> {
+        match &self.db {
+            DbHandle::Local(db) => Some(db),
+            DbHandle::Sync(_) => None,
+        }
     }
 
     /// Flush dirty pages of an arbitrary pooled connection to the WAL.

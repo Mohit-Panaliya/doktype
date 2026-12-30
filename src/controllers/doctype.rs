@@ -131,6 +131,7 @@ async fn save(
     dt.ensure_table(&db)
         .await
         .map_err(|err| Error::Message(format!("sync table for {}: {err}", dt.name)))?;
+    dt.ensure_fk_triggers(&db, &registry).await;
     if !registry.contains(&dt.name) {
         // UI/API-created DocTypes are custom (Frappe `custom` flag).
         dt.custom = true;

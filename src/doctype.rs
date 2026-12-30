@@ -1200,6 +1200,105 @@ impl DocType {
         .await
     }
 
+    /// DB-level FK enforcement via SQLite triggers: a second line of
+    /// defence behind `document_service` validation so raw SQL paths
+    /// (`frappe.db.sql`, patches, direct DB access) cannot create
+    /// dangling Link references. Deletes are intentionally not
+    /// trigger-guarded — Frappe's delete guard (417) and `force`
+    /// semantics live at the app layer, and a forced delete must be
+    /// able to leave orphans for the integrity audit to report.
+    /// Dynamic Links (per-row target DocType) and DocType-meta links
+    /// (no physical table) are covered by write-time validation only.
+    /// Any trigger failure disables the mechanism for the process
+    /// (logged once) so an exotic schema can never take boot down.
+    pub async fn ensure_fk_triggers(
+        &self,
+        db: &crate::turso_db::TursoDb,
+        registry: &DocTypeRegistry,
+    ) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static DISABLED: AtomicBool = AtomicBool::new(false);
+        if DISABLED.load(Ordering::SeqCst) || self.issingle || self.is_virtual {
+            return;
+        }
+        let conn = db.connection();
+        let table = self.table();
+        let qtable = quote_ident(&table);
+        let sanitize = |s: &str| -> String {
+            s.chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect()
+        };
+        let fail = |err: &EngineError| {
+            DISABLED.store(true, Ordering::SeqCst);
+            tracing::warn!(
+                doctype = %self.name,
+                error = %err,
+                "FK trigger setup failed; DB-level FK enforcement disabled for this process"
+            );
+        };
+        for field in self.data_fields() {
+            if field.fieldtype.0 != "Link" {
+                continue;
+            }
+            let target = field.options.trim();
+            if target.is_empty() || target.eq_ignore_ascii_case("DocType") {
+                continue;
+            }
+            let Some(target_dt) = registry.get(target) else {
+                continue;
+            };
+            if target_dt.is_virtual {
+                continue;
+            }
+            let col = quote_ident(&field.fieldname);
+            let cond = if target_dt.issingle {
+                let lit = target.replace('\'', "''");
+                format!(
+                    "NEW.{col} IS NOT NULL AND NEW.{col} <> '' AND NEW.{col} <> '{lit}' \
+                     AND NOT EXISTS (SELECT 1 FROM \"tabSingles\" WHERE \"doctype\" = '{lit}')"
+                )
+            } else {
+                format!(
+                    "NEW.{col} IS NOT NULL AND NEW.{col} <> '' \
+                     AND NOT EXISTS (SELECT 1 FROM {} WHERE \"name\" = NEW.{col})",
+                    quote_ident(&table_name(target))
+                )
+            };
+            let base = sanitize(&format!("__doktype_fk_{table}_{}", field.fieldname));
+            let msg = format!(
+                "FK violation: {}.{} -> {}",
+                self.name, field.fieldname, target
+            )
+            .replace('\'', "''");
+            for (suffix, event) in [
+                ("i", "INSERT".to_string()),
+                ("u", format!("UPDATE OF {col}")),
+            ] {
+                let qname = quote_ident(&format!("{base}_{suffix}"));
+                let drop_sql = format!("DROP TRIGGER IF EXISTS {qname}");
+                let create_sql = format!(
+                    "CREATE TRIGGER {qname} BEFORE {event} ON {qtable} \
+                     WHEN {cond} BEGIN SELECT RAISE(ABORT, '{msg}'); END"
+                );
+                if let Err(err) = conn.execute_unprepared(&drop_sql).await {
+                    fail(&EngineError::from(err));
+                    return;
+                }
+                if let Err(err) = conn.execute_unprepared(&create_sql).await {
+                    fail(&EngineError::from(err));
+                    return;
+                }
+            }
+        }
+    }
+
     /// Persist metadata (the physical table is created by `ensure_table`).
     pub async fn save_meta(&self, db: &TursoConnection) -> Result<(), EngineError> {
         let definition = serde_json::to_string(self)
@@ -3830,4 +3929,68 @@ pub fn seed_doctypes() -> Vec<DocType> {
         email_account,
         letter_head,
     ]
+}
+
+#[cfg(test)]
+mod fk_trigger_tests {
+    use super::*;
+
+    // Raw SQL writes that bypass document_service validation must still
+    // be stopped by the DB-level FK triggers (INSERT and UPDATE OF).
+    #[tokio::test]
+    async fn fk_triggers_block_dangling_raw_writes() {
+        let db = crate::turso_db::TursoDb::connect(Some(":memory:"))
+            .await
+            .unwrap();
+        let mut parent = DocType::new("FkParent", "Test");
+        parent.fields = vec![field("label", "Data", "Label")];
+        let mut child = DocType::new("FkChild", "Test");
+        let mut link = field("parent_ref", "Link", "Parent Ref");
+        link.options = "FkParent".into();
+        child.fields = vec![field("title", "Data", "Title"), link];
+
+        let registry = DocTypeRegistry::new();
+        registry.insert(parent.clone());
+        registry.insert(child.clone());
+        parent.ensure_table(&db).await.unwrap();
+        child.ensure_table(&db).await.unwrap();
+        child.ensure_fk_triggers(&db, &registry).await;
+
+        let conn = db.connection();
+        let std_cols =
+            "\"creation\", \"modified\", \"modified_by\", \"owner\", \"docstatus\", \"idx\"";
+        let std_vals = "'2026-01-01', '2026-01-01', 'Administrator', 'Administrator', 0, 0";
+        conn.execute_unprepared(&format!(
+            "INSERT INTO \"tabFkParent\" (\"name\", {std_cols}) VALUES ('P1', {std_vals})"
+        ))
+        .await
+        .unwrap();
+        // Valid raw reference inserts fine.
+        conn.execute_unprepared(&format!(
+            "INSERT INTO \"tabFkChild\" (\"name\", \"parent_ref\", {std_cols}) VALUES ('C1', 'P1', {std_vals})"
+        ))
+        .await
+        .unwrap();
+        // Dangling raw INSERT aborts at the DB level.
+        assert!(
+            conn.execute_unprepared(&format!(
+                "INSERT INTO \"tabFkChild\" (\"name\", \"parent_ref\", {std_cols}) VALUES ('C2', 'NOPE', {std_vals})"
+            ))
+            .await
+            .is_err()
+        );
+        // Dangling raw UPDATE aborts too.
+        assert!(conn
+            .execute_unprepared(
+                "UPDATE \"tabFkChild\" SET \"parent_ref\" = 'NOPE' WHERE \"name\" = 'C1'"
+            )
+            .await
+            .is_err());
+        // Clearing the reference is allowed.
+        conn.execute_unprepared(
+            "UPDATE \"tabFkChild\" SET \"parent_ref\" = NULL WHERE \"name\" = 'C1'",
+        )
+        .await
+        .unwrap();
+    }
 }

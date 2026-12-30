@@ -158,6 +158,99 @@ pub fn apply_letterhead(source: &str, header: &str, footer: &str) -> String {
     out
 }
 
+/// Locate an optional Chrome/Chromium **sidecar** binary for HTML→PDF:
+/// `DOKTYPE_CHROME_BIN` first, then a `chrome/` folder beside the doktype
+/// executable, then PATH (`chromium`, `google-chrome`, …). The shipped
+/// binary never embeds a browser (Chromium alone would dwarf the 80 MB
+/// budget); Typst remains the default engine and the sidecar only serves
+/// HTML/Jinja print formats on deployments that install one.
+pub fn find_chrome() -> Option<std::path::PathBuf> {
+    if let Ok(p) = std::env::var("DOKTYPE_CHROME_BIN") {
+        let p = std::path::PathBuf::from(p.trim());
+        if !p.as_os_str().is_empty() {
+            return Some(p);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for cand in ["chrome/chromium", "chrome/chrome", "chromium"] {
+                let p = dir.join(cand);
+                if p.exists() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    for cand in [
+        "chromium",
+        "chromium-browser",
+        "google-chrome",
+        "google-chrome-stable",
+    ] {
+        if let Ok(paths) = std::env::var("PATH") {
+            for dir in std::env::split_paths(&paths) {
+                let p = dir.join(cand);
+                if p.exists() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Render a full HTML page to PDF via the Chrome sidecar
+/// (`--headless --print-to-pdf`, Frappe's wkhtmltopdf role). The HTML is
+/// written to a per-process temp file and loaded as `file://`; format
+/// templates are admin-authored (same trust as Server Scripts).
+pub async fn render_pdf_via_chrome(html: &str) -> Result<Vec<u8>, String> {
+    let bin = find_chrome()
+        .ok_or_else(|| "no Chrome/Chromium sidecar found (set DOKTYPE_CHROME_BIN)".to_string())?;
+    let unique = format!(
+        "doktype-chrome-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let dir = std::env::temp_dir().join(unique);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("chrome temp dir: {e}"))?;
+    let cleanup = dir.clone();
+    let work = async {
+        let html_path = dir.join("print.html");
+        std::fs::write(&html_path, html).map_err(|e| format!("write print html: {e}"))?;
+        let pdf_path = dir.join("print.pdf");
+        let url = format!("file://{}", html_path.display());
+        let mut cmd = tokio::process::Command::new(&bin);
+        cmd.args([
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--hide-scrollbars",
+            "--no-pdf-header-footer",
+            "--virtual-time-budget=10000",
+        ])
+        .arg(format!("--user-data-dir={}", dir.join("profile").display()))
+        .arg(format!("--print-to-pdf={}", pdf_path.display()))
+        .arg(url)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+        let status = tokio::time::timeout(std::time::Duration::from_secs(60), cmd.status())
+            .await
+            .map_err(|_| "chrome print timed out after 60s".to_string())?
+            .map_err(|e| format!("chrome spawn failed: {e}"))?;
+        let bytes = std::fs::read(&pdf_path).map_err(|e| format!("chrome produced no PDF: {e}"))?;
+        if bytes.is_empty() {
+            return Err(format!("chrome exited {status} with an empty PDF"));
+        }
+        Ok(bytes)
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&cleanup);
+    work
+}
+
 pub fn render_pdf(source: &str) -> Result<Vec<u8>> {
     let engine = TypstEngine::builder()
         .main_file(source)

@@ -2244,8 +2244,137 @@ async fn call(
                     .unwrap_or("Typst")
                     .eq_ignore_ascii_case("Jinja")
                 {
+                    // HTML/Jinja server-side PDF via the optional Chrome
+                    // sidecar (full edition only; Typst stays the default
+                    // engine and the shipped binary embeds no browser).
+                    #[cfg(feature = "full")]
+                    if crate::pdf::find_chrome().is_some() {
+                        let doc_json = doc.as_json();
+                        let mut context =
+                            doc_json.as_object().cloned().unwrap_or_default();
+                        context.insert("doc".to_string(), doc_json.clone());
+                        context.insert("doctype".to_string(), json!(dt.name));
+                        context.insert("print_letterhead".to_string(), json!(true));
+                        context.insert(
+                            "frappe".to_string(),
+                            json!({
+                                "session": { "user": user.email },
+                                "utils": { "nowdate": chrono::Local::now().format("%Y-%m-%d").to_string() },
+                            }),
+                        );
+                        let mut env = minijinja::Environment::new();
+                        env.add_template("print", fmt_doc.get_str("html").unwrap_or(""))
+                            .map_err(|err| {
+                                Error::BadRequest(format!("Invalid print template: {err}"))
+                            })?;
+                        let template = env.get_template("print").map_err(|err| {
+                            Error::BadRequest(format!("Invalid print template: {err}"))
+                        })?;
+                        let rendered = template
+                            .render(minijinja::Value::from_serialize(JsonValue::Object(
+                                context,
+                            )))
+                            .map_err(|err| {
+                                Error::BadRequest(format!("Print template failed: {err}"))
+                            })?;
+                        // Letterhead (HTML source), format-pinned or default.
+                        let mut lh_header = String::new();
+                        let mut lh_footer = String::new();
+                        let wanted_lh = fmt_doc
+                            .get_str("letterhead")
+                            .filter(|s| !s.trim().is_empty())
+                            .map(str::to_string);
+                        let lh_name = match wanted_lh {
+                            Some(n) => Some(n),
+                            None => {
+                                let opts = ListOptions {
+                                    fields: vec!["name".to_string()],
+                                    filters: json!([
+                                        ["is_default", "=", 1],
+                                        ["disabled", "!=", 1]
+                                    ]),
+                                    limit: 1,
+                                    ..Default::default()
+                                };
+                                document_service::list(
+                                    db.connection(),
+                                    &registry,
+                                    "Letter Head",
+                                    &user,
+                                    &opts,
+                                )
+                                .await
+                                .ok()
+                                .and_then(|(rows, _)| {
+                                    rows.first()
+                                        .and_then(|r| r.get("name"))
+                                        .and_then(JsonValue::as_str)
+                                        .map(str::to_string)
+                                })
+                            }
+                        };
+                        if let Some(lh_name) = lh_name {
+                            if let Ok(lh) = document_service::get_unchecked(
+                                db.connection(),
+                                &registry,
+                                "Letter Head",
+                                &lh_name,
+                            )
+                            .await
+                            {
+                                if lh.get_i64("disabled").unwrap_or(0) == 0
+                                    && lh
+                                        .get_str("source")
+                                        .unwrap_or("HTML")
+                                        .eq_ignore_ascii_case("HTML")
+                                {
+                                    lh_header = lh.get_str("content").unwrap_or("").to_string();
+                                    lh_footer = lh.get_str("footer").unwrap_or("").to_string();
+                                }
+                            }
+                        }
+                        let css = fmt_doc.get_str("css").unwrap_or("");
+                        let page = format!(
+                            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title} {name}</title><style>body{{font-family:system-ui,sans-serif;margin:24px;color:#171717}} {css}</style></head><body>{lh}{body}{lhf}</body></html>",
+                            title = dt.name,
+                            name = name,
+                            css = css,
+                            lh = lh_header,
+                            body = rendered,
+                            lhf = lh_footer,
+                        );
+                        let bytes = crate::pdf::render_pdf_via_chrome(&page).await.map_err(
+                            |err| {
+                                Error::BadRequest(format!(
+                                    "Chrome sidecar PDF failed: {err}"
+                                ))
+                            },
+                        )?;
+                        let safe = |text: &str| -> String {
+                            text.chars()
+                                .map(|c| {
+                                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                                        c
+                                    } else {
+                                        '-'
+                                    }
+                                })
+                                .collect()
+                        };
+                        let filename = format!("{}-{}.pdf", safe(&dt.name), safe(name));
+                        return Response::builder()
+                            .status(StatusCode::OK)
+                            .header(header::CONTENT_TYPE, "application/pdf")
+                            .header(
+                                header::CONTENT_DISPOSITION,
+                                format!("attachment; filename=\"{filename}\""),
+                            )
+                            .header(header::CACHE_CONTROL, "no-store")
+                            .body(Body::from(bytes))
+                            .map_err(|err| Error::Message(err.to_string()));
+                    }
                     return Err(Error::BadRequest(format!(
-                        "Print Format {format_name} is an HTML/Jinja format: use Preview and print from the browser (server-side PDF renders Typst formats; a single binary has no browser engine)"
+                        "Print Format {format_name} is an HTML/Jinja format: use Preview and print from the browser, or install a Chrome/Chromium sidecar (set DOKTYPE_CHROME_BIN; full edition only) for server-side PDF (Typst formats always render server-side)"
                     )));
                 }
                 letterhead_name = fmt_doc

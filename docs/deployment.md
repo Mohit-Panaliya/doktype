@@ -190,7 +190,24 @@ both editions — flip the flag *or* set the env to disable it.
 
 ## 7. Proxy & TLS
 
-Caddy (automatic HTTPS):
+**Managed stack (recommended):** doktype generates the whole deployment —
+reverse proxy, domain TLS with automatic certificates, systemd unit, and
+update path — in one command:
+
+```bash
+doktype-cli task deploy:stack domain:example.com email:ops@example.com out:./deploy
+cd deploy && docker compose up -d        # doktype + Caddy; certs are automatic
+# or bare metal: scripts/install.sh --service --domain example.com
+```
+
+Point the DNS `A`/`AAAA` record at the host first; Caddy issues and renews
+the Let's Encrypt certificate. Templates also live in `deploy/` in the
+repo. Optional shared database across containers:
+`DOKTYPE_TURSO_REMOTE_URL=libsql://your-db.turso.io` +
+`DOKTYPE_TURSO_AUTH_TOKEN=…` on the doktype service (local replica syncs
+to Turso Cloud; run the scheduler on one designated replica).
+
+Manual Caddy (automatic HTTPS):
 
 ```caddyfile
 www.example.com {

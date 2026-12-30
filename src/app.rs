@@ -172,6 +172,7 @@ impl Hooks for App {
         tasks.register(tasks::app_bundle::AppImport);
         tasks.register(tasks::app_bundle::AppWatch);
         tasks.register(tasks::patches::PatchesRun);
+        tasks.register(tasks::deploy::DeployStack);
     }
 
     async fn truncate(ctx: &AppContext) -> Result<()> {
