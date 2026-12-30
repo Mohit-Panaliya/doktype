@@ -14,9 +14,9 @@
 //!   endpoint; Geoapify/HERE with the settings API key).
 //!
 //! Divergences: no OAuth-provider token exchange helpers beyond the
-//! existing `/oauth2` surface, no LDAP bind/search (the settings schema
-//! is seeded; directory auth needs an LDAP client crate decision), no
-//! Google Calendar/Contacts sync.
+//! existing `/oauth2` surface, LDAP bind/search auth is implemented at
+//! the method level (`ldap_authenticate`) but not yet wired into the
+//! login page, no Google Calendar/Contacts sync.
 
 use loco_rs::app::AppContext;
 use serde_json::{json, Map, Value as Json};
@@ -612,6 +612,239 @@ pub async fn fetch_webhook(
     fetch(ctx, db, registry, &spec).await
 }
 
+/// Escape a value for embedding in an LDAP search filter (RFC 4515).
+pub fn escape_ldap_filter_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '*' => out.push_str("\\2a"),
+            '(' => out.push_str("\\28"),
+            ')' => out.push_str("\\29"),
+            '\\' => out.push_str("\\5c"),
+            '\0' => out.push_str("\\00"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Escape a value for embedding in a distinguished name (RFC 4514).
+pub fn escape_ldap_dn_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 4);
+    for (i, c) in value.chars().enumerate() {
+        let escape = matches!(c, ',' | '=' | '+' | '<' | '>' | '#' | ';' | '\\' | '"')
+            || (i == 0 && (c == ' ' || c == '#'));
+        if escape {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    if out.ends_with(' ') && !out.ends_with("\\ ") {
+        out.pop();
+        out.push_str("\\ ");
+    }
+    out
+}
+
+/// Build the user DN from an `ldap_search_string` DN template such as
+/// `uid={0}` or `cn=%s`, appending the base DN when the template does
+/// not already end with it. Returns `None` when the search string is a
+/// filter (contains parentheses) or empty — callers then search instead.
+pub fn ldap_user_dn(search_string: &str, base_dn: &str, username: &str) -> Option<String> {
+    let template = search_string.trim();
+    if template.is_empty() || template.contains('(') || !template.contains('=') {
+        return None;
+    }
+    let escaped = escape_ldap_dn_value(username);
+    let mut dn = template
+        .replace("{0}", &escaped)
+        .replace("{username}", &escaped)
+        .replace("%s", &escaped);
+    if dn == template && !template.contains("{0}") && !template.contains("%s") {
+        // No placeholder: template is taken as the literal RDN.
+    }
+    let base = base_dn.trim();
+    if !base.is_empty()
+        && !dn
+            .to_ascii_lowercase()
+            .ends_with(&base.to_ascii_lowercase())
+    {
+        dn = format!("{dn},{base}");
+    }
+    Some(dn)
+}
+
+/// Build the search filter from `ldap_search_string`: an explicit filter
+/// template (with `{username}`/`{0}`/`%s` placeholder) or the default
+/// `(uid=<user>)` when the setting is a DN template or empty.
+pub fn ldap_search_filter(search_string: &str, username: &str) -> String {
+    let template = search_string.trim();
+    let escaped = escape_ldap_filter_value(username);
+    if template.contains('(') {
+        return template
+            .replace("{username}", &escaped)
+            .replace("{0}", &escaped)
+            .replace("%s", &escaped);
+    }
+    format!("(uid={escaped})")
+}
+
+fn setting_str(settings: &Map<String, Json>, key: &str, default: &str) -> String {
+    settings
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default)
+        .to_string()
+}
+
+fn setting_flag(settings: &Map<String, Json>, key: &str) -> bool {
+    match settings.get(key) {
+        Some(Json::Bool(b)) => *b,
+        Some(Json::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+        Some(Json::String(s)) => matches!(s.trim(), "1" | "true" | "True" | "yes"),
+        _ => false,
+    }
+}
+
+/// LDAP directory authentication against the `LDAP Settings` single:
+/// resolve the user DN (DN template or search), then bind as the user.
+/// Returns a JSON outcome instead of erroring so callers (and the
+/// future login wiring) can treat "directory unreachable" and "bad
+/// password" distinctly. Passwords are never logged.
+pub async fn ldap_authenticate(
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    username: &str,
+    password: &str,
+) -> Json {
+    let settings = settings_map(db, registry, "LDAP Settings").await;
+    if !setting_flag(&settings, "enabled") {
+        return json!({"enabled": false, "authenticated": false, "reason": "LDAP is disabled in LDAP Settings"});
+    }
+    let url = setting_str(&settings, "ldap_server_url", "ldap://localhost:389");
+    let base_dn = setting_str(&settings, "base_dn", "");
+    let search_string = setting_str(&settings, "ldap_search_string", "");
+    let tls_mode = setting_str(&settings, "ssl_tls_mode", "");
+    if username.trim().is_empty() || password.is_empty() {
+        return json!({"enabled": true, "authenticated": false, "reason": "empty credentials"});
+    }
+
+    let work = async {
+        use ldap3::{LdapConnAsync, LdapConnSettings, Scope, SearchEntry};
+        let err = |e: ldap3::result::LdapError| e.to_string();
+        let settings_tls = LdapConnSettings::new()
+            .set_starttls(tls_mode.eq_ignore_ascii_case("Start TLS") && url.starts_with("ldap://"));
+        let (conn, mut ldap) = LdapConnAsync::with_settings(settings_tls, url.as_str())
+            .await
+            .map_err(err)?;
+        ldap3::drive!(conn);
+        let candidate_dns: Vec<String> = match ldap_user_dn(&search_string, &base_dn, username) {
+            Some(dn) => vec![dn],
+            None => {
+                let filter = ldap_search_filter(&search_string, username);
+                let (rs, _sr) = ldap
+                    .search(
+                        if base_dn.is_empty() {
+                            "dc=example,dc=com"
+                        } else {
+                            &base_dn
+                        },
+                        Scope::Subtree,
+                        &filter,
+                        vec!["dn"],
+                    )
+                    .await
+                    .map_err(err)?
+                    .success()
+                    .map_err(err)?;
+                rs.into_iter()
+                    .map(|e| SearchEntry::construct(e).dn)
+                    .collect()
+            }
+        };
+        let Some(dn) = candidate_dns.first().cloned() else {
+            return Ok::<Json, String>(
+                json!({"enabled": true, "authenticated": false, "reason": "user not found in directory"}),
+            );
+        };
+        let bind = ldap.simple_bind(&dn, password).await.map_err(err)?;
+        if bind.success().is_err() {
+            return Ok(
+                json!({"enabled": true, "authenticated": false, "reason": "invalid credentials"}),
+            );
+        }
+        // Bound as the user: read the mapped profile attributes.
+        let wanted = [
+            ("email", setting_str(&settings, "ldap_email_field", "mail")),
+            (
+                "username",
+                setting_str(&settings, "ldap_username_field", "uid"),
+            ),
+            (
+                "first_name",
+                setting_str(&settings, "ldap_first_name_field", "givenName"),
+            ),
+            (
+                "middle_name",
+                setting_str(&settings, "ldap_middle_name_field", ""),
+            ),
+            (
+                "last_name",
+                setting_str(&settings, "ldap_last_name_field", "sn"),
+            ),
+            (
+                "phone",
+                setting_str(&settings, "ldap_phone_field", "telephoneNumber"),
+            ),
+            (
+                "mobile",
+                setting_str(&settings, "ldap_mobile_field", "mobile"),
+            ),
+        ];
+        let attrs: Vec<&str> = wanted
+            .iter()
+            .map(|(_, f)| f.as_str())
+            .filter(|f| !f.is_empty())
+            .collect();
+        let mut profile = json!({"enabled": true, "authenticated": true, "dn": dn});
+        if let Ok((rs, _sr)) = ldap
+            .search(&dn, Scope::Base, "(objectClass=*)", attrs)
+            .await
+            .map_err(err)
+            .and_then(|r| r.success().map_err(err))
+        {
+            if let Some(entry) = rs.into_iter().next() {
+                let se = SearchEntry::construct(entry);
+                let obj = profile.as_object_mut().expect("profile object");
+                for (key, field) in &wanted {
+                    if field.is_empty() {
+                        continue;
+                    }
+                    if let Some(values) = se.attrs.get(field.as_str()) {
+                        if let Some(first) = values.first() {
+                            obj.insert(key.to_string(), Json::String(first.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        let _ = ldap.unbind().await;
+        Ok(profile)
+    };
+
+    match tokio::time::timeout(std::time::Duration::from_secs(15), work).await {
+        Ok(Ok(outcome)) => outcome,
+        Ok(Err(err)) => {
+            json!({"enabled": true, "authenticated": false, "reason": format!("directory error: {err}")})
+        }
+        Err(_) => {
+            json!({"enabled": true, "authenticated": false, "reason": "directory timeout"})
+        }
+    }
+}
+
 /// Capabilities document for `doktype.integrations.capabilities`.
 pub fn capabilities() -> Json {
     json!({
@@ -622,7 +855,7 @@ pub fn capabilities() -> Json {
         "notes": [
             "Outbound calls are logged as Integration Request rows with secrets masked.",
             "Slack notifications via named Slack Webhook URL rows (doktype.integrations.slack).",
-            "LDAP directory auth is not implemented (schema only).",
+            "LDAP directory auth via doktype.integrations.ldap_authenticate (DN-template or search + user bind; login-page wiring is a follow-up pending a live directory test).",
             "Google Calendar/Contacts sync is not implemented.",
         ],
     })
@@ -637,3 +870,54 @@ pub fn header_map_from(value: Option<&Json>) -> Map<String, Json> {
 }
 
 pub type HeaderMapJson = HashMap<String, String>;
+
+#[cfg(test)]
+mod ldap_tests {
+    use super::*;
+
+    #[test]
+    fn filter_escaping_neutralizes_wildcards_and_parens() {
+        assert_eq!(
+            escape_ldap_filter_value("a*b(c)d\\e"),
+            "a\\2ab\\28c\\29d\\5ce"
+        );
+        assert_eq!(escape_ldap_filter_value("plain"), "plain");
+    }
+
+    #[test]
+    fn dn_template_appends_base_once() {
+        assert_eq!(
+            ldap_user_dn("uid={0}", "dc=example,dc=com", "jane"),
+            Some("uid=jane,dc=example,dc=com".to_string())
+        );
+        assert_eq!(
+            ldap_user_dn("uid=%s,dc=example,dc=com", "dc=example,dc=com", "jane"),
+            Some("uid=jane,dc=example,dc=com".to_string())
+        );
+        // Commas in the username are DN-escaped, not structural.
+        assert_eq!(
+            ldap_user_dn("uid={0}", "dc=example,dc=com", "a,b"),
+            Some("uid=a\\,b,dc=example,dc=com".to_string())
+        );
+    }
+
+    #[test]
+    fn filter_templates_substitute_and_escape() {
+        assert_eq!(
+            ldap_search_filter("(uid={username})", "j*ne"),
+            "(uid=j\\2ane)"
+        );
+        assert_eq!(
+            ldap_search_filter("(sAMAccountName=%s)", "jane"),
+            "(sAMAccountName=jane)"
+        );
+        assert_eq!(ldap_search_filter("", "jane"), "(uid=jane)");
+        assert_eq!(ldap_search_filter("uid={0}", "jane"), "(uid=jane)");
+    }
+
+    #[test]
+    fn filter_string_is_not_treated_as_dn_template() {
+        assert_eq!(ldap_user_dn("(uid={0})", "dc=example,dc=com", "jane"), None);
+        assert_eq!(ldap_user_dn("", "dc=example,dc=com", "jane"), None);
+    }
+}

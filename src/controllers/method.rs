@@ -1710,6 +1710,22 @@ async fn call(
             message(crate::integrations::capabilities())
         }
 
+        // LDAP directory authentication (LDAP Settings single): resolves
+        // the user DN and binds as the user. Admin-gated for now; the
+        // login-page wiring calls the same service function in-process.
+        "doktype.integrations.ldap_authenticate" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("LDAP authentication requires an administrator"));
+            }
+            let username = args.str("username").ok_or_else(|| missing("username"))?.to_string();
+            let password = args.str("password").unwrap_or("").to_string();
+            let outcome =
+                crate::integrations::ldap_authenticate(db.connection(), &registry, &username, &password)
+                    .await;
+            message(outcome)
+        }
+
         "doktype.flow.new_session" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let agent = args.str("agent").ok_or_else(|| missing("agent"))?.to_string();

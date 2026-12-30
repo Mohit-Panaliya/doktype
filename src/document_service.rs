@@ -3542,6 +3542,11 @@ async fn write_version(
     user: &UserContext,
     data: Json,
 ) -> EngineResult<()> {
+    // Audit-log rows are themselves write evidence; versioning them
+    // would double the write cost of every audited operation.
+    if matches!(doctype, "Activity Log" | "Access Log" | "Error Log") {
+        return Ok(());
+    }
     let name = format!("{}-{}", naming::hash_name(), naming::hash_name());
     let now = now_str();
     let mut payload = data;
