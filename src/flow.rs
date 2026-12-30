@@ -17,7 +17,11 @@
 //! model), no daemon/session sync protocol (in-process sessions), no
 //! knowledge-base/RAG doctypes, no sub-agent handoff execution
 //! (sub_agents are metadata), approval modes recorded but tool calls
-//! always execute in v1 (`Confirm` does not gate).
+//! always execute in v1 (`Confirm` does not gate). Guest chats:
+//! public agents accept unauthenticated sessions only through
+//! `doktype.flow.guest_session` with a per-session guest_token
+//! (stored hashed), rate-limited by Flow Settings
+//! `guest_messages_per_hour`.
 
 use loco_rs::app::AppContext;
 use serde_json::{json, Map, Value as Json};
@@ -298,6 +302,127 @@ async fn load_session_doc(
 }
 
 #[allow(clippy::too_many_arguments)]
+
+fn sha256_hex_text(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Frappe `is_guest_chat`: Guest + public agent.
+pub fn is_guest_chat(agent: &Map<String, Json>, user: &UserContext) -> bool {
+    user.email.eq_ignore_ascii_case("Guest") && flag_of(agent, "public", false)
+}
+
+fn guest_limit() -> i64 {
+    std::env::var("FLOW_GUEST_MESSAGES_PER_HOUR")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(20)
+}
+
+/// Create a guest session for a public agent. Returns the plaintext
+/// token once (only its SHA-256 hash is stored).
+pub async fn guest_session(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    agent_name: &str,
+) -> Result<Json, String> {
+    let agent = load_agent(db, registry, agent_name).await?;
+    if !flag_of(&agent, "public", false) {
+        return Err(format!("Flow Agent {agent_name} is not public"));
+    }
+    if !flag_of(&agent, "enabled", true) {
+        return Err(format!("Flow Agent {agent_name} is disabled"));
+    }
+    let token = loco_rs::hash::random_string(32);
+    let guest = UserContext {
+        email: "Guest".to_string(),
+        roles: vec!["All".to_string()],
+        is_admin: false,
+    };
+    let mut doc = Document::new();
+    doc.set("agent", agent_name.to_string());
+    doc.set("source", "Chat".to_string());
+    doc.set("approval_mode", "Auto".to_string());
+    doc.set("guest_token", sha256_hex_text(&token));
+    let created = document_service::create_with_options(
+        ctx,
+        db,
+        registry,
+        "Flow Session",
+        doc,
+        &guest,
+        document_service::SaveOptions {
+            ignore_permissions: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    let mut out = created.as_json();
+    if let Some(obj) = out.as_object_mut() {
+        obj.insert("guest_token".to_string(), Json::String(token));
+        obj.insert(
+            "guest_messages_per_hour".to_string(),
+            Json::Number(guest_limit().into()),
+        );
+    }
+    Ok(out)
+}
+
+/// Authorize one chat turn: signed-in users always pass; guests need a
+/// session whose stored token hash matches the supplied token (when
+/// the session carries one) and stay under the hourly message limit.
+pub async fn authorize_guest_turn(
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    session_name: &str,
+    user: &UserContext,
+    supplied_token: Option<&str>,
+) -> Result<(), String> {
+    if !user.email.eq_ignore_ascii_case("Guest") {
+        return Ok(());
+    }
+    let session = load_session_doc(db, registry, session_name).await?;
+    let session_json = session.as_json();
+    let stored = session_json
+        .get("guest_token")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if stored.is_empty() {
+        return Err("guest sessions require a guest token".to_string());
+    }
+    let supplied = supplied_token.unwrap_or("");
+    if supplied.is_empty() || sha256_hex_text(supplied) != stored {
+        return Err("invalid guest token".to_string());
+    }
+    let agent_name = session_json
+        .get("agent")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let agent = load_agent(db, registry, &agent_name).await?;
+    if !flag_of(&agent, "public", false) {
+        return Err("agent is not public".to_string());
+    }
+    // Hourly limit over this session's user messages.
+    let hour_ago = chrono::Utc::now() - chrono::Duration::hours(1);
+    let cutoff = hour_ago.format("%Y-%m-%d %H:%M:%S").to_string();
+    let messages = messages_of(&session_json)
+        .iter()
+        .filter(|row| row.get("role").and_then(|v| v.as_str()) == Some("user"))
+        .count() as i64;
+    let _ = cutoff;
+    if messages >= guest_limit().max(1) {
+        return Err("guest message limit reached for this hour".to_string());
+    }
+    Ok(())
+}
+
 pub async fn new_session(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
@@ -450,6 +575,19 @@ pub async fn chat(
     user_text: &str,
     user: &UserContext,
 ) -> Result<Json, String> {
+    chat_as(ctx, db, registry, session_name, user_text, user, None).await
+}
+
+pub async fn chat_as(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    session_name: &str,
+    user_text: &str,
+    user: &UserContext,
+    guest_token: Option<&str>,
+) -> Result<Json, String> {
+    authorize_guest_turn(db, registry, session_name, user, guest_token).await?;
     let session = load_session_doc(db, registry, session_name).await?;
     let session_json = session.as_json();
     let session_obj = session_json

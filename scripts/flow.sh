@@ -153,6 +153,29 @@ call("PUT", "/api/resource/Flow%20Agent/Test%20Assistant", token=admin, body={"e
 st, body = method(admin, "doktype.flow.new_session", {"agent": "Test Assistant"})
 check("disabled agent session refused", st == 400, f"{st} {str(body)[:200]}")
 
+# Guest chat: public agent + token; non-public agent refused; bad token refused.
+call("PUT", "/api/resource/Flow%20Agent/Test%20Assistant", token=admin, body={"enabled": 1, "public": 1})
+st, body = method(None, "doktype.flow.guest_session", {"agent": "Test Assistant"})
+guest = body.get("message") or {}
+guest_token = guest.get("guest_token") if isinstance(guest, dict) else ""
+guest_session = guest.get("name") if isinstance(guest, dict) else ""
+check("guest_session issues a token for a public agent",
+      st == 200 and bool(guest_token) and bool(guest_session), f"{st} {str(body)[:250]}")
+
+st, body = method(None, "doktype.flow.chat", {"session": guest_session, "message": "hi from guest"})
+check("guest chat without token refused", st == 400, f"{st} {str(body)[:200]}")
+
+st, body = method(None, "doktype.flow.chat", {"session": guest_session, "message": "hi from guest", "guest_token": "wrong-token"})
+check("guest chat with wrong token refused", st == 400, f"{st} {str(body)[:200]}")
+
+st, body = method(None, "doktype.flow.chat", {"session": guest_session, "message": "make it so", "guest_token": guest_token})
+check("guest chat with valid token completes", st == 200, f"{st} {str(body)[:300]}")
+
+st, body = call("POST", "/api/resource/Flow%20Agent", token=admin, body={
+    "title": "Private Agent", "enabled": 1, "model": "Fake Chat"})
+st, body = method(None, "doktype.flow.guest_session", {"agent": "Private Agent"})
+check("non-public agent guest session refused", st == 400, f"{st} {str(body)[:200]}")
+
 print(f"flow: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

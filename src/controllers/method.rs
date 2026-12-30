@@ -1643,10 +1643,29 @@ async fn call(
         }
 
         "doktype.flow.chat" => {
-            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let user = match user_from_headers(&ctx, &headers, &http_method).await {
+                Ok(u) => u,
+                Err(_) => crate::permissions::UserContext::new("Guest", vec!["All".to_string()]),
+            };
             let session = args.str("session").ok_or_else(|| missing("session"))?.to_string();
             let text = args.str("message").ok_or_else(|| missing("message"))?.to_string();
-            let result = crate::flow::chat(&ctx, db.connection(), &registry, &session, &text, &user)
+            let result = crate::flow::chat_as(
+                &ctx,
+                db.connection(),
+                &registry,
+                &session,
+                &text,
+                &user,
+                args.str("guest_token"),
+            )
+            .await
+            .map_err(Error::BadRequest)?;
+            message(result)
+        }
+
+        "doktype.flow.guest_session" => {
+            let agent = args.str("agent").ok_or_else(|| missing("agent"))?.to_string();
+            let result = crate::flow::guest_session(&ctx, db.connection(), &registry, &agent)
                 .await
                 .map_err(Error::BadRequest)?;
             message(result)
