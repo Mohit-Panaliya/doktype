@@ -975,8 +975,8 @@ pub async fn apply_template(
     route: &str,
     title: Option<&str>,
 ) -> Result<Json, String> {
-    let (label, _description, html) = template_html(template)
-        .ok_or_else(|| format!("unknown website template '{template}'"))?;
+    let (label, _description, html) =
+        template_html(template).ok_or_else(|| format!("unknown website template '{template}'"))?;
     let route = route
         .trim()
         .trim_matches('/')

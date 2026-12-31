@@ -1296,7 +1296,10 @@ async fn enqueue_trigger(
     row.set("document_type", doctype.to_string());
     row.set(
         "document_name",
-        doc.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        doc.get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
     );
     row.set("event", event.to_string());
     row.set("payload", doc.clone());
@@ -1346,15 +1349,28 @@ pub async fn drain_queue(
         filters: json!([["status", "=", "Queued"]]),
         ..Default::default()
     };
-    let (rows, _) = document_service::list(db, registry, "Automation Trigger Queue", &admin, &options)
-        .await
-        .map_err(|err| err.to_string())?;
+    let (rows, _) =
+        document_service::list(db, registry, "Automation Trigger Queue", &admin, &options)
+            .await
+            .map_err(|err| err.to_string())?;
     let mut processed = 0usize;
     for stub in &rows {
-        let Some(queue_name) = stub.get("name").and_then(|v| v.as_str()).map(str::to_string) else {
+        let Some(queue_name) = stub
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+        else {
             continue;
         };
-        let Ok(row_doc) = document_service::get(db, registry, "Automation Trigger Queue", &queue_name, &admin).await else {
+        let Ok(row_doc) = document_service::get(
+            db,
+            registry,
+            "Automation Trigger Queue",
+            &queue_name,
+            &admin,
+        )
+        .await
+        else {
             continue;
         };
         let row = row_doc.as_json();
@@ -1371,9 +1387,7 @@ pub async fn drain_queue(
             .to_string();
         let attempts = row.get("attempts").and_then(|v| v.as_i64()).unwrap_or(0);
         let payload: Json = match row.get("payload") {
-            Some(Json::String(s)) => {
-                serde_json::from_str(s).unwrap_or_else(|_| json!({}))
-            }
+            Some(Json::String(s)) => serde_json::from_str(s).unwrap_or_else(|_| json!({})),
             Some(other) => other.clone(),
             None => json!({}),
         };
@@ -1381,8 +1395,17 @@ pub async fn drain_queue(
         let mut claim = Document::new();
         claim.set("status", "Processing".to_string());
         if document_service::update_with_options(
-            ctx, db, registry, "Automation Trigger Queue", &queue_name, claim, &admin,
-            document_service::SaveOptions { ignore_permissions: true, ..Default::default() },
+            ctx,
+            db,
+            registry,
+            "Automation Trigger Queue",
+            &queue_name,
+            claim,
+            &admin,
+            document_service::SaveOptions {
+                ignore_permissions: true,
+                ..Default::default()
+            },
         )
         .await
         .is_err()
@@ -1390,16 +1413,25 @@ pub async fn drain_queue(
             continue;
         }
         let outcome = async {
-            let flow_doc = document_service::get(db, registry, "Automation Flow", &flow_name, &admin)
-                .await
-                .map_err(|err| err.to_string())?;
+            let flow_doc =
+                document_service::get(db, registry, "Automation Flow", &flow_name, &admin)
+                    .await
+                    .map_err(|err| err.to_string())?;
             let flow = flow_doc
                 .as_json()
                 .as_object()
                 .cloned()
                 .ok_or_else(|| "flow is not an object".to_string())?;
-            with_suppressed(execute_flow(ctx, db, registry, &flow, &payload, &actor, &json!({})))
-                .await
+            with_suppressed(execute_flow(
+                ctx,
+                db,
+                registry,
+                &flow,
+                &payload,
+                &actor,
+                &json!({}),
+            ))
+            .await
         }
         .await;
         let mut patch = Document::new();
@@ -1420,8 +1452,17 @@ pub async fn drain_queue(
             }
         }
         let _ = document_service::update_with_options(
-            ctx, db, registry, "Automation Trigger Queue", &queue_name, patch, &admin,
-            document_service::SaveOptions { ignore_permissions: true, ..Default::default() },
+            ctx,
+            db,
+            registry,
+            "Automation Trigger Queue",
+            &queue_name,
+            patch,
+            &admin,
+            document_service::SaveOptions {
+                ignore_permissions: true,
+                ..Default::default()
+            },
         )
         .await;
         processed += 1;
@@ -1449,7 +1490,8 @@ async fn prune_trigger_queue(
             ..Default::default()
         };
         let Ok((rows, _)) =
-            document_service::list(db, registry, "Automation Trigger Queue", &admin, &options).await
+            document_service::list(db, registry, "Automation Trigger Queue", &admin, &options)
+                .await
         else {
             continue;
         };
@@ -1458,7 +1500,13 @@ async fn prune_trigger_queue(
                 continue;
             };
             let _ = document_service::delete(
-                ctx, db, registry, "Automation Trigger Queue", name, &admin, false,
+                ctx,
+                db,
+                registry,
+                "Automation Trigger Queue",
+                name,
+                &admin,
+                false,
             )
             .await;
         }
