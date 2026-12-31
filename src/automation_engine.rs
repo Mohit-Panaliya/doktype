@@ -1281,6 +1281,7 @@ const MAX_TRIGGER_ATTEMPTS: i64 = 3;
 /// Persist one trigger dispatch as Queued. The row survives a crash
 /// between the triggering write committing and the flow executing;
 /// the scheduler tick drains anything left behind.
+#[allow(clippy::too_many_arguments)]
 async fn enqueue_trigger(
     ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
