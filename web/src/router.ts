@@ -80,6 +80,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('./pages/CustomizePage.vue'),
       },
       {
+        path: 'studio',
+        name: 'studio',
+        component: () => import('./pages/StudioEditorPage.vue'),
+      },
+      {
         path: 'inbox',
         name: 'inbox',
         component: () => import('./pages/InboxPage.vue'),
@@ -134,6 +139,7 @@ export const paths = {
     `/doctypes/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`,
   reports: '/reports',
   customize: '/customize',
+  studio: '/studio',
   files: '/files',
   inbox: '/inbox',
   console: '/console',

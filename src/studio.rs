@@ -11,12 +11,18 @@
 //!   Page HTML sections);
 //! * component blocks: look up the `Studio Component` by name/id and
 //!   render its `block` with its inputs as variables;
+//! * `data_list` blocks: wire a DocType as a data source —
+//!   `{type:"data_list", doctype, limit?, fields?, list_title?}`
+//!   renders a permission-checked (viewer) list server-side
+//!   (borrowed from Frappe Studio's data-source wiring);
 //! * unknown types render as a `div` with their text content.
 //!
 //! Pages render at `/studio/<route>` (published only; guests only with
-//! `allow_guest`). The visual editor, file sync/build pipeline and
-//! realtime collaboration of Frappe Studio are not ported (documented
-//! divergence; the Desk builder/Customize is doktype's low-code surface).
+//! `allow_guest`). The Desk block editor (`/admin/studio`) edits blocks
+//! with drag-and-drop + a Tailwind palette and saves straight to the
+//! database — pages render on the next request, no build step (Frappe
+//! Studio's export-to-source + vite build pipeline is not ported;
+//! app bundles are doktype's source-carrying vehicle instead).
 
 use axum::body::Body;
 use axum::extract::{Path, State};
@@ -198,6 +204,7 @@ async fn render_blocks(
     blocks: &[Json],
     vars: &Map<String, Json>,
     depth: usize,
+    viewer: &UserContext,
 ) -> String {
     if depth > 16 {
         return String::new();
@@ -235,6 +242,9 @@ async fn render_blocks(
                 if !text.is_empty() {
                     out.push_str(&render_template(&text, vars));
                 }
+            }
+            "data_list" | "datalist" | "data-list" => {
+                out.push_str(&data_list_html(ctx, viewer, map).await);
             }
             other => {
                 // Component reference: render the component's own block
@@ -281,7 +291,8 @@ async fn render_blocks(
                             out.push_str(&render_template(&inner, &merged));
                         } else {
                             out.push_str(
-                                &Box::pin(render_blocks(ctx, &parsed, &merged, depth + 1)).await,
+                                &Box::pin(render_blocks(ctx, &parsed, &merged, depth + 1, viewer))
+                                    .await,
                             );
                         }
                     }
@@ -297,9 +308,113 @@ async fn render_blocks(
             }
         }
         if let Some(children) = map.get("children").and_then(|v| v.as_array()) {
-            out.push_str(&Box::pin(render_blocks(ctx, children, vars, depth + 1)).await);
+            out.push_str(&Box::pin(render_blocks(ctx, children, vars, depth + 1, viewer)).await);
         }
     }
+    out
+}
+
+/// Render a `data_list` block: a permission-checked list of documents
+/// from a DocType (viewer-scoped via `list_with_ctx`). Configuration
+/// lives on the block (`doctype`, `limit`, `fields`, `list_title`) or
+/// under `props`. Any failure (unknown DocType, no read permission)
+/// renders nothing — data blocks fail closed.
+async fn data_list_html(ctx: &AppContext, viewer: &UserContext, map: &Map<String, Json>) -> String {
+    let props = map.get("props").and_then(|v| v.as_object());
+    let get = |key: &str| map.get(key).or_else(|| props.and_then(|p| p.get(key)));
+    let doctype = get("doctype")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if doctype.is_empty() {
+        return String::new();
+    }
+    let (db, registry) = match (shared::turso_db(ctx), shared::registry(ctx)) {
+        (Ok(db), Ok(registry)) => (db, registry),
+        _ => return String::new(),
+    };
+    let Some(dt) = registry.get(&doctype) else {
+        return String::new();
+    };
+    let limit = get("limit")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(10)
+        .clamp(1, 100);
+    let title_field = dt.title_field().to_string();
+    let mut fields: Vec<String> = get("fields")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if fields.is_empty() {
+        fields.push(title_field.clone());
+    }
+    // Display fallbacks (description/title) must be projected too, or
+    // doctypes without an explicit title_field render bare hashes.
+    for cand in [
+        &title_field,
+        &"description".to_string(),
+        &"title".to_string(),
+        &"name".to_string(),
+    ] {
+        let cand = cand.as_str();
+        if dt.field(cand).is_some() && !fields.iter().any(|f| f == cand) {
+            fields.push(cand.to_string());
+        }
+    }
+    if !fields.iter().any(|f| f == "name") {
+        fields.push("name".to_string());
+    }
+    let options = ListOptions {
+        limit,
+        fields,
+        ..Default::default()
+    };
+    let Ok((rows, _)) = document_service::list_with_ctx(
+        db.connection(),
+        &registry,
+        &doctype,
+        viewer,
+        &options,
+        Some(ctx),
+    )
+    .await
+    else {
+        return String::new();
+    };
+    let heading = get("list_title")
+        .or_else(|| get("title"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let mut out = String::from("<section class=\"doktype-data-list\">");
+    if !heading.is_empty() {
+        out.push_str(&format!("<h3>{}</h3>", escape(heading)));
+    }
+    out.push_str("<ul>");
+    // Display preference: explicit title_field, then description/title.
+    // (title_field defaults to "name", which would shadow both.)
+    let mut candidates: Vec<&str> = Vec::new();
+    if title_field != "name" {
+        candidates.push(title_field.as_str());
+    }
+    candidates.extend(["description", "title", "name"]);
+    for row in &rows {
+        let display = candidates
+            .iter()
+            .find_map(|cand| {
+                row.get(*cand)
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            })
+            .unwrap_or_default();
+        out.push_str(&format!("<li>{}</li>", escape(&display)));
+    }
+    out.push_str("</ul></section>");
     out
 }
 
@@ -384,7 +499,7 @@ async fn render_page(
         json!({"session": {"user": viewer.email}}),
     );
     let blocks_raw = page.get_str("blocks").unwrap_or("").to_string();
-    let rendered = render_blocks(&ctx, &parse_blocks(&blocks_raw), &vars, 0).await;
+    let rendered = render_blocks(&ctx, &parse_blocks(&blocks_raw), &vars, 0, &viewer).await;
     let body = format!(
         r#"<h1>{}</h1><div class="studio-page">{}</div>"#,
         escape(&title),
