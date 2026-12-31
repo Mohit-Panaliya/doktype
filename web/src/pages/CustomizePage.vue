@@ -561,7 +561,7 @@ const breadcrumbs = computed(() => [
                 </td>
                 <td class="px-3 py-2">
                   <span class="font-mono text-[11.5px] text-ink-gray-9">{{ f.fieldname }}</span>
-                  <span v-if="isCustomField(f)" class="ml-1 rounded bg-surface-blue-1 px-1 text-[9.5px] font-semibold uppercase text-ink-blue-7">custom</span>
+                  <span v-if="isCustomField(f)" class="ml-1 rounded bg-surface-blue-1 px-1 text-[9.5px] font-semibold uppercase text-ink-blue-7">{{ __('custom') }}</span>
                 </td>
                 <td class="px-3 py-2">
                   <span v-if="isCustomField(f)" class="text-ink-gray-7">{{ f.label || '—' }}</span>

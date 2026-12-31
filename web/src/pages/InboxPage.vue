@@ -82,7 +82,7 @@ onMounted(load)
   <div class="flex h-[calc(100vh-3rem)] flex-col">
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-4">
       <span class="lucide-inbox size-4 text-ink-gray-5" />
-      <h1 class="text-base font-medium text-ink-gray-9">Inbox</h1>
+      <h1 class="text-base font-medium text-ink-gray-9">{{ __('Inbox') }}</h1>
       <span v-if="!loading" class="text-sm text-ink-gray-4">{{ openTodos.length }} open</span>
       <span v-if="auth.user" class="text-sm text-ink-gray-4">· assigned to {{ auth.user.email }}</span>
       <div class="ml-auto">
@@ -92,20 +92,20 @@ onMounted(load)
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <p v-if="error" class="px-4 py-10 text-center text-sm text-red-600">{{ error }}</p>
-      <p v-else-if="loading" class="px-4 py-10 text-center text-sm text-ink-gray-5">Loading your assignments…</p>
+      <p v-else-if="loading" class="px-4 py-10 text-center text-sm text-ink-gray-5">{{ __('Loading your assignments…') }}</p>
       <p v-else-if="!openTodos.length" class="px-4 py-16 text-center">
         <span class="lucide-inbox mx-auto mb-3 size-10 text-ink-gray-4" />
-        <span class="block text-base font-medium text-ink-gray-8">Inbox zero</span>
-        <span class="mt-1 block text-sm text-ink-gray-5">Nothing is assigned to you right now.</span>
+        <span class="block text-base font-medium text-ink-gray-8">{{ __('Inbox zero') }}</span>
+        <span class="mt-1 block text-sm text-ink-gray-5">{{ __('Nothing is assigned to you right now.') }}</span>
       </p>
       <table v-else class="w-full border-collapse text-sm">
         <thead>
           <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-left text-xs text-ink-gray-5">
-            <th class="px-3 py-2 font-medium">Assignment</th>
-            <th class="px-3 py-2 font-medium">Document</th>
-            <th class="px-3 py-2 font-medium">Priority</th>
-            <th class="px-3 py-2 font-medium">Due</th>
-            <th class="px-3 py-2 font-medium">Assigned by</th>
+            <th class="px-3 py-2 font-medium">{{ __('Assignment') }}</th>
+            <th class="px-3 py-2 font-medium">{{ __('Document') }}</th>
+            <th class="px-3 py-2 font-medium">{{ __('Priority') }}</th>
+            <th class="px-3 py-2 font-medium">{{ __('Due') }}</th>
+            <th class="px-3 py-2 font-medium">{{ __('Assigned by') }}</th>
             <th class="w-28 px-3 py-2" />
           </tr>
         </thead>

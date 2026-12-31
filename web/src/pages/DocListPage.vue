@@ -1280,7 +1280,7 @@ onMounted(load)
 
         <div v-else-if="viewMode === 'kanban'">
           <div class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 px-3 py-2">
-            <span class="text-sm font-medium text-ink-gray-5">Group by</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('Group by') }}</span>
             <div class="min-w-[180px]">
               <Select v-model="kanbanField" size="sm" :options="kanbanFieldOptions" :placeholder="kanbanGroupField === '__docstatus' ? 'Docstatus' : (labelFor(kanbanGroupField) || kanbanGroupField)" />
             </div>
@@ -1371,7 +1371,7 @@ onMounted(load)
             <div class="min-w-[140px]">
               <Select v-model="ganttStartField" size="sm" :options="calFieldOptions" :placeholder="ganttStart === 'creation' ? 'Creation' : (labelFor(ganttStart) || ganttStart)" />
             </div>
-            <span class="text-sm font-medium text-ink-gray-5">End</span>
+            <span class="text-sm font-medium text-ink-gray-5">{{ __('End') }}</span>
             <div class="min-w-[130px]">
               <Select v-model="ganttEndField" size="sm" :options="ganttEndOptions" :placeholder="ganttEnd ? (labelFor(ganttEnd) || ganttEnd) : '(point)'" />
             </div>
@@ -1606,7 +1606,7 @@ onMounted(load)
 
       <div v-if="viewMode === 'list'" class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-ink-gray-5">
-          <template v-if="rows.length">Showing <span class="font-medium tabular-nums text-ink-gray-7">{{ rangeStart }}–{{ rangeEnd }}</span></template>
+          <template v-if="rows.length">{{ __('Showing') }} <span class="font-medium tabular-nums text-ink-gray-7">{{ rangeStart }}–{{ rangeEnd }}</span></template>
           <template v-else>{{ __('No records') }}</template>
           <span v-if="selectedNames.length" class="ml-2 rounded-4 bg-surface-gray-2 px-1.5 py-0.5 text-xs font-medium text-ink-gray-7">{{ selectedNames.length }} selected</span>
         </p>

@@ -63,7 +63,7 @@ async function onSubmit() {
           r
         </span>
         <h1 class="text-2xl font-semibold tracking-tight text-ink-gray-9">doktype</h1>
-        <p class="mt-0.5 text-sm text-ink-gray-5">Frappe-compatible low-code on Rust</p>
+        <p class="mt-0.5 text-sm text-ink-gray-5">{{ __('Frappe-compatible low-code on Rust') }}</p>
       </div>
 
       <form
@@ -108,7 +108,7 @@ async function onSubmit() {
           :label="__('Sign in')"
         />
 
-        <p v-if="loading" class="mt-2 text-center text-xs text-ink-gray-5">Signing in…</p>
+        <p v-if="loading" class="mt-2 text-center text-xs text-ink-gray-5">{{ __('Signing in…') }}</p>
       </form>
 
       <p class="mt-5 text-center text-xs text-ink-gray-5">

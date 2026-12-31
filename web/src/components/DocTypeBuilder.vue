@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { __ } from '../i18n'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { paths } from '../router'
@@ -377,7 +378,7 @@ watch(
         <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-red-1 text-ink-red-7">
           <span class="lucide-triangle-alert size-5" />
         </div>
-        <p class="text-[13px] font-medium text-ink-gray-9">Could not load DocType</p>
+        <p class="text-[13px] font-medium text-ink-gray-9">{{ __('Could not load DocType') }}</p>
         <p class="max-w-md text-[12px] text-ink-gray-5">{{ loadError }}</p>
         <div class="flex gap-2">
           <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" label="Retry" @click="load" />
@@ -390,7 +391,7 @@ watch(
         <section v-show="tab === 'fields'" class="layout-tab-panel">
           <div class="mb-3 flex items-center justify-between">
             <div>
-              <h2 class="text-[13px] font-semibold text-ink-gray-9">Fields</h2>
+              <h2 class="text-[13px] font-semibold text-ink-gray-9">{{ __('Fields') }}</h2>
               <p class="text-[11.5px] text-ink-gray-5">{{ dataFields.length }} data field{{ dataFields.length === 1 ? '' : 's' }} · {{ dt.fields.length - dataFields.length }} layout break{{ dt.fields.length - dataFields.length === 1 ? '' : 's' }}</p>
             </div>
             <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="Add Field" @click="openAdd" />
@@ -401,21 +402,21 @@ watch(
               <div class="flex h-10 w-10 items-center justify-center rounded-8 bg-surface-blue-1 text-ink-blue-7">
                 <span class="lucide-sliders-horizontal size-5" />
               </div>
-              <p class="text-[13px] font-medium text-ink-gray-9">No fields yet</p>
-              <p class="max-w-sm text-[12px] text-ink-gray-5">Add fields to define what a record of this DocType stores.</p>
+              <p class="text-[13px] font-medium text-ink-gray-9">{{ __('No fields yet') }}</p>
+              <p class="max-w-sm text-[12px] text-ink-gray-5">{{ __('Add fields to define what a record of this DocType stores.') }}</p>
               <Button theme="gray" variant="solid" size="sm" icon-left="lucide-plus" label="Add Field" class="mt-1" @click="openAdd" />
             </div>
 
             <table v-else class="w-full border-collapse text-[12.5px]">
               <thead>
                 <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-[11px] font-semibold uppercase tracking-[0.3px] text-ink-gray-5">
-                  <th class="w-16 px-2 py-2 text-left font-semibold">Order</th>
-                  <th class="px-3 py-2 text-left font-semibold">Fieldname</th>
-                  <th class="px-3 py-2 text-left font-semibold">Label</th>
-                  <th class="px-3 py-2 text-left font-semibold">Type</th>
-                  <th class="px-2 py-2 text-center font-semibold">Reqd</th>
-                  <th class="px-2 py-2 text-center font-semibold">In List</th>
-                  <th class="px-3 py-2 text-left font-semibold">Options</th>
+                  <th class="w-16 px-2 py-2 text-left font-semibold">{{ __('Order') }}</th>
+                  <th class="px-3 py-2 text-left font-semibold">{{ __('Fieldname') }}</th>
+                  <th class="px-3 py-2 text-left font-semibold">{{ __('Label') }}</th>
+                  <th class="px-3 py-2 text-left font-semibold">{{ __('Type') }}</th>
+                  <th class="px-2 py-2 text-center font-semibold">{{ __('Reqd') }}</th>
+                  <th class="px-2 py-2 text-center font-semibold">{{ __('In List') }}</th>
+                  <th class="px-3 py-2 text-left font-semibold">{{ __('Options') }}</th>
                   <th class="w-20 px-2 py-2 text-right font-semibold"></th>
                 </tr>
               </thead>
@@ -470,7 +471,7 @@ watch(
                     </td>
                     <td class="px-3 py-1.5">
                       <span class="font-mono text-[11.5px] text-ink-gray-9">{{ f.fieldname }}</span>
-                      <span v-if="flag(f.unique)" class="ml-1 rounded bg-surface-amber-1 px-1 text-[9.5px] font-semibold uppercase text-ink-amber-7">unique</span>
+                      <span v-if="flag(f.unique)" class="ml-1 rounded bg-surface-amber-1 px-1 text-[9.5px] font-semibold uppercase text-ink-amber-7">{{ __('unique') }}</span>
                     </td>
                     <td class="px-3 py-1.5 text-ink-gray-7">{{ f.label || '—' }}</td>
                     <td class="px-3 py-1.5">
@@ -507,8 +508,8 @@ watch(
         <!-- ================= PERMISSIONS ================= -->
         <section v-show="tab === 'permissions'" class="layout-tab-panel">
           <div class="mb-3">
-            <h2 class="text-[13px] font-semibold text-ink-gray-9">Permissions</h2>
-            <p class="text-[11.5px] text-ink-gray-5">Control which roles can read, write, create and submit records of this DocType.</p>
+            <h2 class="text-[13px] font-semibold text-ink-gray-9">{{ __('Permissions') }}</h2>
+            <p class="text-[11.5px] text-ink-gray-5">{{ __('Control which roles can read, write, create and submit records of this DocType.') }}</p>
           </div>
           <DocPermGrid v-model="dt.permissions" />
         </section>
@@ -517,11 +518,11 @@ watch(
         <section v-show="tab === 'settings'" class="layout-tab-panel max-w-[760px]">
           <div class="rounded-8 border border-outline-gray-1 bg-surface-base">
             <div class="border-b border-outline-gray-1 px-4 py-2.5">
-              <h2 class="text-[13px] font-semibold text-ink-gray-9">General</h2>
+              <h2 class="text-[13px] font-semibold text-ink-gray-9">{{ __('General') }}</h2>
             </div>
             <div class="grid grid-cols-1 gap-x-6 gap-y-3.5 px-4 py-4 sm:grid-cols-2">
               <div class="sm:col-span-2">
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">DocType Name <span class="text-ink-red-7">*</span></label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('DocType Name') }} <span class="text-ink-red-7">*</span></label>
                 <input
                   v-model="dt.name"
                   :class="[INPUT_CLASS, nameError ? 'border-outline-red-3' : '', isExisting ? 'bg-surface-gray-2 text-ink-gray-5' : '']"
@@ -529,24 +530,24 @@ watch(
                   placeholder="DocType name, e.g. Customer"
                 />
                 <p v-if="nameError" class="mt-1 text-[11px] text-ink-red-7">{{ nameError }}</p>
-                <p v-else class="mt-1 text-[11px] text-ink-gray-4">Written once — the DocType name is its primary key.</p>
+                <p v-else class="mt-1 text-[11px] text-ink-gray-4">{{ __('Written once — the DocType name is its primary key.') }}</p>
               </div>
 
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Module</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Module') }}</label>
                 <SelectInput v-model="dt.module" :options="moduleOptions" empty-label="—" />
               </div>
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Sort Field</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Sort Field') }}</label>
                 <input v-model="dt.sort_field" :class="[INPUT_CLASS, 'font-mono text-[12px]']" placeholder="modified" />
               </div>
 
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Auto Naming</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Auto Naming') }}</label>
                 <SelectInput v-model="dt.autoname" :options="autonameOptions" />
               </div>
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Naming Series</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Naming Series') }}</label>
                 <input
                   v-model="dt.naming_series"
                   :class="[INPUT_CLASS, 'font-mono text-[12px]', !namingSeriesEnabled ? 'opacity-60' : '']"
@@ -556,26 +557,26 @@ watch(
               </div>
 
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Title Field</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Title Field') }}</label>
                 <SelectInput v-model="dt.title_field" :options="titleFieldOptions" />
               </div>
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Search Fields</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Search Fields') }}</label>
                 <input v-model="dt.search_fields" :class="[INPUT_CLASS, 'font-mono text-[12px]']" placeholder="e.g. customer_name" />
               </div>
 
               <div>
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Sort Order</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Sort Order') }}</label>
                 <SelectInput v-model="dt.sort_order" :options="sortOrderOptions" />
               </div>
               <div class="sm:col-span-2">
-                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Description</label>
+                <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Description') }}</label>
                 <textarea v-model="dt.description as string" :class="[TEXTAREA_CLASS, 'min-h-[56px]']" placeholder="Shown at the top of the record list" />
               </div>
             </div>
 
             <div class="border-t border-outline-gray-1 px-4 py-4">
-              <h3 class="mb-3 text-[12px] font-semibold text-ink-gray-9">Behaviour</h3>
+              <h3 class="mb-3 text-[12px] font-semibold text-ink-gray-9">{{ __('Behaviour') }}</h3>
               <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <CheckBox v-model="dt.allow_rename" label="Allow Rename" />
                 <CheckBox v-model="dt.track_changes" label="Track Changes" />

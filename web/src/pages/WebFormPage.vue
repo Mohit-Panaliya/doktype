@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { __ } from '../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { extractError, type DocField } from '../api'
@@ -217,10 +218,10 @@ watch(() => route.fullPath, load)
 <template>
   <div class="min-h-screen bg-surface-gray-1">
     <div class="mx-auto w-full max-w-2xl px-6 py-10">
-      <div v-if="loading" class="py-16 text-center text-sm text-ink-gray-5">Loading form…</div>
+      <div v-if="loading" class="py-16 text-center text-sm text-ink-gray-5">{{ __('Loading form…') }}</div>
 
       <div v-else-if="loadError" class="rounded-8 border border-outline-gray-1 bg-surface-base px-6 py-12 text-center">
-        <p class="text-sm font-semibold text-ink-gray-9">Form unavailable</p>
+        <p class="text-sm font-semibold text-ink-gray-9">{{ __('Form unavailable') }}</p>
         <p class="mt-1 text-sm text-ink-gray-6">{{ loadError }}</p>
       </div>
 
@@ -269,7 +270,7 @@ watch(() => route.fullPath, load)
                 </tr>
               </tbody>
             </table>
-            <p v-if="!docs.length" class="py-6 text-center text-sm text-ink-gray-5">No documents yet.</p>
+            <p v-if="!docs.length" class="py-6 text-center text-sm text-ink-gray-5">{{ __('No documents yet.') }}</p>
           </div>
         </template>
 

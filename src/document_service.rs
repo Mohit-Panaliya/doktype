@@ -15,7 +15,7 @@ use crate::naming::{self, now_str};
 use crate::permissions::{self, Action, UserContext};
 use crate::{audit, shares, user_permissions};
 
-const MAX_RETRIES: usize = 6;
+const MAX_RETRIES: usize = 8;
 const DEFAULT_LIMIT: i64 = 20;
 const MAX_LIMIT: i64 = 500;
 
@@ -92,7 +92,29 @@ pub fn meta(registry: &DocTypeRegistry, name: &str) -> EngineResult<DocType> {
 }
 
 async fn backoff(attempt: usize) {
-    tokio::time::sleep(Duration::from_millis(5 * (attempt as u64 + 1))).await;
+    // Synced-replica lock windows (sync apply vs local writes) can last
+    // seconds; local MVCC conflicts clear in milliseconds. Span both.
+    tokio::time::sleep(Duration::from_millis((50 * (attempt as u64 + 1)).min(500))).await;
+}
+
+/// Begin a transaction, retrying transient lock contention (synced
+/// replicas report "database is locked" while the sync thread applies
+/// remote changes — begin() sits outside the create/update retry loops).
+async fn begin_retry(db: &TursoConnection) -> EngineResult<TursoTransaction> {
+    let mut attempt = 0usize;
+    loop {
+        match db.begin().await {
+            Ok(tx) => return Ok(tx),
+            Err(err) => {
+                let err = EngineError::from(err);
+                attempt += 1;
+                if !err.is_retryable() || attempt >= MAX_RETRIES {
+                    return Err(err);
+                }
+                backoff(attempt).await;
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -258,7 +280,7 @@ pub async fn create_no_hooks_with_options(
     ensure_not_virtual(&dt)?;
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
-        let tx = db.begin().await?;
+        let tx = begin_retry(db).await?;
         match create_in_tx(ctx, &tx, registry, &dt, &doc, user, &options).await {
             Ok(result) => match tx.commit().await {
                 Ok(()) => {
@@ -482,7 +504,7 @@ pub async fn update_with_options(
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
-        let tx = db.begin().await?;
+        let tx = begin_retry(db).await?;
         let result = update_in_tx(&tx, registry, &dt, name, &patch, user, &options).await;
         match result {
             Ok(()) => match tx.commit().await {
@@ -754,7 +776,7 @@ pub async fn save_single(
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
-        let tx = db.begin().await?;
+        let tx = begin_retry(db).await?;
         let result = save_single_in_tx(&tx, registry, dt, &patch, user, options).await;
         match result {
             Ok(()) => match tx.commit().await {
@@ -910,7 +932,7 @@ pub async fn delete(
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
-        let tx = db.begin().await?;
+        let tx = begin_retry(db).await?;
         let result = delete_in_tx(&tx, registry, &dt, name, user, force).await;
         match result {
             Ok(()) => match tx.commit().await {
@@ -1285,7 +1307,7 @@ async fn set_docstatus(
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
-        let tx = db.begin().await?;
+        let tx = begin_retry(db).await?;
         let result =
             set_docstatus_in_tx(&tx, &dt, name, step.target, step.action, step.label, user).await;
         match result {
@@ -1528,7 +1550,7 @@ pub async fn rename(
 
     let mut last: Option<EngineError> = None;
     for attempt in 0..MAX_RETRIES {
-        let tx = db.begin().await?;
+        let tx = begin_retry(db).await?;
         let result = rename_in_tx(&tx, registry, &dt, name, new_name, user).await;
         match result {
             Ok(()) => match tx.commit().await {

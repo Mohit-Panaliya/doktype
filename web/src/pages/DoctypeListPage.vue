@@ -113,7 +113,7 @@ onMounted(load)
           <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-red-1 text-ink-red-7">
             <span class="lucide-triangle-alert size-5" />
           </div>
-          <p class="text-sm font-medium text-ink-gray-8">Could not load DocTypes</p>
+          <p class="text-sm font-medium text-ink-gray-8">{{ __('Could not load DocTypes') }}</p>
           <p class="max-w-md text-sm text-ink-gray-5">{{ error }}</p>
           <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" :label="__('Retry')" @click="load" />
         </div>
@@ -123,7 +123,7 @@ onMounted(load)
           <div class="flex h-12 w-12 items-center justify-center rounded-8 bg-surface-gray-2 text-ink-gray-6">
             <span class="lucide-layers size-6" />
           </div>
-          <p class="text-base font-medium text-ink-gray-8">No DocTypes yet</p>
+          <p class="text-base font-medium text-ink-gray-8">{{ __('No DocTypes yet') }}</p>
           <p class="max-w-sm text-sm text-ink-gray-5">
             DocTypes define the shape of your documents. Create your first one to get started.
           </p>
@@ -147,11 +147,11 @@ onMounted(load)
         <table v-else class="w-full border-collapse text-sm">
           <thead>
             <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-left text-xs text-ink-gray-5">
-              <th class="px-4 py-2 font-medium">Name</th>
-              <th class="px-4 py-2 font-medium">Module</th>
-              <th class="px-4 py-2 font-medium">Table</th>
-              <th class="px-4 py-2 text-right font-medium">Fields</th>
-              <th class="px-4 py-2 font-medium">Modified</th>
+              <th class="px-4 py-2 font-medium">{{ __('Name') }}</th>
+              <th class="px-4 py-2 font-medium">{{ __('Module') }}</th>
+              <th class="px-4 py-2 font-medium">{{ __('Table') }}</th>
+              <th class="px-4 py-2 text-right font-medium">{{ __('Fields') }}</th>
+              <th class="px-4 py-2 font-medium">{{ __('Modified') }}</th>
             </tr>
           </thead>
           <tbody>

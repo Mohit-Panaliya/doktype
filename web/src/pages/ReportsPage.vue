@@ -578,7 +578,7 @@ onMounted(loadReports)
   <div class="flex h-[calc(100vh-3rem)] flex-col">
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-4">
       <span class="lucide-table-2 size-4 text-ink-gray-5" />
-      <h1 class="text-base font-medium text-ink-gray-9">Reports</h1>
+      <h1 class="text-base font-medium text-ink-gray-9">{{ __('Reports') }}</h1>
       <span v-if="run" class="text-sm text-ink-gray-4">{{ run.result.length }} rows</span>
       <div class="ml-auto flex items-center gap-2">
         <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-play" :label="__('Run')" :loading="running" @click="runSelected(selected)" />
@@ -607,7 +607,7 @@ onMounted(loadReports)
 
     <div v-if="builderOpen" class="shrink-0 space-y-3 overflow-y-auto border-b border-outline-gray-1 bg-surface-base px-4 py-3" style="max-height: 46%">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-sm font-medium text-ink-gray-7">DocType</span>
+        <span class="text-sm font-medium text-ink-gray-7">{{ __('DocType') }}</span>
         <div class="min-w-[180px]">
           <Select v-model="builderDoctype" size="sm" :options="builderDoctypeOptions" :placeholder="__('Select a DocType')" />
         </div>
@@ -618,7 +618,7 @@ onMounted(loadReports)
 
       <div v-if="builderDoctype" class="space-y-3">
         <div>
-          <p class="mb-1.5 text-xs font-medium text-ink-gray-6">Columns</p>
+          <p class="mb-1.5 text-xs font-medium text-ink-gray-6">{{ __('Columns') }}</p>
           <div class="flex flex-wrap gap-x-4 gap-y-1.5">
             <label
               v-for="f in builderFieldOptions"
@@ -638,7 +638,7 @@ onMounted(loadReports)
 
         <div>
           <div class="mb-1.5 flex items-center gap-2">
-            <p class="text-xs font-medium text-ink-gray-6">Filters</p>
+            <p class="text-xs font-medium text-ink-gray-6">{{ __('Filters') }}</p>
             <Button
               theme="gray"
               variant="subtle"
@@ -688,7 +688,7 @@ onMounted(loadReports)
                 </td>
               </tr>
               <tr v-if="!previewRun.result.length">
-                <td :colspan="Math.max(previewRun.columns.length, 1)" class="px-3 py-4 text-center text-ink-gray-4">No rows</td>
+                <td :colspan="Math.max(previewRun.columns.length, 1)" class="px-3 py-4 text-center text-ink-gray-4">{{ __('No rows') }}</td>
               </tr>
             </tbody>
           </table>
@@ -698,8 +698,8 @@ onMounted(loadReports)
 
     <div class="flex min-h-0 flex-1">
       <aside class="w-56 shrink-0 overflow-y-auto border-r border-outline-gray-1 bg-surface-gray-1 py-2">
-        <p class="px-3 pb-1 text-xs text-ink-gray-5">Query Reports</p>
-        <p v-if="loading" class="px-3 py-2 text-sm text-ink-gray-4">Loading…</p>
+        <p class="px-3 pb-1 text-xs text-ink-gray-5">{{ __('Query Reports') }}</p>
+        <p v-if="loading" class="px-3 py-2 text-sm text-ink-gray-4">{{ __('Loading…') }}</p>
         <p v-else-if="!reports.length" class="px-3 py-2 text-sm text-ink-gray-4">
           No reports yet. Create one to get started.
         </p>
@@ -726,7 +726,7 @@ onMounted(loadReports)
             <span class="lucide-bar-chart-3 size-4 text-ink-gray-5" />
             <span class="text-sm font-medium text-ink-gray-9">{{ effectiveChart.type }} chart</span>
             <span class="text-xs text-ink-gray-5">{{ effectiveChart.y_field }} by {{ effectiveChart.x_field }}</span>
-            <span v-if="userChart" class="rounded-full bg-surface-gray-2 px-1.5 py-0.5 text-[11px] text-ink-gray-6">saved</span>
+            <span v-if="userChart" class="rounded-full bg-surface-gray-2 px-1.5 py-0.5 text-[11px] text-ink-gray-6">{{ __('saved') }}</span>
             <button
               v-if="userChart"
               type="button"
@@ -792,12 +792,12 @@ onMounted(loadReports)
                 </td>
               </tr>
               <tr v-if="!run.result.length">
-                <td :colspan="Math.max(columns.length, 1)" class="px-3 py-6 text-center text-ink-gray-4">No rows</td>
+                <td :colspan="Math.max(columns.length, 1)" class="px-3 py-6 text-center text-ink-gray-4">{{ __('No rows') }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-else-if="!loading && !error && reports.length" class="text-sm text-ink-gray-4">Select a report.</p>
+        <p v-else-if="!loading && !error && reports.length" class="text-sm text-ink-gray-4">{{ __('Select a report.') }}</p>
       </section>
     </div>
   </div>
@@ -811,17 +811,17 @@ onMounted(loadReports)
     <div class="space-y-4">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Reference Report</label>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Reference Report') }}</label>
           <TextInput :model-value="custReference" size="sm" variant="outline" disabled />
         </div>
         <div>
-          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Custom Report Name *</label>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Custom Report Name *') }}</label>
           <TextInput v-model="custName" size="sm" variant="outline" :placeholder="__('Report name')" />
         </div>
       </div>
 
       <div>
-        <p class="mb-1.5 text-xs font-medium text-ink-gray-6">Columns</p>
+        <p class="mb-1.5 text-xs font-medium text-ink-gray-6">{{ __('Columns') }}</p>
         <div class="flex flex-wrap gap-x-4 gap-y-1.5">
           <label
             v-for="c in custBaseRun?.columns ?? []"
@@ -837,17 +837,17 @@ onMounted(loadReports)
             {{ c.label || c.fieldname }}
           </label>
         </div>
-        <p class="mt-1 text-[11px] text-ink-gray-4">Unchecked columns are hidden in the custom report.</p>
+        <p class="mt-1 text-[11px] text-ink-gray-4">{{ __('Unchecked columns are hidden in the custom report.') }}</p>
       </div>
 
       <div>
-        <p class="mb-1.5 text-xs font-medium text-ink-gray-6">Lookup Columns</p>
+        <p class="mb-1.5 text-xs font-medium text-ink-gray-6">{{ __('Lookup Columns') }}</p>
         <div v-for="(lk, li) in custLookups" :key="li" class="mb-1 flex flex-wrap items-center gap-2 text-sm text-ink-gray-8">
           <span class="rounded-4 bg-surface-gray-2 px-2 py-0.5 text-xs">{{ lk.label }}</span>
           <span class="text-xs text-ink-gray-5">{{ lk.doctype }}.{{ lk.field }} via {{ lk.linkField }}</span>
           <button type="button" class="text-ink-gray-5 hover:text-ink-red-7" :title="__('Remove lookup column')" @click="custLookups = custLookups.filter((_, i) => i !== li)">×</button>
         </div>
-        <p v-if="!custLookups.length" class="mb-1 text-xs text-ink-gray-4">No lookup columns yet.</p>
+        <p v-if="!custLookups.length" class="mb-1 text-xs text-ink-gray-4">{{ __('No lookup columns yet.') }}</p>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <div class="min-w-[150px]">
             <Select v-model="custNewLookup.doctype" size="sm" :options="builderDoctypeOptions" :placeholder="__('Target DocType')" />
@@ -869,7 +869,7 @@ onMounted(loadReports)
       </div>
 
       <div>
-        <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Default Filters (JSON)</label>
+        <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Default Filters (JSON)') }}</label>
         <textarea
           v-model="custFiltersText"
           :class="[INPUT_CLASS, 'h-20 font-mono text-xs']"
@@ -892,7 +892,7 @@ onMounted(loadReports)
     <div class="space-y-3">
       <div class="grid grid-cols-3 gap-3">
         <div>
-          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Type</label>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Type') }}</label>
           <Select
             v-model="chartDraft.type"
             size="sm"
@@ -900,7 +900,7 @@ onMounted(loadReports)
           />
         </div>
         <div>
-          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">X Field</label>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('X Field') }}</label>
           <Select
             v-model="chartDraft.x_field"
             size="sm"
@@ -908,7 +908,7 @@ onMounted(loadReports)
           />
         </div>
         <div>
-          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">Y Field</label>
+          <label class="mb-1 block text-[12px] font-medium text-ink-gray-7">{{ __('Y Field') }}</label>
           <Select
             v-model="chartDraft.y_field"
             size="sm"

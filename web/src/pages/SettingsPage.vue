@@ -117,14 +117,14 @@ onMounted(loadFlags)
       <section class="rounded-8 border border-outline-gray-1 bg-surface-base p-5">
         <div class="flex items-center gap-2">
           <span class="lucide-user size-4 text-ink-gray-5" />
-          <h2 class="text-base font-medium text-ink-gray-9">Profile</h2>
+          <h2 class="text-base font-medium text-ink-gray-9">{{ __('Profile') }}</h2>
         </div>
         <dl class="mt-3 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-sm">
-          <dt class="text-ink-gray-5">Name</dt>
+          <dt class="text-ink-gray-5">{{ __('Name') }}</dt>
           <dd class="text-ink-gray-9">{{ auth.user?.name || '—' }}</dd>
-          <dt class="text-ink-gray-5">Email</dt>
+          <dt class="text-ink-gray-5">{{ __('Email') }}</dt>
           <dd class="text-ink-gray-9">{{ auth.user?.email || '—' }}</dd>
-          <dt class="text-ink-gray-5">Roles</dt>
+          <dt class="text-ink-gray-5">{{ __('Roles') }}</dt>
           <dd class="flex flex-wrap gap-1">
             <StatusPill v-for="role in auth.user?.roles ?? []" :key="role" kind="blue" :dot="false" :label="role" />
             <span v-if="!(auth.user?.roles ?? []).length" class="text-ink-gray-4">—</span>
@@ -136,7 +136,7 @@ onMounted(loadFlags)
       <section class="rounded-8 border border-outline-gray-1 bg-surface-base p-5">
         <div class="flex items-center gap-2">
           <span class="lucide-lock size-4 text-ink-gray-5" />
-          <h2 class="text-base font-medium text-ink-gray-9">Change password</h2>
+          <h2 class="text-base font-medium text-ink-gray-9">{{ __('Change password') }}</h2>
         </div>
         <form class="mt-3 grid gap-3 sm:grid-cols-3" @submit.prevent="savePassword">
           <TextInput
@@ -165,7 +165,7 @@ onMounted(loadFlags)
           />
           <div class="sm:col-span-3">
             <Button type="submit" theme="gray" variant="solid" size="sm" :label="__('Update password')" :loading="saving" :disabled="saving" />
-            <p class="mt-1.5 text-xs text-ink-gray-4">At least 8 characters. Other sessions are signed out.</p>
+            <p class="mt-1.5 text-xs text-ink-gray-4">{{ __('At least 8 characters. Other sessions are signed out.') }}</p>
           </div>
         </form>
       </section>
@@ -175,7 +175,7 @@ onMounted(loadFlags)
         <div class="flex items-center justify-between border-b border-outline-gray-1 px-5 py-3">
           <div class="flex items-center gap-2">
             <span class="lucide-history size-4 text-ink-gray-5" />
-            <h2 class="text-base font-medium text-ink-gray-9">Sessions</h2>
+            <h2 class="text-base font-medium text-ink-gray-9">{{ __('Sessions') }}</h2>
           </div>
           <Button theme="gray" variant="subtle" size="sm" icon-left="lucide-refresh-cw" :label="__('Refresh')" @click="loadSessions" />
         </div>
@@ -198,18 +198,18 @@ onMounted(loadFlags)
       <section class="rounded-8 border border-outline-gray-1 bg-surface-base p-5">
         <div class="flex items-center gap-2">
           <span class="lucide-key-round size-4 text-ink-gray-5" />
-          <h2 class="text-base font-medium text-ink-gray-9">API access</h2>
+          <h2 class="text-base font-medium text-ink-gray-9">{{ __('API access') }}</h2>
         </div>
         <p class="mt-1 text-sm text-ink-gray-5">
           Use <code class="rounded-4 bg-surface-gray-2 px-1 py-0.5 text-xs">Authorization: token &lt;key&gt;:&lt;secret&gt;</code> from scripts and integrations.
         </p>
         <div v-if="keys" class="mt-3 grid gap-2 sm:grid-cols-2">
           <label class="block">
-            <span class="mb-1 block text-xs font-medium text-ink-gray-5">API key</span>
+            <span class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('API key') }}</span>
             <input :value="keys.api_key" readonly class="h-7 w-full rounded-4 border border-outline-gray-2 bg-surface-gray-1 px-2 font-mono text-xs text-ink-gray-7" />
           </label>
           <label class="block">
-            <span class="mb-1 block text-xs font-medium text-ink-gray-5">API secret</span>
+            <span class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('API secret') }}</span>
             <input :value="keys.api_secret" readonly class="h-7 w-full rounded-4 border border-outline-gray-2 bg-surface-gray-1 px-2 font-mono text-xs text-ink-gray-7" />
           </label>
         </div>
@@ -221,7 +221,7 @@ onMounted(loadFlags)
         <div class="border-b border-outline-gray-1 px-5 py-3">
           <div class="flex items-center gap-2">
             <span class="lucide-sliders-horizontal size-4 text-ink-gray-5" />
-            <h2 class="text-base font-medium text-ink-gray-9">Feature flags</h2>
+            <h2 class="text-base font-medium text-ink-gray-9">{{ __('Feature flags') }}</h2>
           </div>
           <p class="mt-1 text-xs text-ink-gray-5">
             Gradually enable Full-edition surfaces on this instance. Changes take
@@ -235,7 +235,7 @@ onMounted(loadFlags)
               <p class="text-sm font-medium text-ink-gray-9">{{ flag.label }}</p>
               <p class="mt-0.5 text-xs text-ink-gray-5">{{ flag.description }}</p>
               <p class="mt-1 text-xs text-ink-gray-4">
-                Default {{ flag.default_enabled ? 'on' : 'off' }} ({{ flag.edition }} edition)<span v-if="flag.overridden"> · overridden</span>
+                Default {{ flag.default_enabled ? 'on' : 'off' }} ({{ flag.edition }} edition)<span v-if="flag.overridden"> {{ __('· overridden') }}</span>
               </p>
             </div>
             <div class="flex shrink-0 items-center gap-2">

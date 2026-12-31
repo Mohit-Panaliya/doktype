@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { __ } from '../i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import { Button, Dialog } from '../ui'
 import CheckBox from './CheckBox.vue'
@@ -174,7 +175,7 @@ function setType(t: string) {
     <div class="space-y-3.5">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Fieldname <span class="text-ink-red-7">*</span></label>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Fieldname') }} <span class="text-ink-red-7">*</span></label>
           <input
             v-model="form.fieldname"
             :class="[INPUT_CLASS, 'font-mono text-xs', errors.fieldname ? 'border-outline-red-3' : '']"
@@ -184,7 +185,7 @@ function setType(t: string) {
           <p v-if="errors.fieldname" class="mt-1 text-xs text-ink-red-7">{{ errors.fieldname }}</p>
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Label</label>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Label') }}</label>
           <input
             v-model="form.label"
             :class="INPUT_CLASS"
@@ -195,7 +196,7 @@ function setType(t: string) {
       </div>
 
       <div>
-        <label class="mb-1 block text-xs font-medium text-ink-gray-5">Fieldtype <span class="text-ink-red-7">*</span></label>
+        <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Fieldtype') }} <span class="text-ink-red-7">*</span></label>
         <div class="relative">
           <select
             :class="[INPUT_CLASS, 'cursor-pointer appearance-none pr-7', errors.fieldtype ? 'border-outline-red-3' : '']"
@@ -212,17 +213,17 @@ function setType(t: string) {
       </div>
 
       <div v-if="LAYOUT_TYPES.includes(form.fieldtype) && form.fieldtype !== 'Section Break' && form.fieldtype !== 'Tab Break'">
-        <label class="mb-1 block text-xs font-medium text-ink-gray-5">Column width (fraction, optional)</label>
+        <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Column width (fraction, optional)') }}</label>
         <SelectInput v-model="form.columns as number | null" :options="[{ value: 0, label: 'Auto' }, { value: 1, label: 'Full width (1)' }, { value: 2, label: 'Half (2)' }, { value: 3, label: 'Third (3)' }]" />
       </div>
 
       <div v-if="form.fieldtype === 'HTML'">
-        <label class="mb-1 block text-xs font-medium text-ink-gray-5">HTML</label>
-        <textarea v-model="form.options" :class="[TEXTAREA_CLASS, 'font-mono text-xs']" placeholder="<p>Static content</p>" />
+        <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('HTML') }}</label>
+        <textarea v-model="form.options" :class="[TEXTAREA_CLASS, 'font-mono text-xs']" placeholder="<p>{{ __('Static content') }}</p>" />
       </div>
 
       <div v-if="form.fieldtype === 'Heading'">
-        <label class="mb-1 block text-xs font-medium text-ink-gray-5">Heading text</label>
+        <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Heading text') }}</label>
         <input v-model="form.label" :class="INPUT_CLASS" placeholder="Section heading" />
       </div>
 
@@ -246,22 +247,22 @@ function setType(t: string) {
 
       <div v-if="!noValue" class="grid grid-cols-2 gap-3">
         <div>
-          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Default</label>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Default') }}</label>
           <input v-model="form.default as string" :class="INPUT_CLASS" placeholder="Default value" />
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Permlevel</label>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Permlevel') }}</label>
           <SelectInput v-model="form.permlevel as number" :options="permlevelOptions" />
         </div>
       </div>
 
       <div v-if="!noValue">
-        <label class="mb-1 block text-xs font-medium text-ink-gray-5">Placeholder</label>
+        <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Placeholder') }}</label>
         <input v-model="form.placeholder" :class="INPUT_CLASS" placeholder="Input placeholder hint" />
       </div>
 
       <div v-if="!noValue" class="rounded-6 border border-outline-gray-1 bg-surface-gray-1 px-3 py-2.5">
-        <p class="mb-2 text-xs font-medium uppercase tracking-wide text-ink-gray-5">Field behaviour</p>
+        <p class="mb-2 text-xs font-medium uppercase tracking-wide text-ink-gray-5">{{ __('Field behaviour') }}</p>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2">
           <CheckBox v-model="form.reqd" label="Required" />
           <CheckBox v-model="form.unique" label="Unique" />
@@ -278,20 +279,20 @@ function setType(t: string) {
       <div v-if="!noValue && !['Table', 'Table MultiSelect'].includes(form.fieldtype)" class="space-y-3">
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="mb-1 block text-xs font-medium text-ink-gray-5">Depends on</label>
+            <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Depends on') }}</label>
             <input v-model="form.depends_on" :class="[INPUT_CLASS, 'font-mono text-xs']" placeholder="eval:doc.status=='Open'" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium text-ink-gray-5">Mandatory depends on</label>
+            <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Mandatory depends on') }}</label>
             <input v-model="form.mandatory_depends_on" :class="[INPUT_CLASS, 'font-mono text-xs']" placeholder="eval:doc.type=='X'" />
           </div>
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Fetch from</label>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Fetch from') }}</label>
           <input v-model="form.fetch_from" :class="[INPUT_CLASS, 'font-mono text-xs']" placeholder="item.item_name" />
         </div>
         <div>
-          <label class="mb-1 block text-xs font-medium text-ink-gray-5">Link filters (JSON)</label>
+          <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Link filters (JSON)') }}</label>
           <input v-model="form.link_filters as string" :class="[INPUT_CLASS, 'font-mono text-xs']" placeholder='{"status": "Open"}' />
         </div>
         <div class="flex items-center gap-2 pt-1">
@@ -301,7 +302,7 @@ function setType(t: string) {
       </div>
 
       <div>
-        <label class="mb-1 block text-xs font-medium text-ink-gray-5">Description</label>
+        <label class="mb-1 block text-xs font-medium text-ink-gray-5">{{ __('Description') }}</label>
         <input v-model="form.description" :class="INPUT_CLASS" placeholder="Helper text shown under the field" />
       </div>
     </div>

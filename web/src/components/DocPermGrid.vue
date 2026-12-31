@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { __ } from '../i18n'
 import { Button, Checkbox } from '../ui'
 import { INPUT_CLASS } from './styles'
 import type { DocPerm } from '../api'
@@ -71,8 +72,8 @@ const permlevels = Array.from({ length: 10 }, (_, i) => String(i))
     <div v-if="modelValue.length === 0" class="mb-4 flex items-start gap-2.5 rounded-6 border border-outline-blue-2 bg-surface-blue-1 px-3.5 py-3">
       <span class="mt-0.5 text-ink-blue-7"><span class="lucide-info size-4" /></span>
       <div class="text-sm leading-relaxed text-ink-gray-7">
-        <p class="font-medium text-ink-gray-9">No role permissions defined</p>
-        <p>Administrator bypasses permissions. Add a role with <span class="rounded-4 bg-surface-base px-1 font-mono text-xs">All</span> for everyone.</p>
+        <p class="font-medium text-ink-gray-9">{{ __('No role permissions defined') }}</p>
+        <p>{{ __('Administrator bypasses permissions. Add a role with') }} <span class="rounded-4 bg-surface-base px-1 font-mono text-xs">{{ __('All') }}</span> {{ __('for everyone.') }}</p>
       </div>
     </div>
 
@@ -80,10 +81,10 @@ const permlevels = Array.from({ length: 10 }, (_, i) => String(i))
       <table class="w-full border-collapse text-sm">
         <thead>
           <tr class="border-b border-outline-gray-1 bg-surface-gray-1 text-xs text-ink-gray-5">
-            <th class="w-[200px] px-3 py-2 text-left font-medium">Role</th>
+            <th class="w-[200px] px-3 py-2 text-left font-medium">{{ __('Role') }}</th>
             <th v-for="f in FLAGS" :key="f.key" class="px-2 py-2 text-center font-medium">{{ f.label }}</th>
-            <th class="px-2 py-2 text-center font-medium">If Owner</th>
-            <th class="px-2 py-2 text-center font-medium">Permlevel</th>
+            <th class="px-2 py-2 text-center font-medium">{{ __('If Owner') }}</th>
+            <th class="px-2 py-2 text-center font-medium">{{ __('Permlevel') }}</th>
             <th class="w-9 px-2 py-2"></th>
           </tr>
         </thead>

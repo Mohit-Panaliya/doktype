@@ -1117,6 +1117,31 @@ impl DocType {
         &self,
         db: &crate::turso_db::TursoDb,
     ) -> Result<Vec<crate::schema_migrations::ColumnTypeChange>, EngineError> {
+        // On synced replicas the sync apply thread and local DDL can
+        // collide ("database is locked"); ensure_table is fully
+        // idempotent (IF NOT EXISTS everywhere), so retry the whole
+        // sync with backoff instead of aborting boot.
+        let mut attempt = 0usize;
+        loop {
+            match self.ensure_table_once(db).await {
+                Ok(changes) => return Ok(changes),
+                Err(err) => {
+                    let locked = err.to_string().to_ascii_lowercase().contains("locked");
+                    attempt += 1;
+                    if !locked || attempt >= 10 {
+                        return Err(err);
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50 * (1u64 << attempt.min(5))))
+                        .await;
+                }
+            }
+        }
+    }
+
+    async fn ensure_table_once(
+        &self,
+        db: &crate::turso_db::TursoDb,
+    ) -> Result<Vec<crate::schema_migrations::ColumnTypeChange>, EngineError> {
         if self.issingle || self.is_virtual {
             return Ok(Vec::new());
         }
@@ -1287,12 +1312,33 @@ impl DocType {
                     "CREATE TRIGGER {qname} BEFORE {event} ON {qtable} \
                      WHEN {cond} BEGIN SELECT RAISE(ABORT, '{msg}'); END"
                 );
-                if let Err(err) = conn.execute_unprepared(&drop_sql).await {
-                    fail(&EngineError::from(err));
-                    return;
+                // Synced replicas can transiently report "database is
+                // locked" while the sync thread applies remote changes;
+                // retry briefly before giving up for the process.
+                let mut last_err: Option<EngineError> = None;
+                for attempt in 0..6 {
+                    match conn.execute_unprepared(&drop_sql).await {
+                        Ok(_) => match conn.execute_unprepared(&create_sql).await {
+                            Ok(_) => {
+                                last_err = None;
+                                break;
+                            }
+                            Err(err) => last_err = Some(EngineError::from(err)),
+                        },
+                        Err(err) => last_err = Some(EngineError::from(err)),
+                    }
+                    let locked = last_err
+                        .as_ref()
+                        .map(|e| e.to_string().to_ascii_lowercase().contains("locked"))
+                        .unwrap_or(false);
+                    if !locked {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50 * (attempt as u64 + 1)))
+                        .await;
                 }
-                if let Err(err) = conn.execute_unprepared(&create_sql).await {
-                    fail(&EngineError::from(err));
+                if let Some(err) = &last_err {
+                    fail(err);
                     return;
                 }
             }

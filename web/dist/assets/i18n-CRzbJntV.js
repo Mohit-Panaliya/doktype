@@ -1,0 +1,1 @@
+import{Z as e}from"./index-DSE6E_0F.js";const n=e({});function r(s,o){for(const t of Object.keys(n))delete n[t];Object.assign(n,o)}function a(s,o){if(o){const t=n[`${s}:${o}`];if(t!==void 0)return t}return n[s]??s}export{a as _,r as s};

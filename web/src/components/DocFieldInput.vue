@@ -275,7 +275,7 @@ async function onPickFile(ev: Event) {
       @change="onSelectChange"
     >
       <option value=""></option>
-      <option v-if="selectOptions.length === 0" disabled value="__none">No options defined</option>
+      <option v-if="selectOptions.length === 0" disabled value="__none">{{ __('No options defined') }}</option>
       <option v-for="o in selectOptions" :key="o" :value="o">{{ o }}</option>
     </select>
     <svg class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-gray-4" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6" /></svg>

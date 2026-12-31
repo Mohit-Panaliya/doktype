@@ -1319,7 +1319,7 @@ watch(
           class="h-7 min-w-[150px] rounded-4 border border-outline-gray-2 bg-surface-base px-2 text-sm text-ink-gray-8 outline-none focus:border-outline-gray-4"
           :title="__('Print format')"
         >
-          <option value="">Default format</option>
+          <option value="">{{ __('Default format') }}</option>
           <option v-for="pf in printFormats" :key="String(pf.name)" :value="String(pf.name)">
             {{ pf.name }}
           </option>
@@ -1515,7 +1515,7 @@ watch(
         <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-red-1 text-ink-red-7">
           <span class="lucide-triangle-alert size-5" />
         </div>
-        <p class="text-sm font-medium text-ink-gray-8">Could not load record</p>
+        <p class="text-sm font-medium text-ink-gray-8">{{ __('Could not load record') }}</p>
         <p class="max-w-md text-sm text-ink-gray-5">{{ loadError }}</p>
         <div class="flex gap-2">
           <Button theme="gray" variant="outline" size="sm" icon-left="lucide-refresh-cw" :label="__('Retry')" @click="load" />
@@ -1527,7 +1527,7 @@ watch(
       <template v-else-if="tab === 'details'">
         <div v-if="isReadOnlyDoc" class="mb-4 flex items-start gap-2.5 rounded-6 border border-outline-amber-2 bg-surface-amber-1 px-3.5 py-2.5 text-sm text-ink-amber-7">
           <span class="mt-0.5"><span class="lucide-lock size-3.5" /></span>
-          <span>This document is <b>Submitted</b> and is read-only. Use “Cancel Document” to revert it.</span>
+          <span>{{ __('This document is') }} <b>{{ __('Submitted') }}</b> {{ __('and is read-only. Use “Cancel Document” to revert it.') }}</span>
         </div>
 
         <div v-if="dtActions.length" class="mb-4 flex flex-wrap items-center gap-2">
@@ -1546,10 +1546,10 @@ watch(
 
         <!-- meta strip -->
         <div v-if="isExisting" class="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-gray-5">
-          <span>Owner <span class="text-ink-gray-7">{{ doc.owner || '—' }}</span></span>
-          <span>Created <span class="tabular-nums text-ink-gray-7">{{ formatDateTime(doc.creation) || '—' }}</span></span>
-          <span>Modified <span class="tabular-nums text-ink-gray-7">{{ formatDateTime(doc.modified) || '—' }}</span></span>
-          <span v-if="doc.amended_from">Amended from <span class="font-mono text-ink-gray-7">{{ doc.amended_from }}</span></span>
+          <span>{{ __('Owner') }} <span class="text-ink-gray-7">{{ doc.owner || '—' }}</span></span>
+          <span>{{ __('Created') }} <span class="tabular-nums text-ink-gray-7">{{ formatDateTime(doc.creation) || '—' }}</span></span>
+          <span>{{ __('Modified') }} <span class="tabular-nums text-ink-gray-7">{{ formatDateTime(doc.modified) || '—' }}</span></span>
+          <span v-if="doc.amended_from">{{ __('Amended from') }} <span class="font-mono text-ink-gray-7">{{ doc.amended_from }}</span></span>
         </div>
 
         <div v-if="hasTabs" class="mb-3 flex flex-wrap gap-1 overflow-x-auto border-b border-outline-gray-1">
@@ -1645,12 +1645,12 @@ watch(
 
           <div v-if="activeLayoutTab.sections.length === 0" class="rounded-8 border border-outline-gray-1 bg-surface-base px-6 py-12 text-center text-sm text-ink-gray-5">
             This DocType has no fields defined yet.
-            <RouterLink :to="`/doctypes/${doctype}`" class="ml-1 text-ink-gray-9 underline hover:text-ink-gray-7">Add fields in the builder</RouterLink>.
+            <RouterLink :to="`/doctypes/${doctype}`" class="ml-1 text-ink-gray-9 underline hover:text-ink-gray-7">{{ __('Add fields in the builder') }}</RouterLink>.
           </div>
         </div>
 
         <div v-if="linkCounts.length" class="mt-5 rounded-8 border border-outline-gray-1 bg-surface-base px-4 py-3">
-          <h3 class="text-sm font-semibold text-ink-gray-8">Connections</h3>
+          <h3 class="text-sm font-semibold text-ink-gray-8">{{ __('Connections') }}</h3>
           <div class="mt-2 flex flex-wrap gap-2">
             <button
               v-for="c in linkCounts"
@@ -1676,7 +1676,7 @@ watch(
         <div class="rounded-8 border border-outline-gray-1 bg-surface-base">
           <div class="space-y-3 border-b border-outline-gray-1 px-4 py-3">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="mr-1 text-xs font-medium text-ink-gray-5">Tags</span>
+              <span class="mr-1 text-xs font-medium text-ink-gray-5">{{ __('Tags') }}</span>
               <span
                 v-for="tag in tags"
                 :key="tag"
@@ -1694,7 +1694,7 @@ watch(
               />
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="mr-1 text-xs font-medium text-ink-gray-5">Assigned to</span>
+              <span class="mr-1 text-xs font-medium text-ink-gray-5">{{ __('Assigned to') }}</span>
               <span
                 v-for="assignment in assignments"
                 :key="assignment.name"
@@ -1704,7 +1704,7 @@ watch(
                 <span class="text-[10px] uppercase text-ink-gray-4">{{ assignment.status }}</span>
                 <button class="text-ink-gray-4 hover:text-ink-red-7" type="button" :disabled="assignBusy" @click="removeAssignee(assignment)">×</button>
               </span>
-              <span v-if="!assignments.length" class="text-xs text-ink-gray-4">Nobody yet</span>
+              <span v-if="!assignments.length" class="text-xs text-ink-gray-4">{{ __('Nobody yet') }}</span>
               <input
                 v-model="assigneeInput"
                 type="email"
@@ -1717,7 +1717,7 @@ watch(
           </div>
 
           <div class="border-b border-outline-gray-1 px-4 py-3">
-            <label class="mb-1.5 block text-xs font-medium text-ink-gray-5" for="comment-box">Add a comment</label>
+            <label class="mb-1.5 block text-xs font-medium text-ink-gray-5" for="comment-box">{{ __('Add a comment') }}</label>
             <textarea
               id="comment-box"
               v-model="commentText"
@@ -1728,7 +1728,7 @@ watch(
               @keydown.ctrl.enter="postComment"
             />
             <div class="mt-2 flex items-center justify-between">
-              <span class="text-xs text-ink-gray-4">Ctrl+Enter to post</span>
+              <span class="text-xs text-ink-gray-4">{{ __('Ctrl+Enter to post') }}</span>
               <Button theme="gray" variant="solid" size="sm" :label="__('Comment')" :loading="commentPosting" :disabled="!commentText.trim()" @click="postComment" />
             </div>
           </div>
@@ -1744,8 +1744,8 @@ watch(
             <div class="flex h-10 w-10 items-center justify-center rounded-8 bg-surface-gray-2 text-ink-gray-6">
               <span class="lucide-message-square size-5" />
             </div>
-            <p class="text-sm font-medium text-ink-gray-8">No activity yet</p>
-            <p class="max-w-sm text-sm text-ink-gray-5">Comments and field changes on this document will appear here.</p>
+            <p class="text-sm font-medium text-ink-gray-8">{{ __('No activity yet') }}</p>
+            <p class="max-w-sm text-sm text-ink-gray-5">{{ __('Comments and field changes on this document will appear here.') }}</p>
           </div>
           <ol v-else class="divide-y divide-outline-gray-1">
             <li v-for="item in activity" :key="item.key" class="flex gap-3 px-4 py-3">
@@ -1755,15 +1755,15 @@ watch(
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-baseline gap-x-2">
                   <span class="text-sm font-medium text-ink-gray-9">{{ item.author }}</span>
-                  <span v-if="item.kind === 'comment'" class="rounded-4 bg-surface-gray-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-gray-5">Comment</span>
+                  <span v-if="item.kind === 'comment'" class="rounded-4 bg-surface-gray-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-gray-5">{{ __('Comment') }}</span>
                   <span class="text-xs tabular-nums text-ink-gray-4">{{ formatDateTime(item.creation) }}</span>
                 </div>
                 <p v-if="item.kind === 'comment'" class="mt-1 whitespace-pre-wrap break-words text-sm text-ink-gray-7">{{ item.body }}</p>
                 <div v-else class="mt-1 space-y-1 text-xs">
-                  <p v-if="item.summary?.added.length" class="text-ink-green-7">Added: <span class="font-mono">{{ item.summary.added.join(', ') }}</span></p>
-                  <p v-if="item.summary?.changed.length" class="text-ink-gray-7">Changed: <span class="font-mono">{{ item.summary.changed.join(', ') }}</span></p>
-                  <p v-if="item.summary?.removed.length" class="text-ink-red-7">Removed: <span class="font-mono">{{ item.summary.removed.join(', ') }}</span></p>
-                  <p v-if="!item.summary?.added.length && !item.summary?.changed.length && !item.summary?.removed.length" class="text-ink-gray-4">Document updated.</p>
+                  <p v-if="item.summary?.added.length" class="text-ink-green-7">{{ __('Added:') }} <span class="font-mono">{{ item.summary.added.join(', ') }}</span></p>
+                  <p v-if="item.summary?.changed.length" class="text-ink-gray-7">{{ __('Changed:') }} <span class="font-mono">{{ item.summary.changed.join(', ') }}</span></p>
+                  <p v-if="item.summary?.removed.length" class="text-ink-red-7">{{ __('Removed:') }} <span class="font-mono">{{ item.summary.removed.join(', ') }}</span></p>
+                  <p v-if="!item.summary?.added.length && !item.summary?.changed.length && !item.summary?.removed.length" class="text-ink-gray-4">{{ __('Document updated.') }}</p>
                 </div>
               </div>
             </li>
@@ -1784,8 +1784,8 @@ watch(
           <div class="flex h-10 w-10 items-center justify-center rounded-8 bg-surface-gray-2 text-ink-gray-6">
             <span class="lucide-history size-5" />
           </div>
-          <p class="text-sm font-medium text-ink-gray-8">No versions recorded</p>
-          <p class="max-w-sm text-sm text-ink-gray-5">Changes to this document will appear here once tracking is enabled.</p>
+          <p class="text-sm font-medium text-ink-gray-8">{{ __('No versions recorded') }}</p>
+          <p class="max-w-sm text-sm text-ink-gray-5">{{ __('Changes to this document will appear here once tracking is enabled.') }}</p>
         </div>
         <ol v-else class="relative space-y-0">
           <li v-for="(v, i) in versions" :key="v.name || i" class="relative flex gap-3 pb-5">
@@ -1801,10 +1801,10 @@ watch(
                 <span class="text-xs tabular-nums text-ink-gray-4">{{ formatDateTime(v.creation) }}</span>
               </div>
               <div class="mt-1.5 space-y-1 text-xs">
-                <p v-if="versionSummary(v).added.length" class="text-ink-green-7">Added: <span class="font-mono">{{ versionSummary(v).added.join(', ') }}</span></p>
-                <p v-if="versionSummary(v).changed.length" class="text-ink-gray-7">Changed: <span class="font-mono">{{ versionSummary(v).changed.join(', ') }}</span></p>
-                <p v-if="versionSummary(v).removed.length" class="text-ink-red-7">Removed: <span class="font-mono">{{ versionSummary(v).removed.join(', ') }}</span></p>
-                <p v-if="!versionSummary(v).added.length && !versionSummary(v).changed.length && !versionSummary(v).removed.length" class="text-ink-gray-4">No field changes recorded.</p>
+                <p v-if="versionSummary(v).added.length" class="text-ink-green-7">{{ __('Added:') }} <span class="font-mono">{{ versionSummary(v).added.join(', ') }}</span></p>
+                <p v-if="versionSummary(v).changed.length" class="text-ink-gray-7">{{ __('Changed:') }} <span class="font-mono">{{ versionSummary(v).changed.join(', ') }}</span></p>
+                <p v-if="versionSummary(v).removed.length" class="text-ink-red-7">{{ __('Removed:') }} <span class="font-mono">{{ versionSummary(v).removed.join(', ') }}</span></p>
+                <p v-if="!versionSummary(v).added.length && !versionSummary(v).changed.length && !versionSummary(v).removed.length" class="text-ink-gray-4">{{ __('No field changes recorded.') }}</p>
               </div>
             </div>
           </li>

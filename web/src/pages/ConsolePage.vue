@@ -372,7 +372,7 @@ function onKeydown(ev: KeyboardEvent) {
                 </td>
               </tr>
               <tr v-if="sqlResult.rows.length === 0">
-                <td class="px-2 py-3 text-ink-gray-5">No rows</td>
+                <td class="px-2 py-3 text-ink-gray-5">{{ __('No rows') }}</td>
               </tr>
             </tbody>
           </table>
@@ -440,9 +440,9 @@ function onKeydown(ev: KeyboardEvent) {
                   <span class="block truncate font-mono text-[10px] text-ink-gray-5">{{ p.node.table }}</span>
                   <span class="block truncate text-[10px] text-ink-gray-5">
                     {{ p.node.module }}
-                    <template v-if="p.node.istable"> · child</template>
-                    <template v-if="p.node.issingle"> · single</template>
-                    <template v-if="p.node.is_virtual"> · virtual</template>
+                    <template v-if="p.node.istable"> {{ __('· child') }}</template>
+                    <template v-if="p.node.issingle"> {{ __('· single') }}</template>
+                    <template v-if="p.node.is_virtual"> {{ __('· virtual') }}</template>
                   </span>
                 </button>
                 <p
@@ -465,7 +465,7 @@ function onKeydown(ev: KeyboardEvent) {
                 </ul>
               </div>
               <div class="rounded-6 border border-outline-gray-2 p-3">
-                <p class="mb-2 text-xs font-medium text-ink-gray-9">Relationships</p>
+                <p class="mb-2 text-xs font-medium text-ink-gray-9">{{ __('Relationships') }}</p>
                 <ul class="space-y-1 text-xs">
                   <li v-for="(e, ei) in erdOutgoing" :key="`o${ei}`">
                     <button type="button" class="text-ink-gray-7 hover:text-ink-gray-9" @click="erdSelected = e.to">

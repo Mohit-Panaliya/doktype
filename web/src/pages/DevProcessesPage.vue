@@ -187,7 +187,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
                 <th class="px-4 py-2 font-semibold">{{ __('Name') }}</th>
                 <th class="px-4 py-2 font-semibold">{{ __('Command') }}</th>
                 <th class="px-4 py-2 font-semibold">{{ __('Status') }}</th>
-                <th class="px-4 py-2 font-semibold">PID</th>
+                <th class="px-4 py-2 font-semibold">{{ __('PID') }}</th>
                 <th class="px-4 py-2 font-semibold">{{ __('Started') }}</th>
                 <th class="px-4 py-2 text-right font-semibold">{{ __('Actions') }}</th>
               </tr>
@@ -233,10 +233,10 @@ onBeforeUnmount(() => window.clearInterval(timer))
                     <div class="max-h-72 overflow-auto px-4 py-3">
                       <div class="mb-2 flex items-center justify-between">
                         <span class="font-mono text-[11px] text-white/50">{{ p.id }} · last 200 lines</span>
-                        <button class="text-[11px] text-white/60 hover:text-white" @click="toggleLogs(p.id)">close</button>
+                        <button class="text-[11px] text-white/60 hover:text-white" @click="toggleLogs(p.id)">{{ __('close') }}</button>
                       </div>
                       <p v-if="loadingLogs" class="text-[11.5px] text-white/50">{{ __('Loading…') }}</p>
-                      <pre v-else-if="logLines.length === 0" class="font-mono text-[11.5px] leading-5 text-white/50">(no output yet)</pre>
+                      <pre v-else-if="logLines.length === 0" class="font-mono text-[11.5px] leading-5 text-white/50">{{ __('(no output yet)') }}</pre>
                       <pre v-else class="whitespace-pre-wrap break-all font-mono text-[11.5px] leading-5 text-white/85">{{ logLines.join('\n') }}</pre>
                     </div>
                   </td>

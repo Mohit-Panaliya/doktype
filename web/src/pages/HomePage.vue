@@ -299,7 +299,7 @@ onMounted(load)
                 <span class="w-10 shrink-0 text-right tabular-nums text-ink-gray-7">{{ b.value }}</span>
               </div>
             </div>
-            <p v-else class="mt-2 text-xs text-ink-gray-5">No data</p>
+            <p v-else class="mt-2 text-xs text-ink-gray-5">{{ __('No data') }}</p>
           </div>
         </div>
       </template>

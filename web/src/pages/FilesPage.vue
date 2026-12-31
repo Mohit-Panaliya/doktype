@@ -279,7 +279,7 @@ onMounted(load)
   <div class="flex h-[calc(100vh-3rem)] flex-col">
     <header class="flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-4">
       <span class="lucide-folder size-4 text-ink-gray-5" />
-      <h1 class="text-base font-medium text-ink-gray-9">Files</h1>
+      <h1 class="text-base font-medium text-ink-gray-9">{{ __('Files') }}</h1>
       <span v-if="!loading" class="text-sm text-ink-gray-4">{{ files.length }} files</span>
       <div class="ml-auto flex items-center gap-3">
         <div class="w-48">
@@ -327,7 +327,7 @@ onMounted(load)
         @drop.prevent="onDrop"
       >
         <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
-        <p v-else-if="loading" class="text-sm text-ink-gray-5">Loading files…</p>
+        <p v-else-if="loading" class="text-sm text-ink-gray-5">{{ __('Loading files…') }}</p>
         <p v-else-if="!visibleFiles.length" class="py-10 text-center text-sm text-ink-gray-5">
           No files in {{ selectedFolder }}. Upload or drop files here.
         </p>
@@ -351,7 +351,7 @@ onMounted(load)
                 {{ file.file_name }}
               </p>
               <p class="truncate text-xs text-ink-gray-5">
-                {{ humanSize(file.file_size) }}<span v-if="file.is_private"> · private</span>
+                {{ humanSize(file.file_size) }}<span v-if="file.is_private"> {{ __('· private') }}</span>
               </p>
             </div>
             <div class="flex items-center gap-1 border-t border-outline-gray-1 px-2 py-1.5">

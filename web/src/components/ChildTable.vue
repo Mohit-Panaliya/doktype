@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { __ } from '../i18n'
 import { computed, ref } from 'vue'
 import { Button } from '../ui'
 import DocFieldInput from './DocFieldInput.vue'
@@ -113,7 +114,7 @@ function isReqd(f: DocField) {
               {{ c.label || c.fieldname }}
               <span v-if="isReqd(c)" class="text-ink-red-7">*</span>
             </th>
-            <th class="w-[74px] px-1.5 py-1.5 text-right font-medium">Actions</th>
+            <th class="w-[74px] px-1.5 py-1.5 text-right font-medium">{{ __('Actions') }}</th>
           </tr>
         </thead>
         <tbody>

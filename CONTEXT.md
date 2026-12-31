@@ -378,7 +378,17 @@ makes the local file a synced replica with a background push/pull loop
 in ap-south-1: doktype booted on a synced replica, created a DocType +
 document, the row appeared in Turso Cloud via the Hrana HTTP API within
 one push tick, and the test DocType drop synced back out — test data
-cleaned up, database left intact. Getting there needed two fixes:
+cleaned up, database left intact. Stress test (2026-12-31, debug build,
+ap-south-1): cold-replica bootstrap 171s; API inserts degraded to
+~4–6 docs/s with lock-contention failures (69/300 sequential failed
+despite retries — sync apply thread vs local transactions), sync
+visibility lag >90s for 700 rows, direct Hrana batch 50 rows/s. Boot
+DDL now retries on "database is locked" (`ensure_table` whole-sync
+retry, FK-trigger retry, `begin_retry` + wider backoff in
+document_service) which fixes boot aborts but not the throughput
+ceiling: remote replica suits low/moderate-write multi-container
+sharing, **not** write-heavy production in this stack version — the
+local file remains the recommended default. Getting there needed two fixes:
 `ring` enabled + `CryptoProvider::install_default` in the adapter (the
 sync IoWorker panics without a process provider). The org-token
 provisioning route stays dashboard-first (API group creation rejects
