@@ -2314,7 +2314,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("resume_step", "Int", "Resume Step"),
         field("branches", "JSON", "Branches"),
     ];
-    automation_run.fields[1].options = "Automation Flow".into();
+    automation_run.fields[0].options = "Automation Flow".into();
     automation_run.fields[1].reqd = true;
     automation_run.fields[3].options = "Success\nFailed\nPartially Failed\nWaiting".into();
     automation_run.fields[4].options = "Automation Run Step".into();
@@ -2423,6 +2423,18 @@ pub fn seed_doctypes() -> Vec<DocType> {
     geolocation_settings.fields[2].default = Some(json!(1));
     geolocation_settings.permissions = vec![full_perm("System Manager")];
 
+    // Minimal User Type (Frappe core doctype): LDAP Settings links here.
+    let mut user_type = DocType::new("User Type", "Core");
+    user_type.autoname = "field:user_type".into();
+    user_type.fields = vec![
+        field("user_type", "Data", "User Type"),
+        field("is_standard", "Check", "Is Standard"),
+    ];
+    user_type.fields[0].reqd = true;
+    user_type.fields[0].unique = true;
+    user_type.fields[1].default = Some(json!(0));
+    user_type.permissions = vec![full_perm("System Manager")];
+
     let mut integration_request = DocType::new("Integration Request", "Integrations");
     integration_request.autoname = "format:IR-{#####}".into();
     integration_request.allow_rename = false;
@@ -2447,6 +2459,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     ];
     integration_request.fields[1].options =
         "Queued\nAuthorized\nCompleted\nCancelled\nFailed".into();
+    integration_request.fields[2].options = "DocType".into();
     integration_request.fields[1].default = Some(json!("Queued"));
     integration_request.fields[1].in_list_view = true;
     integration_request.fields[3].options = "reference_doctype".into();
@@ -2578,7 +2591,9 @@ pub fn seed_doctypes() -> Vec<DocType> {
         field("input", "Long Text", "Input"),
         field("output", "Long Text", "Output"),
     ];
+    flow_run.fields[0].options = "Flow Session".into();
     flow_run.fields[1].options = "Manual\nTrigger\nChat".into();
+    flow_run.fields[2].options = "Flow Trigger".into();
     flow_run.fields[3].options = "DocType".into();
     flow_run.fields[4].options = "reference_doctype".into();
     flow_run.fields[5].options = "Running\nSuccess\nFailed\nWaiting".into();
@@ -2629,6 +2644,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
     flow_trigger.fields[4].options = "Flow Agent".into();
     flow_trigger.fields[5].options = "Doc Event\nCron\nManual\nWebhook\nCustom Event".into();
     flow_trigger.fields[5].default = Some(json!("Manual"));
+    flow_trigger.fields[6].options = "User".into();
     flow_trigger.fields[7].options = "DocType".into();
     flow_trigger.fields[8].options = "\nNew\nSave\nDelete\nSubmit\nCancel".into();
     flow_trigger.fields[11].default = Some(json!(1));
@@ -3928,6 +3944,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         reply_to_address,
         email_account,
         letter_head,
+        user_type,
     ]
 }
 

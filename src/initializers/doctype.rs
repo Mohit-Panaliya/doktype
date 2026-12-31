@@ -203,7 +203,17 @@ async fn load_merged_defs(
     // (structured recipients, outgoing SSL). Refresh those standard
     // definitions from the seed before validation/persistence; Custom
     // Field/Property Setter overlays are still applied afterwards.
-    for name in ["Email Queue", "Email Account"] {
+    for name in [
+        "Email Queue",
+        "Email Account",
+        // Seed repairs: Link fields whose options index was wrong in
+        // earlier builds (empty target silently skipped validation
+        // until write-time checks became strict).
+        "Automation Run",
+        "Flow Run",
+        "Flow Trigger",
+        "Integration Request",
+    ] {
         if let Some(existing) = defs.iter_mut().find(|dt| dt.name == name) {
             if let Some(builtin) = seed_doctypes().into_iter().find(|dt| dt.name == name) {
                 *existing = builtin;
