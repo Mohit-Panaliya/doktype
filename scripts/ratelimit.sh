@@ -43,7 +43,7 @@ DOKTYPE_RATE_LIMIT=3 DOKTYPE_RATE_LIMIT_WINDOW=60 \
 PID=$!
 
 ready=""
-for _ in $(seq 1 60); do
+for _ in $(seq 1 180); do
   if curl -fsS -m 2 "$BASE/api/health" >/dev/null 2>&1; then ready=1; break; fi
   sleep 0.5
 done

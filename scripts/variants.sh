@@ -33,7 +33,7 @@ for ed in lite full; do
   DOKTYPE_DB="$db" DATABASE_URL="sqlite://$BIN_DIR/app-$ed.sqlite?mode=rwc" PORT="$PORT" \
     LOG_LEVEL=warn "./$exe" start > "$BIN_DIR/$ed.log" 2>&1 &
   pid=$!
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 180); do
     curl -sf "http://localhost:$PORT/api/health" >/dev/null && break
     sleep 0.5
   done

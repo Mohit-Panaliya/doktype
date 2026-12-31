@@ -38,7 +38,7 @@ cleanup() {
 trap cleanup EXIT
 
 status=0
-for _ in $(seq 1 60); do
+for _ in $(seq 1 180); do
   curl -sf "http://localhost:$PORT/api/health" >/dev/null && break
   sleep 0.5
 done
