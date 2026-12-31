@@ -160,6 +160,19 @@ fn validate_custom_field(registry: &DocTypeRegistry, doc: &Document) -> EngineRe
 /// Custom Field / Property Setter writes change every consumer's Meta, so
 /// rebuild the merged registry right after the write commits (Frappe
 /// merges these rows at every meta load).
+/// Rule lists (notifications, webhooks, automation flows, assignment
+/// rules) are cached briefly by their dispatchers; drop the cached
+/// entries when a rule document itself is written through the public
+/// create/update/delete wrappers.
+fn invalidate_rule_cache(ctx: &AppContext, doctype: &str) {
+    if matches!(
+        doctype,
+        "Notification" | "Webhook" | "Automation Flow" | "Assignment Rule"
+    ) {
+        crate::cache::invalidate_doctype(ctx, doctype);
+    }
+}
+
 async fn maybe_reload_registry(ctx: &AppContext, dt: &DocType) {
     if dt.name.eq_ignore_ascii_case("Custom Field")
         || dt.name.eq_ignore_ascii_case("Property Setter")
@@ -222,6 +235,7 @@ pub async fn create_with_options(
         }
     }
     maybe_reload_registry(ctx, &dt).await;
+    invalidate_rule_cache(ctx, &dt.name);
     let doc_json = result.as_json();
     Box::pin(crate::notifications::on_event(
         ctx,
@@ -607,6 +621,7 @@ pub async fn update_with_options(
                         }
                     }
                     maybe_reload_registry(ctx, &dt).await;
+                    invalidate_rule_cache(ctx, &dt.name);
                     let doc_json = saved.as_json();
                     Box::pin(crate::notifications::on_event(
                         ctx,
@@ -1019,6 +1034,7 @@ pub async fn delete(
             Ok(()) => match tx.commit().await {
                 Ok(()) => {
                     audit::record(db, registry, &user.email, "Delete", &dt.name, name, "").await;
+                    invalidate_rule_cache(ctx, &dt.name);
                     if dt.name.eq_ignore_ascii_case("Server Script") {
                         if let Err(err) = crate::scripts::reload(ctx).await {
                             tracing::warn!(error = %err, "server script reload failed after delete");

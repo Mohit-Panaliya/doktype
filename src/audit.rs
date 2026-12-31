@@ -4,8 +4,7 @@ use serde_json::json;
 
 use crate::{
     doctype::{DocTypeRegistry, Document},
-    document_service,
-    shared,
+    document_service, shared,
 };
 
 /// Audit targets are never themselves audited, or every log write would
@@ -20,9 +19,7 @@ async fn insert_log(
     data: serde_json::Value,
 ) {
     let doc = Document::from_value(data);
-    if let Err(err) =
-        document_service::insert_system_doc(db, registry, doctype, doc, actor).await
-    {
+    if let Err(err) = document_service::insert_system_doc(db, registry, doctype, doc, actor).await {
         tracing::debug!(doctype, actor, error = %err, "audit write failed");
     }
 }

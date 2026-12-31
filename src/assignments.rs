@@ -200,29 +200,50 @@ pub async fn apply(
         return Ok(());
     }
     let admin = system_user();
-    let options = ListOptions {
-        limit: 50,
-        order_by: "priority desc".to_string(),
-        fields: vec!["*".to_string()],
-        filters: json!([["document_type", "=", doctype], ["disabled", "=", 0],]),
-        ..Default::default()
-    };
-    let (rule_rows, _) =
-        document_service::list(db, registry, "Assignment Rule", &admin, &options).await?;
-    if rule_rows.is_empty() {
-        return Ok(());
-    }
-    // The list projection has no child tables; reload each rule in full so
-    // `users` (and the weighted children) are present.
-    let mut rules: Vec<Document> = Vec::new();
-    for row in rule_rows {
-        if let Some(rule_name) = row.get("name").and_then(Json::as_str) {
-            if let Ok(full) =
-                document_service::get(db, registry, "Assignment Rule", rule_name, &admin).await
-            {
-                rules.push(full);
+    // Rules are re-listed on every create; cache the fully-reloaded
+    // rule docs briefly (invalidated on Assignment Rule writes).
+    let cache_key = format!("rules:assignment:{doctype}");
+    let rules: Vec<Document> = match crate::cache::get(ctx, "Administrator", &cache_key) {
+        Some(Json::Array(rows)) => rows
+            .into_iter()
+            .map(Document::from_value)
+            .collect::<Vec<_>>(),
+        _ => {
+            let options = ListOptions {
+                limit: 50,
+                order_by: "priority desc".to_string(),
+                fields: vec!["*".to_string()],
+                filters: json!([["document_type", "=", doctype], ["disabled", "=", 0],]),
+                ..Default::default()
+            };
+            let (rule_rows, _) =
+                document_service::list(db, registry, "Assignment Rule", &admin, &options).await?;
+            // The list projection has no child tables; reload each
+            // rule in full so `users` are present.
+            let mut loaded: Vec<Document> = Vec::new();
+            for row in rule_rows {
+                if let Some(rule_name) = row.get("name").and_then(Json::as_str) {
+                    if let Ok(full) =
+                        document_service::get(db, registry, "Assignment Rule", rule_name, &admin)
+                            .await
+                    {
+                        loaded.push(full);
+                    }
+                }
             }
+            crate::cache::set(
+                ctx,
+                "Administrator",
+                &cache_key,
+                Json::Array(loaded.iter().map(|d| d.as_json()).collect()),
+                Some(std::time::Duration::from_secs(30)),
+                vec!["d:Assignment Rule".to_string()],
+            );
+            loaded
         }
+    };
+    if rules.is_empty() {
+        return Ok(());
     }
 
     let mut assignments = todos_for(db, registry, doctype, name, true).await?;

@@ -169,10 +169,20 @@ fn step_condition_matches(step: &Map<String, Json>, doc: &Json) -> bool {
 
 /// Load enabled flows for a DocType (full documents, admin read).
 async fn flows_for(
+    ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
 ) -> Vec<Map<String, Json>> {
+    // Flows are re-listed on every document write; cache briefly
+    // (invalidated on Automation Flow writes in document_service).
+    let cache_key = format!("rules:flows:{doctype}");
+    if let Some(Json::Array(rows)) = crate::cache::get(ctx, "Administrator", &cache_key) {
+        return rows
+            .into_iter()
+            .filter_map(|r| r.as_object().cloned())
+            .collect();
+    }
     let admin = automation_user();
     let options = document_service::ListOptions {
         limit: 500,
@@ -202,6 +212,18 @@ async fn flows_for(
             out.push(flow);
         }
     }
+    crate::cache::set(
+        ctx,
+        "Administrator",
+        &cache_key,
+        Json::Array(
+            out.iter()
+                .map(|f| Json::Object(f.clone()))
+                .collect::<Vec<_>>(),
+        ),
+        Some(std::time::Duration::from_secs(30)),
+        vec!["d:Automation Flow".to_string()],
+    );
     out
 }
 
@@ -1273,7 +1295,7 @@ pub async fn on_event(
     if !enter() {
         return;
     }
-    let flows = flows_for(db, registry, doctype).await;
+    let flows = flows_for(ctx, db, registry, doctype).await;
     for flow in &flows {
         if !trigger_matches(flow, event, doc) {
             continue;

@@ -108,6 +108,7 @@ fn substitute(template: &str, doc: &Json) -> String {
 }
 
 async fn list_full_docs(
+    ctx: &AppContext,
     db: &sea_orm_turso::TursoConnection,
     registry: &DocTypeRegistry,
     doctype: &str,
@@ -116,6 +117,12 @@ async fn list_full_docs(
 ) -> Vec<Json> {
     if !registry.contains(doctype) {
         return Vec::new();
+    }
+    // Rule lists are queried on every document write; cache them
+    // briefly (invalidated on rule-doc writes in document_service).
+    let cache_key = format!("rules:list:{doctype}:{filter_field}={filter_value}");
+    if let Some(Json::Array(rows)) = crate::cache::get(ctx, "Administrator", &cache_key) {
+        return rows;
     }
     let admin = admin_user();
     let options = crate::document_service::ListOptions {
@@ -144,6 +151,14 @@ async fn list_full_docs(
             }
         }
     }
+    crate::cache::set(
+        ctx,
+        "Administrator",
+        &cache_key,
+        Json::Array(out.clone()),
+        Some(std::time::Duration::from_secs(30)),
+        vec![format!("d:{doctype}")],
+    );
     out
 }
 
@@ -228,7 +243,7 @@ pub async fn fire_named(
     doc: &Json,
     actor: &str,
 ) -> bool {
-    let Some(n) = list_full_docs(db, registry, "Notification", "document_type", doctype)
+    let Some(n) = list_full_docs(ctx, db, registry, "Notification", "document_type", doctype)
         .await
         .into_iter()
         .find(|row| row.get("name").and_then(|v| v.as_str()) == Some(name))
@@ -261,14 +276,14 @@ pub async fn on_event(
     let admin = admin_user();
     let _ = admin; // list_full_docs builds its own admin context
 
-    for n in list_full_docs(db, registry, "Notification", "document_type", doctype).await {
+    for n in list_full_docs(ctx, db, registry, "Notification", "document_type", doctype).await {
         if let Err(err) =
             handle_notification(ctx, db, registry, &n, doctype, event, doc, actor).await
         {
             tracing::warn!(error = %err, doctype, event, "notification handling failed");
         }
     }
-    for w in list_full_docs(db, registry, "Webhook", "webhook_doctype", doctype).await {
+    for w in list_full_docs(ctx, db, registry, "Webhook", "webhook_doctype", doctype).await {
         dispatch_webhook(&w, doctype, event, doc);
     }
     crate::automation_engine::on_event(ctx, db, registry, doctype, event, doc, actor).await;
