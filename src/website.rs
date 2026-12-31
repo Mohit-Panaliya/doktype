@@ -184,7 +184,23 @@ async fn theme_css(ctx: &AppContext, user: Option<&UserContext>) -> String {
     fallback
 }
 
-fn layout(title: &str, body: &str, user: Option<&UserContext>, css: &str) -> String {
+fn layout(
+    title: &str,
+    body: &str,
+    user: Option<&UserContext>,
+    css: &str,
+    meta_description: &str,
+) -> String {
+    let meta_tags = if meta_description.trim().is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n<meta name=\"description\" content=\"{}\">\n<meta property=\"og:title\" content=\"{}\">\n<meta property=\"og:description\" content=\"{}\">",
+            escape(meta_description),
+            escape(title),
+            escape(meta_description)
+        )
+    };
     let header = user
         .map(|u| {
             format!(
@@ -202,7 +218,7 @@ fn layout(title: &str, body: &str, user: Option<&UserContext>, css: &str) -> Str
     format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{} · doktype</title>
+<title>{} · doktype</title>{meta_tags}
 <style>
   :root {{ color-scheme: light; }}
   body {{ margin: 0; font-family: system-ui, sans-serif; background: #f5f5f5; color: #171717; }}
@@ -236,6 +252,7 @@ fn layout(title: &str, body: &str, user: Option<&UserContext>, css: &str) -> Str
 {body}
 </body></html>"#,
         escape(title),
+        meta_tags = meta_tags,
         header = header,
         body = body,
         css = css,
@@ -509,7 +526,7 @@ async fn webview_list_inner(
         next
     );
     let css = theme_css(&ctx, user.as_ref()).await;
-    html_response(layout(&meta.name, &body, user.as_ref(), &css))
+    html_response(layout(&meta.name, &body, user.as_ref(), &css, ""))
 }
 
 async fn webview_detail_inner(
@@ -585,7 +602,7 @@ async fn webview_detail_inner(
         fields
     );
     let css = theme_css(&ctx, user.as_ref()).await;
-    html_response(layout(&name, &body, user.as_ref(), &css))
+    html_response(layout(&name, &body, user.as_ref(), &css, ""))
 }
 
 async fn web_page_view(
@@ -848,7 +865,19 @@ async fn web_page_view(
         blocks = blocks_html,
         scripts = script_tag
     );
-    html_response(layout(&title, &body, user.as_ref(), &css))
+    let meta_title = page.get_str("meta_title").unwrap_or("").trim();
+    let heading_title = if meta_title.is_empty() {
+        title.as_str()
+    } else {
+        meta_title
+    };
+    html_response(layout(
+        heading_title,
+        &body,
+        user.as_ref(),
+        &css,
+        page.get_str("meta_description").unwrap_or(""),
+    ))
 }
 
 /// Website templates use the Tailwind Play CDN (JIT utilities in the

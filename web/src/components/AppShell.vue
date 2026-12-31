@@ -110,6 +110,7 @@ const isInboxActive = computed(() => route.path.startsWith('/inbox'))
 const isConsoleActive = computed(() => route.path.startsWith('/console'))
 const isCustomizeActive = computed(() => route.path.startsWith('/customize'))
 const isStudioActive = computed(() => route.path.startsWith('/studio'))
+const isFlowActive = computed(() => route.path.startsWith('/flow'))
 const canConsoleNav = computed(
   () =>
     !!auth.user &&
@@ -244,6 +245,7 @@ onMounted(async () => {
             <SidebarItem :label="__('Reports')" icon="lucide-table-2" :route="{ name: 'reports' }" :active="isReportsActive" />
             <SidebarItem :label="__('Customize')" icon="lucide-sliders-horizontal" :route="{ name: 'customize' }" :active="isCustomizeActive" />
             <SidebarItem v-if="canConsoleNav" :label="__('Studio')" icon="lucide-blocks" :route="{ name: 'studio' }" :active="isStudioActive" />
+            <SidebarItem :label="__('Flow')" icon="lucide-bot" :route="{ name: 'flow' }" :active="isFlowActive" />
             <SidebarItem :label="__('Files')" icon="lucide-folder" :route="{ name: 'files' }" :active="isFilesActive" />
             <SidebarItem :label="__('Inbox')" icon="lucide-inbox" :route="{ name: 'inbox' }" :active="isInboxActive" />
             <SidebarItem
