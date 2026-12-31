@@ -314,6 +314,68 @@ check("target alias stamps the created child",
       (_by_title.get("alias child") or {}).get("priority_note") == "stamped via alias",
       _by_title.get("alias child"))
 
+# --- Trigger queue: durable rows, crash-recovery drain, retry->Failed ---
+def queue_rows(flow, status=None):
+    f = [["automation_flow", "=", flow]]
+    if status:
+        f.append(["status", "=", status])
+    st, body = call("GET", "/api/resource/Automation%20Trigger%20Queue?limit_page_length=20&fields="
+                    + urllib.parse.quote(json.dumps(["name", "status", "attempts", "error"]))
+                    + "&filters=" + urllib.parse.quote(json.dumps(f)), token=admin)
+    return body.get("data") or []
+
+done_rows = queue_rows(flow1, "Done")
+check("trigger queue row landed Done for create-trigger flow", len(done_rows) >= 1, done_rows[:1])
+
+# Manually queued row (simulating a crash between commit and execute)
+# drains on the next document event.
+st, body = call("POST", "/api/resource/AutoItem", token=admin, body={"title": "QueueVictim"})
+victim = (body.get("data") or {}).get("name") or ""
+call("PUT", f"/api/resource/AutoItem/{urllib.parse.quote(victim)}", token=admin, body={"summary": "CLEARED"})
+payload = {"name": victim, "doctype": "AutoItem", "title": "ManualQueue"}
+st, body = call("POST", "/api/resource/Automation%20Trigger%20Queue", token=admin, body={
+    "automation_flow": flow1, "document_type": "AutoItem", "document_name": victim,
+    "event": "New", "payload": payload, "status": "Queued", "actor": "admin@example.com",
+})
+manual_q = (body.get("data") or {}).get("name") or ""
+check("manual queue row created Queued", st in (200, 201) and bool(manual_q), f"{st} {str(body)[:200]}")
+st, body = call("GET", f"/api/resource/Automation%20Trigger%20Queue/{urllib.parse.quote(manual_q)}", token=admin)
+check("manual row still Queued before any drain trigger",
+      (body.get("data") or {}).get("status") == "Queued", str(body.get("data"))[:200])
+call("PUT", f"/api/resource/Automation%20Trigger%20Queue/{urllib.parse.quote(manual_q)}", token=admin, body={"event": "New"})
+call("PUT", f"/api/resource/AutoItem/{urllib.parse.quote(victim)}", token=admin, body={"status": "Open"})
+doc = get_doc("AutoItem", victim, admin)
+check("queued row drained on next event (summary re-stamped by flow)",
+      doc.get("summary") == "item QueueVictim", str(doc)[:240])
+st, body = call("GET", f"/api/resource/Automation%20Trigger%20Queue/{urllib.parse.quote(manual_q)}", token=admin)
+check("drained manual row marked Done", (body.get("data") or {}).get("status") == "Done", str(body.get("data"))[:200])
+
+# Failing executions retry up to 3 attempts, then Failed with the error.
+# (Step failures are recorded on the Run and don't fail execute_flow;
+# a deleted flow fails at load, which is the drain-level failure path.)
+st, body = call("POST", "/api/resource/Automation%20Flow", token=admin, body={
+    "title": "Doomed flow", "document_type": "AutoItem", "enabled": 1,
+    "trigger_type": "Manual", "run_as": "Automation User",
+    "actions": [{"step_type": "Action", "action_type": "SetFieldValue",
+                 "params": {"field": "summary", "value": "x"}}],
+})
+doomed = (body.get("data") or {}).get("name") or ""
+st, body = call("POST", "/api/resource/Automation%20Trigger%20Queue", token=admin, body={
+    "automation_flow": doomed, "document_type": "AutoItem", "document_name": victim,
+    "event": "New",
+    "payload": {"name": victim, "doctype": "AutoItem", "title": "QueueVictim"},
+    "status": "Queued", "actor": "admin@example.com",
+})
+fail_q = (body.get("data") or {}).get("name") or ""
+call("DELETE", f"/api/resource/Automation%20Flow/{urllib.parse.quote(doomed)}?force=1", token=admin)
+for _ in range(3):
+    call("PUT", f"/api/resource/AutoItem/{urllib.parse.quote(victim)}", token=admin, body={"status": "Open"})
+st, body = call("GET", f"/api/resource/Automation%20Trigger%20Queue/{urllib.parse.quote(fail_q)}", token=admin)
+frow = body.get("data") or {}
+check("failing queued row ends Failed after retries with error recorded",
+      frow.get("status") == "Failed" and (frow.get("attempts") or 0) >= 3 and bool(frow.get("error")),
+      str(frow)[:260])
+
 print(f"automation: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

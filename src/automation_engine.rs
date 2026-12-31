@@ -28,6 +28,8 @@ use loco_rs::app::AppContext;
 use serde_json::{json, Map, Value as Json};
 use std::time::Instant;
 
+use sea_orm::ConnectionTrait;
+
 use crate::doctype::{DocTypeRegistry, Document};
 use crate::document_service;
 use crate::permissions::UserContext;
@@ -1393,25 +1395,20 @@ pub async fn drain_queue(
             None => json!({}),
         };
         // Claim the row so a concurrent drain cannot double-execute.
-        let mut claim = Document::new();
-        claim.set("status", "Processing".to_string());
-        if document_service::update_with_options(
-            ctx,
-            db,
-            registry,
-            "Automation Trigger Queue",
-            &queue_name,
-            claim,
-            &admin,
-            document_service::SaveOptions {
-                ignore_permissions: true,
-                ..Default::default()
-            },
-        )
-        .await
-        .is_err()
-        {
-            continue;
+        // Raw SQL transitions (not document updates): a deleted flow
+        // would fail Link re-validation and strand the row Queued
+        // forever — queue rows are system-owned state, not user docs.
+        let claimed = db
+            .execute_raw(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DbBackend::Sqlite,
+                "UPDATE \"tabAutomation Trigger Queue\" SET \"status\" = 'Processing' \
+                 WHERE \"name\" = ? AND \"status\" = 'Queued'",
+                [sea_orm::Value::String(Some(queue_name.clone()))],
+            ))
+            .await;
+        match claimed {
+            Ok(result) if result.rows_affected() > 0 => {}
+            _ => continue,
         }
         let outcome = async {
             let flow_doc =
@@ -1435,37 +1432,31 @@ pub async fn drain_queue(
             .await
         }
         .await;
-        let mut patch = Document::new();
-        match outcome {
-            Ok(()) => {
-                patch.set("status", "Done".to_string());
-                patch.set("error", "".to_string());
-            }
+        let (next_status, next_attempts, next_error) = match &outcome {
+            Ok(()) => ("Done", attempts, String::new()),
             Err(err) => {
                 let next = attempts + 1;
-                patch.set("attempts", json!(next));
-                patch.set("error", err.clone());
-                if next >= MAX_TRIGGER_ATTEMPTS {
-                    patch.set("status", "Failed".to_string());
+                let status = if next >= MAX_TRIGGER_ATTEMPTS {
+                    "Failed"
                 } else {
-                    patch.set("status", "Queued".to_string());
-                }
+                    "Queued"
+                };
+                (status, next, err.clone())
             }
-        }
-        let _ = document_service::update_with_options(
-            ctx,
-            db,
-            registry,
-            "Automation Trigger Queue",
-            &queue_name,
-            patch,
-            &admin,
-            document_service::SaveOptions {
-                ignore_permissions: true,
-                ..Default::default()
-            },
-        )
-        .await;
+        };
+        let _ = db
+            .execute_raw(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DbBackend::Sqlite,
+                "UPDATE \"tabAutomation Trigger Queue\" \
+                 SET \"status\" = ?, \"attempts\" = ?, \"error\" = ? WHERE \"name\" = ?",
+                [
+                    sea_orm::Value::String(Some(next_status.to_string())),
+                    sea_orm::Value::BigInt(Some(next_attempts)),
+                    sea_orm::Value::String(Some(next_error)),
+                    sea_orm::Value::String(Some(queue_name.clone())),
+                ],
+            ))
+            .await;
         processed += 1;
     }
     // Retention: prune finished rows older than 7 days (bounded batch).
