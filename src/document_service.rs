@@ -261,6 +261,87 @@ pub async fn create_no_hooks(
     .await
 }
 
+/// Fast path for engine-generated system rows (audit/activity/access
+/// logs): naming + direct insert in one transaction, skipping
+/// validation, hooks, versioning, and permission machinery. Audit
+/// writes happen on *every* user write, so routing them through the
+/// full create path roughly doubled write cost. Fields are
+/// engine-controlled strings, so skipping validation is safe here —
+/// this helper is deliberately not exposed to user documents.
+pub async fn insert_system_doc(
+    db: &TursoConnection,
+    registry: &DocTypeRegistry,
+    doctype: &str,
+    doc: Document,
+    actor: &str,
+) -> EngineResult<String> {
+    let dt = meta(registry, doctype)?;
+    let mut last: Option<EngineError> = None;
+    for attempt in 0..MAX_RETRIES {
+        let tx = begin_retry(db).await?;
+        let mut data = Map::new();
+        for (key, value) in &doc.data {
+            if is_standard_property(key) {
+                continue;
+            }
+            if dt.field(key).is_some() {
+                data.insert(key.clone(), value.clone());
+            }
+        }
+        let name = match naming::make_name(&tx, &dt, &mut data).await {
+            Ok(name) => name,
+            Err(err) => {
+                let _ = tx.rollback().await;
+                if err.is_retryable() && attempt + 1 < MAX_RETRIES {
+                    last = Some(err);
+                    backoff(attempt).await;
+                    continue;
+                }
+                return Err(err);
+            }
+        };
+        let now = now_str();
+        let owner = data
+            .get("user")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(actor)
+            .to_string();
+        data.insert("doctype".to_string(), Json::String(dt.name.clone()));
+        data.insert("name".to_string(), Json::String(name.clone()));
+        data.insert("creation".to_string(), Json::String(now.clone()));
+        data.insert("modified".to_string(), Json::String(now.clone()));
+        data.insert("modified_by".to_string(), Json::String(owner.clone()));
+        data.insert("owner".to_string(), Json::String(owner));
+        data.insert("docstatus".to_string(), json!(0));
+        data.insert("idx".to_string(), json!(0));
+        match insert_row(&tx, &dt, &data).await {
+            Ok(()) => match tx.commit().await {
+                Ok(()) => return Ok(name),
+                Err(err) => {
+                    let err = EngineError::from(err);
+                    if err.is_retryable() && attempt + 1 < MAX_RETRIES {
+                        last = Some(err);
+                        backoff(attempt).await;
+                        continue;
+                    }
+                    return Err(err);
+                }
+            },
+            Err(err) => {
+                let _ = tx.rollback().await;
+                if err.is_retryable() && attempt + 1 < MAX_RETRIES {
+                    last = Some(err);
+                    backoff(attempt).await;
+                    continue;
+                }
+                return Err(err);
+            }
+        }
+    }
+    Err(last.unwrap_or_else(|| EngineError::Validation("Could not save the document".into())))
+}
+
 pub async fn create_no_hooks_with_options(
     ctx: Option<&AppContext>,
     db: &TursoConnection,

@@ -5,21 +5,12 @@ use serde_json::json;
 use crate::{
     doctype::{DocTypeRegistry, Document},
     document_service,
-    permissions::UserContext,
     shared,
 };
 
 /// Audit targets are never themselves audited, or every log write would
 /// recurse into another log write.
 const LOG_DOCTYPES: [&str; 3] = ["Activity Log", "Access Log", "Error Log"];
-
-fn privileged(actor: &str) -> UserContext {
-    UserContext {
-        email: actor.to_string(),
-        roles: vec!["System Manager".to_string()],
-        is_admin: true,
-    }
-}
 
 async fn insert_log(
     db: &TursoConnection,
@@ -29,15 +20,8 @@ async fn insert_log(
     data: serde_json::Value,
 ) {
     let doc = Document::from_value(data);
-    if let Err(err) = Box::pin(document_service::create_no_hooks(
-        None,
-        db,
-        registry,
-        doctype,
-        doc,
-        &privileged(actor),
-    ))
-    .await
+    if let Err(err) =
+        document_service::insert_system_doc(db, registry, doctype, doc, actor).await
     {
         tracing::debug!(doctype, actor, error = %err, "audit write failed");
     }
