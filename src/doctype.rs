@@ -1131,8 +1131,10 @@ impl DocType {
                     if !locked || attempt >= 10 {
                         return Err(err);
                     }
-                    tokio::time::sleep(std::time::Duration::from_millis(50 * (1u64 << attempt.min(5))))
-                        .await;
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        50 * (1u64 << attempt.min(5)),
+                    ))
+                    .await;
                 }
             }
         }
