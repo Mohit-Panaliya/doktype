@@ -1803,6 +1803,37 @@ async fn call(
             message(json!({ "enabled": crate::flow::enabled() }))
         }
 
+        // Website template gallery: list Tailwind starter templates and
+        // instantiate one as a published Web Page in one call.
+        "doktype.website.templates" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Website templates require an administrator"));
+            }
+            message(JsonValue::Array(crate::website::website_templates()))
+        }
+
+        "doktype.website.apply_template" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            if !user.is_admin() && !user.roles.iter().any(|r| r == "System Manager") {
+                return Err(forbidden("Website templates require an administrator"));
+            }
+            let template = args.str("template").ok_or_else(|| missing("template"))?.to_string();
+            let route = args.str("route").ok_or_else(|| missing("route"))?.to_string();
+            let created = crate::website::apply_template(
+                &ctx,
+                db.connection(),
+                &registry,
+                &user,
+                &template,
+                &route,
+                args.str("title"),
+            )
+            .await
+            .map_err(Error::BadRequest)?;
+            message(created)
+        }
+
         "doktype.studio.app_boot" => {
             let user = user_from_headers(&ctx, &headers, &http_method).await?;
             let app_name = args.str("app").ok_or_else(|| missing("app"))?.to_string();

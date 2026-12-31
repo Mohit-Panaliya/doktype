@@ -36,6 +36,8 @@ jobs:
       - run: bash scripts/cli.sh
       - run: bash scripts/ratelimit.sh
       - run: bash scripts/ldap.sh
+      - run: bash scripts/templates.sh
+      - run: bash scripts/edgecases.sh
       - name: Frappe parity sweep
         run: |
           mkdir -p target/e2e

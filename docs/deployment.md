@@ -242,7 +242,18 @@ service is stopped briefly, or copy the three files
 `db:checkpoint`. Full maintenance tasks: `db:console`, `db:checkpoint`,
 `db:vacuum` (see [Getting started](getting-started.md#8-database-backup-restore)).
 
-## 9. Put the static site next to it
+## 9. Website templates (fastest path to a live site)
+
+Settings → **Website templates** (or `doktype.website.templates` /
+`doktype.website.apply_template`) publishes a Tailwind starter page —
+landing, pricing, contact, or article — as a published Web Page at
+`/webpages/<route>` in one click, no frontend build. Templates load
+utilities from the Tailwind Play CDN; for fully offline deployments,
+swap the script tag for a self-hosted `tailwind.css` via the Website
+Theme. Exported static sites can then be served by the tiny
+`doktype-web` host below.
+
+## 10. Put the static site next to it
 
 For the website half of this deployment see
 [Static sites](static-sites.md): build the site, ship `dist/` plus the

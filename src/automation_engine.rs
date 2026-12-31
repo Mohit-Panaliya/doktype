@@ -555,6 +555,11 @@ pub async fn tick_waits(
         )
         .await;
     }
+    // Crash recovery: drain any trigger rows a previous process left
+    // Queued (immediate drain in on_event covers the normal path).
+    if let Err(err) = drain_queue(ctx, db, registry).await {
+        tracing::warn!(error = %err, "automation trigger queue drain failed");
+    }
     Ok(())
 }
 
@@ -1270,6 +1275,196 @@ async fn execute_flow_from(
     Ok(())
 }
 
+static DRAIN_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const MAX_TRIGGER_ATTEMPTS: i64 = 3;
+
+/// Persist one trigger dispatch as Queued. The row survives a crash
+/// between the triggering write committing and the flow executing;
+/// the scheduler tick drains anything left behind.
+async fn enqueue_trigger(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    flow_name: &str,
+    doctype: &str,
+    doc: &Json,
+    event: &str,
+    actor: &str,
+) -> Result<String, String> {
+    let mut row = Document::new();
+    row.set("automation_flow", flow_name.to_string());
+    row.set("document_type", doctype.to_string());
+    row.set(
+        "document_name",
+        doc.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+    );
+    row.set("event", event.to_string());
+    row.set("payload", doc.clone());
+    row.set("status", "Queued".to_string());
+    row.set("actor", actor.to_string());
+    let created = document_service::create_with_options(
+        ctx,
+        db,
+        registry,
+        "Automation Trigger Queue",
+        row,
+        &automation_user(),
+        document_service::SaveOptions {
+            ignore_permissions: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    created
+        .name()
+        .map(str::to_string)
+        .ok_or_else(|| "trigger queue row has no name".to_string())
+}
+
+/// Drain queued triggers (immediate drain after enqueue keeps the
+/// historical synchronous semantics; the scheduler tick is the
+/// crash-recovery path). One drain at a time via DRAIN_LOCK; each row
+/// is claimed Processing, executed, then marked Done, or re-queued
+/// with attempts+1 until MAX_TRIGGER_ATTEMPTS, then Failed.
+pub async fn drain_queue(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+) -> Result<usize, String> {
+    if !registry.contains("Automation Trigger Queue") {
+        return Ok(0);
+    }
+    let Ok(_guard) = DRAIN_LOCK.try_lock() else {
+        return Ok(0);
+    };
+    let admin = automation_user();
+    let options = document_service::ListOptions {
+        limit: 50,
+        order_by: "creation asc".to_string(),
+        fields: vec!["name".to_string()],
+        filters: json!([["status", "=", "Queued"]]),
+        ..Default::default()
+    };
+    let (rows, _) = document_service::list(db, registry, "Automation Trigger Queue", &admin, &options)
+        .await
+        .map_err(|err| err.to_string())?;
+    let mut processed = 0usize;
+    for stub in &rows {
+        let Some(queue_name) = stub.get("name").and_then(|v| v.as_str()).map(str::to_string) else {
+            continue;
+        };
+        let Ok(row_doc) = document_service::get(db, registry, "Automation Trigger Queue", &queue_name, &admin).await else {
+            continue;
+        };
+        let row = row_doc.as_json();
+        let flow_name = row
+            .get("automation_flow")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let actor = row
+            .get("actor")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Administrator")
+            .to_string();
+        let attempts = row.get("attempts").and_then(|v| v.as_i64()).unwrap_or(0);
+        let payload: Json = match row.get("payload") {
+            Some(Json::String(s)) => {
+                serde_json::from_str(s).unwrap_or_else(|_| json!({}))
+            }
+            Some(other) => other.clone(),
+            None => json!({}),
+        };
+        // Claim the row so a concurrent drain cannot double-execute.
+        let mut claim = Document::new();
+        claim.set("status", "Processing".to_string());
+        if document_service::update_with_options(
+            ctx, db, registry, "Automation Trigger Queue", &queue_name, claim, &admin,
+            document_service::SaveOptions { ignore_permissions: true, ..Default::default() },
+        )
+        .await
+        .is_err()
+        {
+            continue;
+        }
+        let outcome = async {
+            let flow_doc = document_service::get(db, registry, "Automation Flow", &flow_name, &admin)
+                .await
+                .map_err(|err| err.to_string())?;
+            let flow = flow_doc
+                .as_json()
+                .as_object()
+                .cloned()
+                .ok_or_else(|| "flow is not an object".to_string())?;
+            with_suppressed(execute_flow(ctx, db, registry, &flow, &payload, &actor, &json!({})))
+                .await
+        }
+        .await;
+        let mut patch = Document::new();
+        match outcome {
+            Ok(()) => {
+                patch.set("status", "Done".to_string());
+                patch.set("error", "".to_string());
+            }
+            Err(err) => {
+                let next = attempts + 1;
+                patch.set("attempts", json!(next));
+                patch.set("error", err.clone());
+                if next >= MAX_TRIGGER_ATTEMPTS {
+                    patch.set("status", "Failed".to_string());
+                } else {
+                    patch.set("status", "Queued".to_string());
+                }
+            }
+        }
+        let _ = document_service::update_with_options(
+            ctx, db, registry, "Automation Trigger Queue", &queue_name, patch, &admin,
+            document_service::SaveOptions { ignore_permissions: true, ..Default::default() },
+        )
+        .await;
+        processed += 1;
+    }
+    // Retention: prune finished rows older than 7 days (bounded batch).
+    prune_trigger_queue(ctx, db, registry).await;
+    Ok(processed)
+}
+
+async fn prune_trigger_queue(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+) {
+    let admin = automation_user();
+    let cutoff = (chrono::Utc::now().naive_utc() - chrono::Duration::days(7))
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    for status in ["Done", "Failed"] {
+        let options = document_service::ListOptions {
+            limit: 100,
+            order_by: "creation asc".to_string(),
+            fields: vec!["name".to_string(), "creation".to_string()],
+            filters: json!([["status", "=", status], ["creation", "<", cutoff]]),
+            ..Default::default()
+        };
+        let Ok((rows, _)) =
+            document_service::list(db, registry, "Automation Trigger Queue", &admin, &options).await
+        else {
+            continue;
+        };
+        for row in rows {
+            let Some(name) = row.get("name").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let _ = document_service::delete(
+                ctx, db, registry, "Automation Trigger Queue", name, &admin, false,
+            )
+            .await;
+        }
+    }
+}
+
 /// Entry point from document_service wrappers (best-effort; depth and
 /// self-suppression guarded). `event` is New/Save/Delete/Submit/Cancel.
 pub async fn on_event(
@@ -1284,7 +1479,11 @@ pub async fn on_event(
     if suppressed()
         || matches!(
             doctype,
-            "Automation Flow" | "Automation Run" | "Automation Run Step" | "Automation Action"
+            "Automation Flow"
+                | "Automation Run"
+                | "Automation Run Step"
+                | "Automation Action"
+                | "Automation Trigger Queue"
         )
     {
         return;
@@ -1295,24 +1494,23 @@ pub async fn on_event(
     if !enter() {
         return;
     }
+    // Durable dispatch: persist one queue row per matching flow, then
+    // drain immediately so synchronous semantics are preserved; the
+    // scheduler tick drains anything a crash left Queued.
     let flows = flows_for(ctx, db, registry, doctype).await;
     for flow in &flows {
         if !trigger_matches(flow, event, doc) {
             continue;
         }
-        let flow_result = with_suppressed(execute_flow(
-            ctx,
-            db,
-            registry,
-            flow,
-            doc,
-            actor,
-            &json!({}),
-        ))
-        .await;
-        if let Err(err) = flow_result {
-            tracing::warn!(error = %err, flow = %str_of(flow, "name"), "automation flow failed");
+        let flow_name = str_of(flow, "name");
+        if let Err(err) =
+            enqueue_trigger(ctx, db, registry, &flow_name, doctype, doc, event, actor).await
+        {
+            tracing::warn!(error = %err, flow = %flow_name, "automation trigger enqueue failed");
         }
+    }
+    if let Err(err) = drain_queue(ctx, db, registry).await {
+        tracing::warn!(error = %err, "automation trigger drain failed");
     }
     exit();
 }

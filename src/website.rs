@@ -27,7 +27,7 @@ use chrono::NaiveDateTime;
 use loco_rs::prelude::*;
 use serde_json::{json, Value as Json};
 
-use crate::doctype::{DocType, Document};
+use crate::doctype::{DocType, DocTypeRegistry, Document};
 use crate::document_service::{self, ListOptions};
 use crate::permissions::UserContext;
 use crate::{authz, shared};
@@ -849,6 +849,181 @@ async fn web_page_view(
         scripts = script_tag
     );
     html_response(layout(&title, &body, user.as_ref(), &css))
+}
+
+/// Website templates use the Tailwind Play CDN (JIT utilities in the
+/// browser, zero build step — the page goes live the moment it is
+/// published). Offline deployments can swap the script tag for a
+/// self-hosted tailwind.css via the Website Theme.
+fn template_html(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    // (label, description, html-with-__TITLE__-token)
+    match name {
+        "landing" => Some((
+            "Landing page",
+            "Nav bar, hero, three-feature grid and footer. The default starter site.",
+            concat!(
+                "<script src=\"https://cdn.tailwindcss.com\"></script>\n",
+                "<header class=\"bg-white/80 backdrop-blur sticky top-0 border-b border-slate-200\">",
+                "<nav class=\"mx-auto max-w-6xl flex items-center justify-between px-6 py-4\">",
+                "<span class=\"text-lg font-bold text-slate-900\">__TITLE__</span>",
+                "<span class=\"hidden sm:flex gap-6 text-sm text-slate-600\"><a href=\"#features\" class=\"hover:text-slate-900\">Features</a><a href=\"#pricing\" class=\"hover:text-slate-900\">Pricing</a></span>",
+                "<a href=\"#cta\" class=\"rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500\">Get started</a>",
+                "</nav></header>\n",
+                "<main class=\"mx-auto max-w-6xl px-6\">",
+                "<section class=\"py-20 text-center\">",
+                "<h1 class=\"text-5xl font-extrabold tracking-tight text-slate-900\">__TITLE__</h1>",
+                "<p class=\"mx-auto mt-5 max-w-2xl text-lg text-slate-600\">Software that gets out of your way. Set up in minutes, works the way you do, scales when you do.</p>",
+                "<div class=\"mt-8 flex justify-center gap-3\"><a href=\"#cta\" class=\"rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-500\">Start free</a><a href=\"#features\" class=\"rounded-lg border border-slate-300 px-6 py-3 font-semibold text-slate-700 hover:bg-slate-50\">See features</a></div>",
+                "</section>\n",
+                "<section id=\"features\" class=\"grid gap-6 pb-20 sm:grid-cols-3\">",
+                "<div class=\"rounded-2xl border border-slate-200 p-6\"><h3 class=\"font-bold text-slate-900\">Fast to launch</h3><p class=\"mt-2 text-sm text-slate-600\">This page went live with one click — edit the text here, in the Desk, any time.</p></div>",
+                "<div class=\"rounded-2xl border border-slate-200 p-6\"><h3 class=\"font-bold text-slate-900\">Data behind it</h3><p class=\"mt-2 text-sm text-slate-600\">Forms, lists and reports in this site are powered by the same database — no separate backend.</p></div>",
+                "<div class=\"rounded-2xl border border-slate-200 p-6\"><h3 class=\"font-bold text-slate-900\">Yours to shape</h3><p class=\"mt-2 text-sm text-slate-600\">Every block is plain HTML with Tailwind classes. Restyle freely in the Web Page editor.</p></div>",
+                "</section>",
+                "<section id=\"cta\" class=\"mb-20 rounded-3xl bg-indigo-600 px-8 py-14 text-center text-white\">",
+                "<h2 class=\"text-3xl font-bold\">Ready when you are</h2>",
+                "<p class=\"mt-3 text-indigo-100\">Create a free account and make this page yours.</p>",
+                "<a href=\"#\" class=\"mt-6 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-indigo-700 hover:bg-indigo-50\">Create account</a>",
+                "</section></main>\n",
+                "<footer class=\"border-t border-slate-200 py-8 text-center text-sm text-slate-500\">© __TITLE__</footer>",
+            ),
+        )),
+        "pricing" => Some((
+            "Pricing",
+            "Three-tier pricing cards with a highlighted middle plan.",
+            concat!(
+                "<script src=\"https://cdn.tailwindcss.com\"></script>\n",
+                "<main class=\"mx-auto max-w-6xl px-6 py-20\">",
+                "<h1 class=\"text-center text-4xl font-extrabold text-slate-900\">__TITLE__</h1>",
+                "<p class=\"mt-4 text-center text-slate-600\">Simple plans that grow with you. Cancel anytime.</p>",
+                "<section class=\"mt-12 grid gap-6 md:grid-cols-3 items-stretch\">",
+                "<div class=\"rounded-2xl border border-slate-200 p-8 flex flex-col\"><h3 class=\"font-bold\">Starter</h3><p class=\"mt-4 text-4xl font-extrabold\">₹0</p><p class=\"text-sm text-slate-500\">forever free</p><ul class=\"mt-6 space-y-2 text-sm text-slate-600 flex-1\"><li>✓ 1 site</li><li>✓ Community support</li></ul><a href=\"#\" class=\"mt-8 rounded-lg border border-slate-300 py-3 text-center font-semibold hover:bg-slate-50\">Start free</a></div>",
+                "<div class=\"rounded-2xl bg-slate-900 p-8 text-white flex flex-col shadow-xl md:-my-4 md:py-12\"><span class=\"text-xs font-bold uppercase tracking-wide text-indigo-300\">Most popular</span><h3 class=\"mt-2 font-bold\">Growth</h3><p class=\"mt-4 text-4xl font-extrabold\">₹999</p><p class=\"text-sm text-slate-400\">per month</p><ul class=\"mt-6 space-y-2 text-sm text-slate-200 flex-1\"><li>✓ Unlimited sites</li><li>✓ Custom domains + TLS</li><li>✓ Priority support</li></ul><a href=\"#\" class=\"mt-8 rounded-lg bg-indigo-600 py-3 text-center font-semibold hover:bg-indigo-500\">Start trial</a></div>",
+                "<div class=\"rounded-2xl border border-slate-200 p-8 flex flex-col\"><h3 class=\"font-bold\">Enterprise</h3><p class=\"mt-4 text-4xl font-extrabold\">Talk to us</p><p class=\"text-sm text-slate-500\">custom scope</p><ul class=\"mt-6 space-y-2 text-sm text-slate-600 flex-1\"><li>✓ SSO & audit logs</li><li>✓ Dedicated support</li></ul><a href=\"#\" class=\"mt-8 rounded-lg border border-slate-300 py-3 text-center font-semibold hover:bg-slate-50\">Contact sales</a></div>",
+                "</section></main>",
+            ),
+        )),
+        "contact" => Some((
+            "Contact page",
+            "Split layout with contact details and a working form shell (wire the submit handler to a Web Form or your CRM).",
+            concat!(
+                "<script src=\"https://cdn.tailwindcss.com\"></script>\n",
+                "<main class=\"mx-auto grid max-w-6xl gap-10 px-6 py-20 md:grid-cols-2\">",
+                "<section><h1 class=\"text-4xl font-extrabold text-slate-900\">__TITLE__</h1>",
+                "<p class=\"mt-4 text-slate-600\">Questions, demos, or partnerships — write to us and we reply within one business day.</p>",
+                "<ul class=\"mt-8 space-y-3 text-slate-700\"><li><strong>Email:</strong> hello@example.com</li><li><strong>Phone:</strong> +91 00000 00000</li><li><strong>Office:</strong> Your street, Your city</li></ul></section>",
+                "<form id=\"contact-form\" class=\"space-y-4 rounded-2xl border border-slate-200 p-8\">",
+                "<label class=\"block text-sm font-medium text-slate-700\">Name<input required name=\"name\" class=\"mt-1 w-full rounded-lg border border-slate-300 px-3 py-2\" /></label>",
+                "<label class=\"block text-sm font-medium text-slate-700\">Email<input required type=\"email\" name=\"email\" class=\"mt-1 w-full rounded-lg border border-slate-300 px-3 py-2\" /></label>",
+                "<label class=\"block text-sm font-medium text-slate-700\">Message<textarea required name=\"message\" rows=\"5\" class=\"mt-1 w-full rounded-lg border border-slate-300 px-3 py-2\"></textarea></label>",
+                "<button class=\"rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-500\">Send message</button>",
+                "<p id=\"contact-done\" class=\"hidden text-sm text-emerald-600\">Thanks — we will get back to you shortly.</p>",
+                "</form></main>",
+            ),
+        )),
+        "article" => Some((
+            "Article / docs page",
+            "Centered prose layout for articles, docs and changelogs.",
+            concat!(
+                "<script src=\"https://cdn.tailwindcss.com\"></script>\n",
+                "<main class=\"mx-auto max-w-3xl px-6 py-16\">",
+                "<p class=\"text-sm font-semibold uppercase tracking-wide text-indigo-600\">Article</p>",
+                "<h1 class=\"mt-2 text-4xl font-extrabold tracking-tight text-slate-900\">__TITLE__</h1>",
+                "<p class=\"mt-3 text-sm text-slate-500\">By the __TITLE__ team · 5 min read</p>",
+                "<div class=\"mt-10 space-y-5 leading-7 text-slate-700\">",
+                "<p>Start writing here. This layout keeps a comfortable reading width on every screen — edit the paragraphs in the Web Page editor and publish.</p>",
+                "<h2 class=\"text-2xl font-bold text-slate-900\">A clear heading</h2>",
+                "<p>Break long text into sections. Short paragraphs, descriptive headings, and the occasional list make documentation people actually finish.</p>",
+                "<ul class=\"list-disc space-y-2 pl-6\"><li>One idea per section</li><li>Code and examples where they help</li><li>Links to related pages at the end</li></ul>",
+                "<blockquote class=\"border-l-4 border-indigo-200 pl-4 italic text-slate-600\">Good docs are a product feature, not an afterthought.</blockquote>",
+                "</div></main>",
+            ),
+        )),
+        _ => None,
+    }
+}
+
+/// Per-template page JavaScript (contact form demo submit). Stored in
+/// the Web Page `javascript` field by `apply_template`.
+fn template_javascript(name: &str) -> &'static str {
+    match name {
+        "contact" => "document.getElementById('contact-form')?.addEventListener('submit', function (e) { e.preventDefault(); document.getElementById('contact-done')?.classList.remove('hidden'); e.target.reset(); });",
+        _ => "",
+    }
+}
+
+/// Catalog for `doktype.website.templates`.
+pub fn website_templates() -> Vec<Json> {
+    ["landing", "pricing", "contact", "article"]
+        .into_iter()
+        .filter_map(|name| {
+            template_html(name).map(|(label, description, _)| {
+                json!({"name": name, "label": label, "description": description})
+            })
+        })
+        .collect()
+}
+
+/// Instantiate a template as a published Web Page at `route`
+/// (one-click go-live: the page serves at `/webpages/<route>` immediately).
+pub async fn apply_template(
+    ctx: &AppContext,
+    db: &sea_orm_turso::TursoConnection,
+    registry: &DocTypeRegistry,
+    user: &UserContext,
+    template: &str,
+    route: &str,
+    title: Option<&str>,
+) -> Result<Json, String> {
+    let (label, _description, html) = template_html(template)
+        .ok_or_else(|| format!("unknown website template '{template}'"))?;
+    let route = route
+        .trim()
+        .trim_matches('/')
+        .to_ascii_lowercase()
+        .replace([' ', '_'], "-");
+    if route.is_empty() || route.contains('/') {
+        return Err("route must be a single path segment (e.g. home)".to_string());
+    }
+    let title = title
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .unwrap_or(label)
+        .to_string();
+    let mut doc = Document::new();
+    doc.set("title", title.clone());
+    doc.set("route", route.clone());
+    doc.set("published", json!(1));
+    doc.set("content_type", "HTML".to_string());
+    doc.set(
+        "main_section_html",
+        html.replace("__TITLE__", &escape(&title)),
+    );
+    let js = template_javascript(template);
+    if !js.is_empty() {
+        doc.set("javascript", js.to_string());
+    }
+    let created = document_service::create_with_options(
+        ctx,
+        db,
+        registry,
+        "Web Page",
+        doc,
+        user,
+        document_service::SaveOptions {
+            ignore_permissions: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .map_err(|err| err.to_string())?;
+    Ok(json!({
+        "name": created.name(),
+        "route": route,
+        "url": format!("/webpages/{route}"),
+        "template": template,
+        "title": title,
+    }))
 }
 
 pub fn routes() -> Routes {

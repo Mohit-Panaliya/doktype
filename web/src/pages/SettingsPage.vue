@@ -6,6 +6,7 @@ import { Button, TextInput } from '../ui'
 import StatusPill from '../components/StatusPill.vue'
 import {
   ApiError,
+  callMethod,
   changePassword,
   fetchApiKeys,
   fetchFeatureFlags,
@@ -27,6 +28,47 @@ const keys = ref<{ api_key: string; api_secret: string } | null>(null)
 const keysLoading = ref(false)
 const flags = ref<FeatureFlag[]>([])
 const flagBusy = ref<string | null>(null)
+
+interface WebsiteTemplate {
+  name: string
+  label: string
+  description: string
+}
+const websiteTemplates = ref<WebsiteTemplate[]>([])
+const templateBusy = ref(false)
+const templateForm = reactive({ template: 'landing', route: 'home', title: '' })
+
+async function loadWebsiteTemplates() {
+  try {
+    const result = await callMethod('doktype.website.templates', {})
+    websiteTemplates.value = (result as WebsiteTemplate[]) ?? []
+    if (websiteTemplates.value.length && !websiteTemplates.value.some((t) => t.name === templateForm.template)) {
+      templateForm.template = websiteTemplates.value[0].name
+    }
+  } catch {
+    /* admin-only; section stays hidden for other roles */
+  }
+}
+
+async function applyWebsiteTemplate() {
+  if (!templateForm.route.trim()) {
+    toast.error('Route is required')
+    return
+  }
+  templateBusy.value = true
+  try {
+    const created = (await callMethod('doktype.website.apply_template', {
+      template: templateForm.template,
+      route: templateForm.route.trim(),
+      title: templateForm.title.trim() || undefined,
+    })) as { url?: string }
+    toast.success(created?.url ? `Live at ${created.url}` : 'Website template published')
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.message : 'Could not apply template')
+  } finally {
+    templateBusy.value = false
+  }
+}
 
 async function loadFlags() {
   try {
@@ -106,6 +148,7 @@ async function revealKeys() {
 
 onMounted(loadSessions)
 onMounted(loadFlags)
+onMounted(loadWebsiteTemplates)
 </script>
 
 <template>
@@ -244,6 +287,56 @@ onMounted(loadFlags)
             </div>
           </li>
         </ul>
+      </section>
+
+      <!-- Website templates (Tailwind starters, one-click publish) -->
+      <section v-if="websiteTemplates.length" class="rounded-8 border border-outline-gray-1 bg-surface-base">
+        <div class="border-b border-outline-gray-1 px-5 py-3">
+          <div class="flex items-center gap-2">
+            <span class="lucide-layout-template size-4 text-ink-gray-5" />
+            <h2 class="text-base font-medium text-ink-gray-9">{{ __('Website templates') }}</h2>
+          </div>
+          <p class="mt-1 text-xs text-ink-gray-5">
+            {{ __('Tailwind starter pages, published instantly at /webpages/<route>. Pick a template, set the route, and go live — edit the copy afterwards in the Web Page form.') }}
+          </p>
+        </div>
+        <div class="space-y-4 px-5 py-4">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label class="block">
+              <span class="mb-1 block text-xs font-medium text-ink-gray-7">{{ __('Template') }}</span>
+              <select
+                v-model="templateForm.template"
+                class="h-8 w-full rounded-6 border border-outline-gray-2 bg-surface-base px-2 text-sm"
+              >
+                <option v-for="t in websiteTemplates" :key="t.name" :value="t.name">{{ t.label }}</option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="mb-1 block text-xs font-medium text-ink-gray-7">{{ __('Route') }}</span>
+              <TextInput v-model="templateForm.route" size="sm" placeholder="home" />
+            </label>
+            <label class="block">
+              <span class="mb-1 block text-xs font-medium text-ink-gray-7">{{ __('Title') }}</span>
+              <TextInput v-model="templateForm.title" size="sm" :placeholder="__('Template default')" />
+            </label>
+          </div>
+          <p class="text-xs text-ink-gray-5">
+            {{ websiteTemplates.find((t) => t.name === templateForm.template)?.description }}
+          </p>
+          <div class="flex items-center gap-3">
+            <Button
+              theme="gray"
+              variant="solid"
+              size="sm"
+              icon-left="lucide-rocket"
+              :label="__('Publish template page')"
+              :loading="templateBusy"
+              :disabled="templateBusy"
+              @click="applyWebsiteTemplate"
+            />
+            <span class="font-mono text-xs text-ink-gray-5">/webpages/{{ templateForm.route || '…' }}</span>
+          </div>
+        </div>
       </section>
     </div>
   </div>

@@ -2348,6 +2348,30 @@ pub fn seed_doctypes() -> Vec<DocType> {
     automation_run_step.fields[1].options = "Success\nFailed\nSkipped\nWaiting".into();
     automation_run_step.permissions = vec![full_perm("System Manager")];
 
+    // Durable trigger dispatch: on_event enqueues here and drains
+    // immediately; the scheduler tick drains anything a crash left
+    // behind (retry up to 3 attempts, then Failed with the error).
+    let mut automation_trigger_queue = DocType::new("Automation Trigger Queue", "Automation");
+    automation_trigger_queue.autoname = "format:ATQ-{#####}".into();
+    automation_trigger_queue.allow_rename = false;
+    automation_trigger_queue.fields = vec![
+        field("automation_flow", "Link", "Automation Flow"),
+        field("document_type", "Data", "Document Type"),
+        field("document_name", "Data", "Document Name"),
+        field("event", "Data", "Event"),
+        field("payload", "JSON", "Payload"),
+        field("status", "Select", "Status"),
+        field("attempts", "Int", "Attempts"),
+        field("actor", "Data", "Actor"),
+        field("error", "Small Text", "Error"),
+    ];
+    automation_trigger_queue.fields[0].options = "Automation Flow".into();
+    automation_trigger_queue.fields[0].reqd = true;
+    automation_trigger_queue.fields[5].options = "Queued\nProcessing\nDone\nFailed".into();
+    automation_trigger_queue.fields[5].default = Some(json!("Queued"));
+    automation_trigger_queue.fields[5].in_list_view = true;
+    automation_trigger_queue.permissions = vec![full_perm("System Manager")];
+
     let mut automation_run = DocType::new("Automation Run", "Automation");
     automation_run.autoname = "format:AUTO-RUN-{#####}".into();
     automation_run.allow_rename = false;
@@ -3939,6 +3963,7 @@ pub fn seed_doctypes() -> Vec<DocType> {
         automation_flow,
         automation_run_step,
         automation_run,
+        automation_trigger_queue,
         google_settings,
         ldap_settings,
         ldap_group_mapping,
