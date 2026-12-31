@@ -208,6 +208,58 @@ msg = body.get("message") or {}
 check("delegation completes with the sub-agent reply inlined",
       st == 200 and "pumice" in str(msg.get("reply") or ""), f"{st} {str(body)[:400]}")
 
+# Approval gating: Confirm-mode session parks the run before executing
+# the tool call; approve executes it, reject leaves it unexecuted.
+def made_todo_count():
+    st, body = call("GET", "/api/resource/ToDo?limit_page_length=50&fields=" + urllib.parse.quote(json.dumps(["description"])), token=admin)
+    return sum(1 for d in (body.get("data") or []) if d.get("description") == "flow made this")
+
+before = made_todo_count()
+st, body = method(admin, "doktype.flow.new_session", {"agent": "Parent Bot", "title": "Needs approval"})
+appr_session = (body.get("message") or {}).get("name") if isinstance(body.get("message"), dict) else ""
+call("PUT", f"/api/resource/Flow%20Session/{urllib.parse.quote(appr_session)}", token=admin,
+     body={"approval_mode": "Confirm"})
+st, body = method(admin, "doktype.flow.chat", {"session": appr_session, "message": "do the thing"})
+msg = body.get("message") or {}
+check("Confirm mode parks with waiting_approval",
+      st == 200 and msg.get("waiting_approval") is True
+      and (msg.get("pending_tool") or {}).get("name") == "delegate_to_helper_bot",
+      f"{st} {str(body)[:400]}")
+check("parked tool call not yet executed", made_todo_count() == before, made_todo_count())
+st, body = call("GET", f"/api/resource/Flow%20Run/{urllib.parse.quote(msg.get('run') or 'x')}", token=admin)
+run = body.get("data") or {}
+check("parked Flow Run is Waiting with pending calls recorded",
+      run.get("status") == "Waiting" and "pending_calls" in str(run.get("output") or ""), str(run)[:260])
+
+st, body = method(admin, "doktype.flow.approve", {"session": appr_session, "approved": True})
+msg = body.get("message") or {}
+check("approve resumes and completes with the delegated reply",
+      st == 200 and "pumice" in str(msg.get("reply") or ""), f"{st} {str(body)[:400]}")
+st, body = call("GET", f"/api/resource/Flow%20Run/{urllib.parse.quote(msg.get('run') or 'x')}", token=admin)
+check("resumed run ends Success", (body.get("data") or {}).get("status") == "Success", str(body.get("data"))[:200])
+
+# Reject path: a fresh Confirm session whose pending create_document is
+# rejected must not create the ToDo.
+st, body = method(admin, "doktype.flow.new_session", {"agent": "Test Assistant", "title": "Reject me"})
+rej_session = (body.get("message") or {}).get("name") if isinstance(body.get("message"), dict) else ""
+call("PUT", f"/api/resource/Flow%20Session/{urllib.parse.quote(rej_session)}", token=admin,
+     body={"approval_mode": "Confirm"})
+before = made_todo_count()
+st, body = method(admin, "doktype.flow.chat", {"session": rej_session, "message": "create it"})
+msg = body.get("message") or {}
+check("reject scenario parks create_document",
+      st == 200 and msg.get("waiting_approval") is True
+      and (msg.get("pending_tool") or {}).get("name") == "create_document",
+      f"{st} {str(body)[:400]}")
+st, body = method(admin, "doktype.flow.approve", {"session": rej_session, "approved": False})
+msg = body.get("message") or {}
+check("reject completes without executing the tool",
+      st == 200 and made_todo_count() == before, f"{st} {str(body)[:320]}")
+check("rejection reason reaches the model transcript",
+      "Rejected by user" in str(msg.get("reply") or ""), str(msg.get("reply"))[:200])
+st, body = method(admin, "doktype.flow.approve", {"session": rej_session, "approved": True})
+check("approve with nothing waiting fails cleanly", st == 400, f"{st} {str(body)[:200]}")
+
 print(f"flow: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
 PY

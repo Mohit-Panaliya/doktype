@@ -1765,6 +1765,30 @@ async fn call(
             message(result)
         }
 
+        // Approval gating resume: execute (or reject) the tool calls a
+        // Confirm-mode run parked on, then continue the model loop.
+        // Owner/System Manager/admin gate lives in flow::approve.
+        "doktype.flow.approve" => {
+            let user = user_from_headers(&ctx, &headers, &http_method).await?;
+            let session = args.str("session").ok_or_else(|| missing("session"))?.to_string();
+            let approved = matches!(
+                args.str("approved").map(str::trim),
+                Some("true") | Some("1") | Some("True") | Some("yes")
+            );
+            let result = crate::flow::approve(
+                &ctx,
+                db.connection(),
+                &registry,
+                &session,
+                args.str("run"),
+                approved,
+                &user,
+            )
+            .await
+            .map_err(Error::BadRequest)?;
+            message(result)
+        }
+
         "doktype.flow.guest_session" => {
             let agent = args.str("agent").ok_or_else(|| missing("agent"))?.to_string();
             let result = crate::flow::guest_session(&ctx, db.connection(), &registry, &agent)
